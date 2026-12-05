@@ -1,0 +1,9 @@
+name: "Test & Benchmark SwiftSIMDMath"
+description: "Runs SwiftSIMDMathTests, Tools/MPFRAudit, and Tools/SIMDBench"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run tests and benchmarks
+      shell: bash
+      run: ./scripts/check-test.sh

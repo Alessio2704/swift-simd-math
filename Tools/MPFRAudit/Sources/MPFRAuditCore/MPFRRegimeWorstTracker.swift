@@ -71,6 +71,12 @@ struct MPFRRegimeWorstTracker: Sendable {
         }
     }
 
+    mutating func merge(_ other: Self) {
+        for entry in other.entries {
+            record(ulp: entry.ulp, regimeKey: entry.regimeKey, b0: entry.b0, b1: entry.b1, b2: entry.b2)
+        }
+    }
+
     func topBitPatterns(includingPrimary primary: [UInt64]) -> [[UInt64]] {
         let sorted = entries.sorted { lhs, rhs in
             if lhs.ulp != rhs.ulp { return lhs.ulp > rhs.ulp }

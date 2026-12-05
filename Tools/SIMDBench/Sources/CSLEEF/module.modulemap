@@ -1,0 +1,5 @@
+module CSLEEF [system] {
+    header "sleef_shim.h"
+    link "sleef"
+    export *
+}

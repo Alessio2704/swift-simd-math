@@ -115,14 +115,7 @@ extension SIMDMath {
         let f2 = f * f
         let f3 = f * f2
         let f4 = f2 * f2
-
-        let piHi = SIMD4<Double>(repeating: 3.14159265358979312e+00)
-        let piLo = SIMD4<Double>(repeating: 1.22464679914735321e-16)
-        let c3Hi = SIMD4<Double>(repeating: -5.16771278004997026e+00)
-
-        let sHi = f * piHi
-        let sErr = (-sHi).addingProduct(f, piHi)
-        let sumHi = sHi.addingProduct(f3, c3Hi)
+        let f8 = f4 * f4
 
         let r01 = SIMD4<Double>(repeating: 2.55016403987734508e+00)
             .addingProduct(f2, SIMD4<Double>(repeating: -5.99264529320726380e-01))
@@ -131,9 +124,11 @@ extension SIMDMath {
         let r46 = SIMD4<Double>(repeating: 4.66301650775197856e-04)
             .addingProduct(f2, SIMD4<Double>(repeating: -2.19085642294756898e-05))
             .addingProduct(f4, SIMD4<Double>(repeating: 7.75374162400719320e-07))
-        let remPoly = r01.addingProduct(f4, r23).addingProduct(f4 * f4, r46)
-        let lowSum = sErr.addingProduct(f, piLo)
-        return sumHi + lowSum.addingProduct(f * f4, remPoly)
+        let remPoly = r01.addingProduct(f4, r23).addingProduct(f8, r46)
+        let tail = (f * SIMD4<Double>(repeating: 1.22464679914735321e-16))
+            .addingProduct(f * f4, remPoly)
+        let mid = tail.addingProduct(f3, SIMD4<Double>(repeating: -5.16771278004997026e+00))
+        return mid.addingProduct(f, SIMD4<Double>(repeating: 3.14159265358979312e+00))
     }
 
     @inlinable
@@ -160,7 +155,7 @@ extension SIMDMath {
         let kInt = unsafeBitCast(k + magic, to: SIMD4<Int64>.self)
         let sign = (kInt & SIMD4<Int64>(repeating: 1)) &<< 63
         let out = unsafeBitCast(unsafeBitCast(c, to: SIMD4<Int64>.self) ^ sign, to: SIMD4<Double>.self)
-        return out.replacing(with: 0.0, where: g .== 0.0)
+        return out + SIMD4<Double>.zero
     }
 
     // MARK: - [4/3] Minimax Rational tanpi Kernel (|x| < 2^50)

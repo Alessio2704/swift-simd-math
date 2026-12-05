@@ -26,48 +26,43 @@ extension SIMDMath {
         SIMD8<Double>(lowHalf: tan(x.lowHalf), highHalf: tan(x.highHalf))
     }
 
-    // MARK: - Fast FMA Cody-Waite & Estrin Rational Kernel
+    // MARK: - Fast FMA Cody-Waite & Estrin r*cot(r) Kernel
 
     @inlinable
     @inline(__always)
     static func tanFast(_ x: SIMD4<Double>) -> SIMD4<Double> {
         let invHalfPi = SIMD4<Double>(repeating: 6.36619772367581382e-01)
-        let halfPi1 = SIMD4<Double>(repeating: 0x1.921fb54400000p+0)
-        let halfPi2 = SIMD4<Double>(repeating: 0x1.0b4611a600000p-34)
-        let halfPi3 = SIMD4<Double>(repeating: 0x1.3198a2e037073p-69)
+        let halfPi1 = SIMD4<Double>(repeating: 1.57079632679489656e+00)
+        let halfPi2 = SIMD4<Double>(repeating: 6.12323399573676604e-17)
+        let halfPi3 = SIMD4<Double>(repeating: -1.49738490485916983e-33)
 
         let q = (x * invHalfPi).rounded(.toNearestOrAwayFromZero)
-        let t1 = x.addingProduct(-q, halfPi1)
-        let qp2 = -q * halfPi2
-        let r = t1 + qp2
-        let v = r - t1
-        let rLo = ((t1 - (r - v)) + (qp2 - v)).addingProduct(-q, halfPi3)
+        let r = x.addingProduct(-q, halfPi1).addingProduct(-q, halfPi2).addingProduct(-q, halfPi3)
 
         let u = r * r
         let u2 = u * u
-        let p12 = SIMD4<Double>(repeating: -1.37284832991073746e-01)
-            .addingProduct(u, SIMD4<Double>(repeating: 3.92540701293497395e-03))
-        let p34 = SIMD4<Double>(repeating: -2.88132830683390867e-05)
-            .addingProduct(u, SIMD4<Double>(repeating: 2.92422691276773040e-08))
-        let pTail = p12.addingProduct(u2, p34)
-
-        let d12 = SIMD4<Double>(repeating: -4.70618166324407061e-01)
-            .addingProduct(u, SIMD4<Double>(repeating: 2.74647957877373304e-02))
-        let d34 = SIMD4<Double>(repeating: -4.02910337313807938e-04)
-            .addingProduct(u, SIMD4<Double>(repeating: 1.31210245646881571e-06))
-        let dTail = d12.addingProduct(u2, d34)
-
-        let one = SIMD4<Double>(repeating: 1.0)
-        let d0 = one.addingProduct(u, dTail)
-        let numR = r + (rLo * d0).addingProduct(r * u, pTail)
-        let denR = d0.addingProduct(-rLo, numR)
+        let u4 = u2 * u2
+        let p01 = SIMD4<Double>(repeating: -3.33333333333333315e-01)
+            .addingProduct(u, SIMD4<Double>(repeating: -2.22222222222223792e-02))
+        let p23 = SIMD4<Double>(repeating: -2.11640211639373479e-03)
+            .addingProduct(u, SIMD4<Double>(repeating: -2.11640211813618619e-04))
+        let p45 = SIMD4<Double>(repeating: -2.13777973369386974e-05)
+            .addingProduct(u, SIMD4<Double>(repeating: -2.16441520973364275e-06))
+        let p67 = SIMD4<Double>(repeating: -2.19219640324982525e-07)
+            .addingProduct(u, SIMD4<Double>(repeating: -2.23039397371981415e-08))
+        let p89 = SIMD4<Double>(repeating: -2.13117846969655881e-09)
+            .addingProduct(u, SIMD4<Double>(repeating: -3.14084100006416884e-10))
+        let q03 = p01.addingProduct(u2, p23)
+        let q47 = p45.addingProduct(u2, p67)
+        let qPoly = q03.addingProduct(u4, q47.addingProduct(u4, p89))
+        let denR = SIMD4<Double>(repeating: 1.0).addingProduct(u, qPoly)
 
         let magic = SIMD4<Double>(repeating: 6_755_399_441_055_744.0)
         let qInt = unsafeBitCast(q + magic, to: SIMD4<Int64>.self)
         let isOdd = (qInt & SIMD4<Int64>(repeating: 1)) .!= .zero
 
-        let num = numR.replacing(with: -denR, where: isOdd)
-        let den = denR.replacing(with: numR, where: isOdd)
+        let num = r.replacing(with: -denR, where: isOdd)
+        let den = denR.replacing(with: r, where: isOdd)
         return num / den
     }
 

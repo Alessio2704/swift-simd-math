@@ -1,0 +1,24 @@
+name: "Build & Verify SwiftSIMDMath"
+description: "Installs toolchain/system dependencies, lints, and builds SwiftSIMDMath and its tool packages"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Import Swift GPG keys (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: curl -fsSL --retry 3 https://swift.org/keys/all-keys.asc | zcat -f | gpg --import -
+
+    - name: Set up Swift (Linux)
+      if: runner.os == 'Linux'
+      uses: swift-actions/setup-swift@v3
+      with:
+        swift-version: "latest"
+
+    - name: Setup environment and dependencies
+      shell: bash
+      run: ./scripts/setup.sh --ci
+
+    - name: Build and run static checks
+      shell: bash
+      run: ./scripts/check-build.sh
