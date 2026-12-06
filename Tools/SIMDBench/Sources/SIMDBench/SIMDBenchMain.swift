@@ -13,6 +13,7 @@ import SwiftSIMDMathTestSupport
 enum SIMDBenchMain {
     static func main() {
         let args = CommandLine.arguments
+        let benchMode: SIMDBenchMode = args.contains("--divergent") ? .divergent : .coherent
         let isQuick = args.contains("--quick")
         let enforceThreshold = !args.contains("--no-fail")
         let isCI = ProcessInfo.processInfo.environment["CI"] != nil
@@ -26,7 +27,7 @@ enum SIMDBenchMain {
         }
 
         let startNs = DispatchTime.now().uptimeNanoseconds
-        let mode = isQuick ? "quick" : "full"
+        let depth = isQuick ? "quick" : "full"
         #if canImport(Darwin)
             let targetDesc = "Apple <simd/simd.h>"
         #else
@@ -34,10 +35,10 @@ enum SIMDBenchMain {
         #endif
         print("=== SwiftSIMDMath vs \(targetDesc) Head-to-Head Throughput Benchmark ===")
         print(
-            "Mode: \(mode) | Threshold: >= \(String(format: "%.2fx", minRatio)) | Ops: \(SIMDOperationCategory.totalOperationCount)"
+            "Mode: \(benchMode.rawValue) (\(depth)) | Threshold: >= \(String(format: "%.2fx", minRatio)) | Ops: \(SIMDOperationCategory.totalOperationCount)"
         )
 
-        let outcomes = SIMDBenchRunner.runAll(isQuick: isQuick, retryBelowRatio: retryBelow)
+        let outcomes = SIMDBenchRunner.runAll(mode: benchMode, isQuick: isQuick, retryBelowRatio: retryBelow)
         var passCount = 0
         var failLabels: [String] = []
         var minObserved = Double.infinity

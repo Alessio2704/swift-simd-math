@@ -2,7 +2,11 @@ import SwiftSIMDMath
 public import SwiftSIMDMathTestSupport
 
 extension SIMDBenchRunner {
-    public static func runAll(isQuick: Bool = false, retryBelowRatio: Double = 0.0) -> [SIMDBenchmarkOutcome] {
+    public static func runAll(
+        mode: SIMDBenchMode = .coherent,
+        isQuick: Bool = false,
+        retryBelowRatio: Double = 0.0
+    ) -> [SIMDBenchmarkOutcome] {
         var outcomes: [SIMDBenchmarkOutcome] = []
         outcomes.reserveCapacity(SIMDOperationCategory.totalOperationCount)
         for category in SIMDOperationCategory.allCases {
@@ -11,7 +15,9 @@ extension SIMDBenchRunner {
                 for op in SIMDUnaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            runUnaryBenchmark(op, isQuick: isQuick)
+                            mode == .divergent
+                                ? runDivergentUnaryBenchmark(op, isQuick: isQuick)
+                                : runUnaryBenchmark(op, isQuick: isQuick)
                         })
                 }
 
@@ -19,7 +25,9 @@ extension SIMDBenchRunner {
                 for op in SIMDBinaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            runBinaryBenchmark(op, isQuick: isQuick)
+                            mode == .divergent
+                                ? runDivergentBinaryBenchmark(op, isQuick: isQuick)
+                                : runBinaryBenchmark(op, isQuick: isQuick)
                         })
                 }
 
@@ -27,7 +35,9 @@ extension SIMDBenchRunner {
                 for op in SIMDTernaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            runTernaryBenchmark(op, isQuick: isQuick)
+                            mode == .divergent
+                                ? runDivergentTernaryBenchmark(op, isQuick: isQuick)
+                                : runTernaryBenchmark(op, isQuick: isQuick)
                         })
                 }
 
@@ -35,7 +45,9 @@ extension SIMDBenchRunner {
                 for op in SIMDDualUnaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            runDualUnaryBenchmark(op, isQuick: isQuick)
+                            mode == .divergent
+                                ? runDivergentDualUnaryBenchmark(op, isQuick: isQuick)
+                                : runDualUnaryBenchmark(op, isQuick: isQuick)
                         })
                 }
             }
@@ -59,18 +71,22 @@ extension SIMDBenchRunner {
         switch category {
         case .unary:
             let _: (SIMDUnaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runUnaryBenchmark
+            let _: (SIMDUnaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runDivergentUnaryBenchmark
             return SIMDUnaryOperation.allCases.map(\.rawValue)
 
         case .binary:
             let _: (SIMDBinaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runBinaryBenchmark
+            let _: (SIMDBinaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runDivergentBinaryBenchmark
             return SIMDBinaryOperation.allCases.map(\.rawValue)
 
         case .ternary:
             let _: (SIMDTernaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runTernaryBenchmark
+            let _: (SIMDTernaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runDivergentTernaryBenchmark
             return SIMDTernaryOperation.allCases.map(\.rawValue)
 
         case .dualUnary:
             let _: (SIMDDualUnaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runDualUnaryBenchmark
+            let _: (SIMDDualUnaryOperation, Bool) -> SIMDBenchmarkOutcome = Self.runDivergentDualUnaryBenchmark
             return SIMDDualUnaryOperation.allCases.map(\.rawValue)
         }
     }

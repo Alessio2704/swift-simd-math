@@ -4,7 +4,18 @@ extension SIMDMath {
     @usableFromInline
     @inline(never)
     static func lgammaCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        SIMD2<Double>(lgammaColdLane(x[0]), lgammaColdLane(x[1]))
+        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        let isFastPos = (bits &- 0x0010_0000_0000_0000) .< 0x7E20_0000_0000_0000
+        let rounded = x.rounded(.toNearestOrAwayFromZero)
+        let frac = Self.abs(x - rounded)
+        let isFastNeg =
+            (x .< .zero)
+            .& (x .> SIMD2<Double>(repeating: -160.0))
+            .& (frac .>= SIMD2<Double>(repeating: 1.0e-100))
+        if _slowPath(any(.!(isFastPos .| isFastNeg))) {
+            return SIMD2<Double>(lgammaColdLane(x[0]), lgammaColdLane(x[1]))
+        }
+        return lgammaMixedReflection(x, isFastNeg: isFastNeg, frac: frac)
     }
 
     @usableFromInline
@@ -24,18 +35,18 @@ extension SIMDMath {
         if x.isInfinite { return .infinity }
         if x >= 2.556348e305 { return .infinity }
         if x >= 0.5 {
-            if x >= 1.0e300 {
+            if x >= 6.0e299 {
                 let lnX = log(SIMD4<Double>(repeating: x))[0]
                 return x * (lnX - 1.0) - 0.5 * lnX + 9.18938533204672742e-01
             }
-            return lgammaPositiveGeHalf(SIMD2<Double>(repeating: x))[0]
+            return lgammaPositiveFast(SIMD2<Double>(repeating: x))[0]
         }
         if x == 0.0 { return .infinity }
         if Swift.abs(x) < 1.0e-100 {
             return -log(SIMD2<Double>(repeating: Swift.abs(x)))[0]
         }
         if x > 0.0 {
-            let lgNext = lgammaPositiveGeHalf(SIMD2<Double>(repeating: x + 1.0))[0]
+            let lgNext = lgammaPositiveFast(SIMD2<Double>(repeating: x + 1.0))[0]
             return lgNext - log(SIMD2<Double>(repeating: x))[0]
         }
         let rounded = x.rounded(.toNearestOrAwayFromZero)
@@ -48,7 +59,7 @@ extension SIMDMath {
             return log(SIMD2<Double>(repeating: ratioHi))[0] + ratioLo / ratioHi
         }
         let sinPiF = sinPiScalarHiLo(frac).hi
-        let lgAbsX = lgammaPositiveGeHalf(SIMD2<Double>(repeating: absX))[0]
+        let lgAbsX = lgammaPositiveFast(SIMD2<Double>(repeating: absX))[0]
         let lnPi = 1.14472988584940017
         return lnPi - log(SIMD2<Double>(repeating: sinPiF))[0] - lgAbsX - log(SIMD2<Double>(repeating: absX))[0]
     }
@@ -99,35 +110,8 @@ extension SIMDMath {
         return isNegResult ? -mag : mag
     }
 
-    /// Evaluates reflection magnitude `pi / (sin(pi * frac) * Gamma(1 + absX))` as a compensated `(hi, lo)` pair.
-    private static func gammaReflectionRatioHiLo(absX: Double, frac: Double) -> (hi: Double, lo: Double) {
-        let piHi = 3.14159265358979312e+00
-        let piLo = 1.22464679914735321e-16
-        let (sinHi, sinLo) = sinPiScalarHiLo(frac)
-        let (prodHi, prodLo): (Double, Double)
-        if absX >= 1.0 {
-            let (gHi, gLo) = tgammaExactPositiveScalarHiLo(absX)
-            let dHi = sinHi * absX
-            let dLo = (-dHi).addingProduct(sinHi, absX) + sinLo * absX
-            let p0 = dHi * gHi
-            let pErr = (-p0).addingProduct(dHi, gHi) + dHi * gLo + dLo * gHi
-            prodHi = p0 + pErr
-            prodLo = (p0 - prodHi) + pErr
-        } else {
-            let (gHi, gLo) = tgammaExactPositiveScalarHiLo(1.0 + absX)
-            let p0 = sinHi * gHi
-            let pErr = (-p0).addingProduct(sinHi, gHi) + sinHi * gLo + sinLo * gHi
-            prodHi = p0 + pErr
-            prodLo = (p0 - prodHi) + pErr
-        }
-        let qHi = piHi / prodHi
-        let qLo = (piHi.addingProduct(-qHi, prodHi) + piLo.addingProduct(-qHi, prodLo)) / prodHi
-        let hi = qHi + qLo
-        return (hi, (qHi - hi) + qLo)
-    }
-
     /// High-precision scalar `sin(pi * f)` on `f in [0, 0.5]` returning a compensated `(hi, lo)` pair.
-    private static func sinPiScalarHiLo(_ f: Double) -> (hi: Double, lo: Double) {
+    static func sinPiScalarHiLo(_ f: Double) -> (hi: Double, lo: Double) {
         let f2 = f * f
         let f3 = f * f2
         let f4 = f2 * f2
@@ -155,7 +139,7 @@ extension SIMDMath {
     }
 
     /// High-accuracy scalar `Gamma(a)` for `a in [0.5, 170]` returning a compensated `(hi, lo)` pair.
-    private static func tgammaExactPositiveScalarHiLo(_ a: Double) -> (hi: Double, lo: Double) {
+    static func tgammaExactPositiveScalarHiLo(_ a: Double) -> (hi: Double, lo: Double) {
         if a >= 8.0 {
             return (tgammaStirling(SIMD4<Double>(repeating: a))[0], 0.0)
         }

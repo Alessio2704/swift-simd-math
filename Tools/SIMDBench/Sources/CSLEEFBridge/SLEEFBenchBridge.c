@@ -151,6 +151,66 @@ static inline float64x2_t sleef_sincospi_sum(float64x2_t v) {
         vst1q_f64(out8 + 6, a3);                                           \
     }
 
+#define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
+    void sleef_bench_buf_##NAME(int64_t iters, int64_t mask, const double *table, double *out8) { \
+        float64x2_t a0 = vdupq_n_f64(0.0), a1 = vdupq_n_f64(0.0);          \
+        float64x2_t a2 = vdupq_n_f64(0.0), a3 = vdupq_n_f64(0.0);          \
+        for (int64_t i = 0; i < iters; ++i) {                              \
+            const double *p = table + ((i & mask) * 8);                    \
+            a0 = vaddq_f64(a0, FN(vld1q_f64(p + 0)));                      \
+            a1 = vaddq_f64(a1, FN(vld1q_f64(p + 2)));                      \
+            a2 = vaddq_f64(a2, FN(vld1q_f64(p + 4)));                      \
+            a3 = vaddq_f64(a3, FN(vld1q_f64(p + 6)));                      \
+        }                                                                  \
+        vst1q_f64(out8 + 0, a0);                                           \
+        vst1q_f64(out8 + 2, a1);                                           \
+        vst1q_f64(out8 + 4, a2);                                           \
+        vst1q_f64(out8 + 6, a3);                                           \
+    }
+
+#define DEFINE_SLEEF_BINARY_BUF(NAME, FN)                                  \
+    void sleef_bench_buf_##NAME(                                           \
+        int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8 \
+    ) {                                                                    \
+        float64x2_t a0 = vdupq_n_f64(0.0), a1 = vdupq_n_f64(0.0);          \
+        float64x2_t a2 = vdupq_n_f64(0.0), a3 = vdupq_n_f64(0.0);          \
+        for (int64_t i = 0; i < iters; ++i) {                              \
+            int64_t off = (i & mask) * 8;                                  \
+            const double *pa = aTable + off;                               \
+            const double *pb = bTable + off;                               \
+            a0 = vaddq_f64(a0, FN(vld1q_f64(pa + 0), vld1q_f64(pb + 0)));  \
+            a1 = vaddq_f64(a1, FN(vld1q_f64(pa + 2), vld1q_f64(pb + 2)));  \
+            a2 = vaddq_f64(a2, FN(vld1q_f64(pa + 4), vld1q_f64(pb + 4)));  \
+            a3 = vaddq_f64(a3, FN(vld1q_f64(pa + 6), vld1q_f64(pb + 6)));  \
+        }                                                                  \
+        vst1q_f64(out8 + 0, a0);                                           \
+        vst1q_f64(out8 + 2, a1);                                           \
+        vst1q_f64(out8 + 4, a2);                                           \
+        vst1q_f64(out8 + 6, a3);                                           \
+    }
+
+#define DEFINE_SLEEF_TERNARY_BUF(NAME, FN)                                 \
+    void sleef_bench_buf_##NAME(                                           \
+        int64_t iters, int64_t mask, const double *aTable, const double *bTable, const double *cTable, double *out8 \
+    ) {                                                                    \
+        float64x2_t a0 = vdupq_n_f64(0.0), a1 = vdupq_n_f64(0.0);          \
+        float64x2_t a2 = vdupq_n_f64(0.0), a3 = vdupq_n_f64(0.0);          \
+        for (int64_t i = 0; i < iters; ++i) {                              \
+            int64_t off = (i & mask) * 8;                                  \
+            const double *pa = aTable + off;                               \
+            const double *pb = bTable + off;                               \
+            const double *pc = cTable + off;                               \
+            a0 = vaddq_f64(a0, FN(vld1q_f64(pa + 0), vld1q_f64(pb + 0), vld1q_f64(pc + 0))); \
+            a1 = vaddq_f64(a1, FN(vld1q_f64(pa + 2), vld1q_f64(pb + 2), vld1q_f64(pc + 2))); \
+            a2 = vaddq_f64(a2, FN(vld1q_f64(pa + 4), vld1q_f64(pb + 4), vld1q_f64(pc + 4))); \
+            a3 = vaddq_f64(a3, FN(vld1q_f64(pa + 6), vld1q_f64(pb + 6), vld1q_f64(pc + 6))); \
+        }                                                                  \
+        vst1q_f64(out8 + 0, a0);                                           \
+        vst1q_f64(out8 + 2, a1);                                           \
+        vst1q_f64(out8 + 4, a2);                                           \
+        vst1q_f64(out8 + 6, a3);                                           \
+    }
+
 #else
 
 #define DEFINE_SLEEF_UNARY(NAME, FN)                                       \
@@ -170,6 +230,28 @@ static inline float64x2_t sleef_sincospi_sum(float64x2_t v) {
         int64_t iters, const double *init8, const double *b8, const double *c8, double *out8 \
     ) {                                                                    \
         (void)iters; (void)init8; (void)b8; (void)c8;                      \
+        for (int i = 0; i < 8; ++i) { out8[i] = 0.0; }                     \
+    }
+
+#define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
+    void sleef_bench_buf_##NAME(int64_t iters, int64_t mask, const double *table, double *out8) { \
+        (void)iters; (void)mask; (void)table;                              \
+        for (int i = 0; i < 8; ++i) { out8[i] = 0.0; }                     \
+    }
+
+#define DEFINE_SLEEF_BINARY_BUF(NAME, FN)                                  \
+    void sleef_bench_buf_##NAME(                                           \
+        int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8 \
+    ) {                                                                    \
+        (void)iters; (void)mask; (void)aTable; (void)bTable;               \
+        for (int i = 0; i < 8; ++i) { out8[i] = 0.0; }                     \
+    }
+
+#define DEFINE_SLEEF_TERNARY_BUF(NAME, FN)                                 \
+    void sleef_bench_buf_##NAME(                                           \
+        int64_t iters, int64_t mask, const double *aTable, const double *bTable, const double *cTable, double *out8 \
+    ) {                                                                    \
+        (void)iters; (void)mask; (void)aTable; (void)bTable; (void)cTable; \
         for (int i = 0; i < 8; ++i) { out8[i] = 0.0; }                     \
     }
 
@@ -220,3 +302,49 @@ DEFINE_SLEEF_TERNARY(smoothstep, neon_smoothstep_f64)
 
 DEFINE_SLEEF_UNARY(sincos, sleef_sincos_sum)
 DEFINE_SLEEF_UNARY(sincospi, sleef_sincospi_sum)
+
+DEFINE_SLEEF_UNARY_BUF(exp, Sleef_expd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(exp2, Sleef_exp2d2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(exp10, Sleef_exp10d2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(expm1, Sleef_expm1d2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(log, Sleef_logd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(log2, Sleef_log2d2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(log10, Sleef_log10d2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(log1p, Sleef_log1pd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(sin, Sleef_sind2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(cos, Sleef_cosd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(tan, Sleef_tand2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(asin, Sleef_asind2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(acos, Sleef_acosd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(atan, Sleef_atand2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(sinpi, Sleef_sinpid2_u05advsimd)
+DEFINE_SLEEF_UNARY_BUF(cospi, Sleef_cospid2_u05advsimd)
+DEFINE_SLEEF_UNARY_BUF(tanpi, neon_tanpi_f64)
+DEFINE_SLEEF_UNARY_BUF(abs, Sleef_fabsd2_advsimd)
+DEFINE_SLEEF_UNARY_BUF(cbrt, Sleef_cbrtd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(sign, neon_sign_f64)
+DEFINE_SLEEF_UNARY_BUF(fract, neon_fract_f64)
+DEFINE_SLEEF_UNARY_BUF(sinh, Sleef_sinhd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(cosh, Sleef_coshd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(tanh, Sleef_tanhd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(asinh, Sleef_asinhd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(acosh, Sleef_acoshd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(atanh, Sleef_atanhd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(erf, Sleef_erfd2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(erfc, Sleef_erfcd2_u15advsimd)
+DEFINE_SLEEF_UNARY_BUF(tgamma, Sleef_tgammad2_u10advsimd)
+DEFINE_SLEEF_UNARY_BUF(lgamma, Sleef_lgammad2_u10advsimd)
+
+DEFINE_SLEEF_BINARY_BUF(pow, Sleef_powd2_u10advsimd)
+DEFINE_SLEEF_BINARY_BUF(atan2, Sleef_atan2d2_u10advsimd)
+DEFINE_SLEEF_BINARY_BUF(hypot, Sleef_hypotd2_u05advsimd)
+DEFINE_SLEEF_BINARY_BUF(min, Sleef_fmind2_advsimd)
+DEFINE_SLEEF_BINARY_BUF(max, Sleef_fmaxd2_advsimd)
+DEFINE_SLEEF_BINARY_BUF(step, neon_step_f64)
+
+DEFINE_SLEEF_TERNARY_BUF(clamp, neon_clamp_f64)
+DEFINE_SLEEF_TERNARY_BUF(mix, neon_mix_f64)
+DEFINE_SLEEF_TERNARY_BUF(smoothstep, neon_smoothstep_f64)
+
+DEFINE_SLEEF_UNARY_BUF(sincos, sleef_sincos_sum)
+DEFINE_SLEEF_UNARY_BUF(sincospi, sleef_sincospi_sum)

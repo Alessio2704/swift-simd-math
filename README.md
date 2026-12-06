@@ -158,6 +158,9 @@ swift test -c release --package-path Tools/SIMDBench
 # Run full head-to-head benchmark (enforces parity and >= 0.90x throughput)
 swift run -c release --package-path Tools/SIMDBench SIMDBench
 
+# Run divergent multi-regime 1,024-vector benchmark (mixed branches & cold paths, >= 0.90x)
+swift run -c release --package-path Tools/SIMDBench SIMDBench --divergent
+
 # Quick smoke run or custom ratio threshold / report-only mode
 swift run -c release --package-path Tools/SIMDBench SIMDBench --quick
 swift run -c release --package-path Tools/SIMDBench SIMDBench --min-ratio 0.90 --no-fail

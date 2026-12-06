@@ -85,6 +85,18 @@ struct SIMDBenchTests {
         #endif
     }
 
+    @Test("End-to-end runAll(mode: .divergent, isQuick: true) covers all cataloged operations")
+    func verifyEndToEndDivergentRunAll() {
+        #if arch(arm64)
+            let outcomes = SIMDBenchRunner.runAll(mode: .divergent, isQuick: true)
+            #expect(outcomes.count == SIMDOperationCategory.totalOperationCount)
+            for item in outcomes {
+                #expect(item.parityPassed, "\(item.label) failed parity in divergent runAll")
+                #expect(item.ratio > 0.0)
+            }
+        #endif
+    }
+
     @Test("Fault injection catches ULP drift, non-finite lanes, accumulator drift, and ratio regressions")
     func verifyParityAndThresholdFaultInjection() {
         let base = SIMD8<Double>(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)

@@ -21,7 +21,7 @@ extension SIMDMath {
         }
         let signBit = bits & 0x8000_0000_0000_0000
         let ax = unsafeBitCast(absBits, to: SIMD4<Double>.self)
-        let mag = sinhPositiveFast(ax, absBits: absBits)
+        let mag = sinhPositiveFast(ax)
         return unsafeBitCast(unsafeBitCast(mag, to: SIMD4<UInt64>.self) | signBit, to: SIMD4<Double>.self)
     }
 
@@ -92,27 +92,37 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func sinhPositiveFast(_ ax: SIMD4<Double>, absBits: SIMD4<UInt64>) -> SIMD4<Double> {
-        let e = expFast(ax)
-        var mag = SIMD4<Double>(repeating: 0.5) * (e - SIMD4<Double>(repeating: 1.0) / e)
-        // Switch below 0.8828125 (sinh(0.8828125) > 1.0) so 0.5*(e - 1/e) never amplifies expFast ULP into a smaller binade.
-        let isSmall = absBits .< 0x3FEC_4000_0000_0000
-        if any(isSmall) {
-            let t = ax * ax
-            let t2 = t * t
-            let t4 = t2 * t2
-            let p01 = SIMD4<Double>(repeating: 1.66666666666666657e-01)
-                .addingProduct(t, SIMD4<Double>(repeating: 8.33333333333333322e-03))
-            let p23 = SIMD4<Double>(repeating: 1.98412698412698413e-04)
-                .addingProduct(t, SIMD4<Double>(repeating: 2.75573192239858925e-06))
-            let p45 = SIMD4<Double>(repeating: 2.50521083854417202e-08)
-                .addingProduct(t, SIMD4<Double>(repeating: 1.60590438368216133e-10))
-            let p67 = SIMD4<Double>(repeating: 7.64716373181981641e-13)
-                .addingProduct(t, SIMD4<Double>(repeating: 2.81145725434552060e-15))
-            let q = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
-            mag = mag.replacing(with: ax.addingProduct(ax * t, q), where: isSmall)
-        }
-        return mag
+    static func sinhPositiveFast(_ ax: SIMD4<Double>) -> SIMD4<Double> {
+        let invLn2 = SIMD4<Double>(repeating: 1.4426950408889634)
+        let ln2Hi = SIMD4<Double>(repeating: 6.93147180559945286e-01)
+        let ln2Lo = SIMD4<Double>(repeating: 2.31904681384629956e-17)
+
+        // Floor reduction keeps r in [0, ln(2)], so p >= 0 and (scale - 1) + scale * p has zero cancellation.
+        let k = (ax * invLn2).rounded(.down)
+        let r = ax.addingProduct(-k, ln2Hi).addingProduct(-k, ln2Lo)
+        let r2 = r * r
+        let r4 = r2 * r2
+        let p01 = SIMD4<Double>(repeating: 1.66666666666666657e-01)
+            .addingProduct(r, SIMD4<Double>(repeating: 4.16666666666695718e-02))
+        let p23 = SIMD4<Double>(repeating: 8.33333333319524229e-03)
+            .addingProduct(r, SIMD4<Double>(repeating: 1.38888889143298647e-03))
+        let p45 = SIMD4<Double>(repeating: 1.98412674643261527e-04)
+            .addingProduct(r, SIMD4<Double>(repeating: 2.48017146169665931e-05))
+        let p67 = SIMD4<Double>(repeating: 2.75531794945338826e-06)
+            .addingProduct(r, SIMD4<Double>(repeating: 2.76402301459995373e-07))
+        let p89 = SIMD4<Double>(repeating: 2.40580461976045719e-08)
+            .addingProduct(r, SIMD4<Double>(repeating: 2.73209857012662620e-09))
+        let q0 = p01.addingProduct(r2, p23)
+        let q1 = p45.addingProduct(r2, p67).addingProduct(r4, p89)
+        let tail = SIMD4<Double>(repeating: 0.5).addingProduct(r, q0.addingProduct(r4, q1))
+        let p = r.addingProduct(r2, tail)
+
+        let magic = SIMD4<Double>(repeating: 6_755_399_441_055_744.0)
+        let bits = unsafeBitCast(k + magic, to: SIMD4<Int64>.self)
+        let scale = unsafeBitCast((bits &<< 52) &+ (1023 << 52), to: SIMD4<Double>.self)
+        let t = (scale - SIMD4<Double>(repeating: 1.0)).addingProduct(scale, p)
+        let e = scale.addingProduct(scale, p)
+        return SIMD4<Double>(repeating: 0.5) * (t + t / e)
     }
 
     @inlinable
@@ -158,7 +168,7 @@ extension SIMDMath {
         let isLarge = (ax .>= SIMD4<Double>(repeating: 708.0)) .& .!isOverflow .& .!isNaN
         let safeSmall = ax.replacing(with: 0.0, where: isNaN .| isOverflow .| isLarge)
 
-        var mag = sinhPositiveFast(safeSmall, absBits: unsafeBitCast(safeSmall, to: SIMD4<UInt64>.self))
+        var mag = sinhPositiveFast(safeSmall)
         if any(isLarge) {
             let safeLarge = ax.replacing(with: SIMD4<Double>(repeating: 708.0), where: .!isLarge)
             mag = mag.replacing(with: halfExpLarge(safeLarge), where: isLarge)

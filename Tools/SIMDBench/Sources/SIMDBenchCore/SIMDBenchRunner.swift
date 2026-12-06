@@ -4,6 +4,8 @@ import SwiftSIMDMathTestSupport
 
 #if canImport(Darwin)
     import Darwin
+#elseif canImport(Glibc)
+    import Glibc
 #else
     import Dispatch
 #endif
@@ -33,6 +35,19 @@ public enum SIMDBenchRunner: Sendable {
     }
 
     @inline(__always)
+    static func threadCPUTimeNanoseconds() -> UInt64 {
+        #if canImport(Darwin)
+            return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        #elseif canImport(Glibc)
+            var ts = timespec()
+            _ = clock_gettime(clockid_t(CLOCK_THREAD_CPUTIME_ID), &ts)
+            return UInt64(ts.tv_sec) &* 1_000_000_000 &+ UInt64(ts.tv_nsec)
+        #else
+            return DispatchTime.now().uptimeNanoseconds
+        #endif
+    }
+
+    @inline(__always)
     static func measureSwift(
         iters: Int,
         initV: SIMD8<Double>,
@@ -42,22 +57,13 @@ public enum SIMDBenchRunner: Sendable {
         let delta = SIMD8<Double>(repeating: 1.0e-9)
         var cur = initV
         var accum = SIMD8<Double>.zero
-        #if canImport(Darwin)
-            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            for _ in 0..<iters {
-                accum += body(cur)
-                cur += delta
-            }
-            let end = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            let elapsed = end > start ? Double(end - start) / 1.0e9 : 1.0e-9
-        #else
-            let start = DispatchTime.now().uptimeNanoseconds
-            for _ in 0..<iters {
-                accum += body(cur)
-                cur += delta
-            }
-            let elapsed = Swift.max(Double(DispatchTime.now().uptimeNanoseconds - start) / 1.0e9, 1.0e-9)
-        #endif
+        let start = threadCPUTimeNanoseconds()
+        for _ in 0..<iters {
+            accum += body(cur)
+            cur += delta
+        }
+        let end = threadCPUTimeNanoseconds()
+        let elapsed = end > start ? Double(end - start) / 1.0e9 : 1.0e-9
         return (initResult, accum, elapsed)
     }
 
@@ -188,14 +194,15 @@ public enum SIMDBenchRunner: Sendable {
         ) -> (SIMD8<Double>, Double) {
             let inArr = simdToArray(initV)
             var outArr = [Double](repeating: 0.0, count: 8)
-            let start = DispatchTime.now().uptimeNanoseconds
+            let start = threadCPUTimeNanoseconds()
             inArr.withUnsafeBufferPointer { inPtr in
                 outArr.withUnsafeMutableBufferPointer { outPtr in
                     guard let inBase = inPtr.baseAddress, let outBase = outPtr.baseAddress else { return }
                     cLoop(Int64(iters), inBase, outBase)
                 }
             }
-            let elapsed = Swift.max(Double(DispatchTime.now().uptimeNanoseconds - start) / 1.0e9, 1.0e-9)
+            let end = threadCPUTimeNanoseconds()
+            let elapsed = end > start ? Double(end - start) / 1.0e9 : 1.0e-9
             let acc = SIMD8<Double>(
                 outArr[0], outArr[1], outArr[2], outArr[3],
                 outArr[4], outArr[5], outArr[6], outArr[7]

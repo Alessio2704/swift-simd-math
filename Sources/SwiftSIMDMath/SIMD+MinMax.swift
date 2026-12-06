@@ -1,5 +1,7 @@
 // MARK: - LLVM Vector Math Intrinsics (Direct Hardware Instructions)
 
+// Stable upstream LLVM LangRef intrinsics lowering to 1-cycle ARM64 fminnm.2d / fmaxnm.2d
+// (guarded by `#if !arch(arm64)` in SIMD.swift).
 @usableFromInline
 @_silgen_name("llvm.minnum.v2f64")
 func llvmMinnumV2F64(_: SIMD2<Double>, _: SIMD2<Double>) -> SIMD2<Double>
@@ -7,10 +9,6 @@ func llvmMinnumV2F64(_: SIMD2<Double>, _: SIMD2<Double>) -> SIMD2<Double>
 @usableFromInline
 @_silgen_name("llvm.maxnum.v2f64")
 func llvmMaxnumV2F64(_: SIMD2<Double>, _: SIMD2<Double>) -> SIMD2<Double>
-
-@usableFromInline
-@_silgen_name("llvm.fabs.v2f64")
-func llvmFabsV2F64(_: SIMD2<Double>) -> SIMD2<Double>
 
 // MARK: - SIMD Min / Max / Clamp / Abs Math
 
@@ -98,15 +96,18 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func abs(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        llvmFabsV2F64(x)
+        unsafeBitCast(
+            unsafeBitCast(x, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF),
+            to: SIMD2<Double>.self
+        )
     }
 
     @inlinable
     @inline(__always)
     public static func abs(_ x: SIMD4<Double>) -> SIMD4<Double> {
         SIMD4<Double>(
-            lowHalf: llvmFabsV2F64(x.lowHalf),
-            highHalf: llvmFabsV2F64(x.highHalf)
+            lowHalf: abs(x.lowHalf),
+            highHalf: abs(x.highHalf)
         )
     }
 
