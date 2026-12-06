@@ -75,7 +75,14 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func expm1(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: expm1(x.lowHalf), highHalf: expm1(x.highHalf))
+        let lo = x.lowHalf
+        let hi = x.highHalf
+        let absLo = unsafeBitCast(lo, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let absHi = unsafeBitCast(hi, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any((absLo .>= 0x4086_2000_0000_0000) .| (absHi .>= 0x4086_2000_0000_0000))) {
+            return SIMD8<Double>(lowHalf: expm1(lo), highHalf: expm1(hi))
+        }
+        return SIMD8<Double>(lowHalf: expm1Fast(lo), highHalf: expm1Fast(hi))
     }
 
     // MARK: - Fast Vectorized Kernels & Estrin Minimax Polynomials

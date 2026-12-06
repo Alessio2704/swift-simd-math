@@ -37,9 +37,9 @@ let (s, c) = SIMDMath.sincos(x)
 
 ## Accuracy & Benchmarks
 
-- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **422,500,481** evaluations (42 operations + 5 reference oracles) in `98.65 s`, with `wErr: 0` (width-consistency errors) and `spErr: 0` (special-value errors).
-- **macOS ARM64 Throughput vs Apple `<simd/simd.h>`:** **1.18x** geometric mean speedup in coherent sweeps (`min 0.92x`, `max 2.13x`) and **1.20x** in divergent multi-regime workloads (`min 0.92x`, `max 2.11x`).
-- **Linux ARM64 Throughput vs Header-Inlined SLEEF `3.9.0` (`sleefinline_advsimd.h`, `-O3`) / NEON:** **1.92x** geometric mean speedup in coherent sweeps (**2.13x** across the 36 SLEEF-backed operations; `min 0.79x`, `max 4.71x`) and **1.95x** in divergent multi-regime workloads (**2.18x** across the 36 SLEEF-backed operations; `min 0.80x`, `max 4.31x`). *(Against Ubuntu's default dynamically linked `libsleef.so`, the geometric mean speedup is `~2.5x`.)*
+- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **422,500,481** evaluations (42 operations + 5 reference oracles) in `100.09 s`, with `wErr: 0` (width-consistency errors) and `spErr: 0` (special-value errors).
+- **macOS ARM64 Throughput vs Apple `<simd/simd.h>`:** **1.23x** geometric mean speedup in coherent sweeps (`min 0.93x`, `max 2.13x`) and **1.24x** in divergent multi-regime workloads (`min 0.98x`, `max 2.49x`).
+- **Linux ARM64 Throughput vs Header-Inlined SLEEF `3.9.0` (`sleefinline_advsimd.h`, `-O3`) / NEON:** **1.98x** geometric mean speedup in coherent sweeps (**2.21x** across the 36 SLEEF-backed operations; `min 0.77x`, `max 4.68x`) and **2.00x** in divergent multi-regime workloads (**2.25x** across the 36 SLEEF-backed operations; `min 0.79x`, `max 4.24x`). *(Against Ubuntu's default dynamically linked `libsleef.so`, the geometric mean speedup is `~2.5x`.)*
 
 ### Reproducibility Environment
 
@@ -50,50 +50,50 @@ let (s, c) = SIMDMath.sincos(x)
 
 | Operation | Max ULP (Contract) | 0-ULP % | macOS vs Apple `simd` | Linux vs SLEEF / NEON |
 |---|---:|---:|---:|---:|
-| `exp` | 1 (`<= 1`) | 78.51% | **1.45x** (758 vs 523) | **1.24x** (SLEEF, 1019 vs 821) |
-| `exp2` | 1 (`<= 1`) | 91.97% | **1.62x** (1126 vs 696) | **1.30x** (SLEEF, 1182 vs 911) |
-| `exp10` | 1 (`<= 1`) | 88.94% | **1.08x** (711 vs 656) | **0.79x** (SLEEF, 713 vs 900) |
-| `expm1` | 2 (`<= 2`) | 95.35% | **1.01x** (672 vs 666) | **2.35x** (SLEEF, 657 vs 280) |
-| `log` | 1 (`<= 1`) | 99.90% | **1.24x** (750 vs 605) | **1.92x** (SLEEF, 729 vs 380) |
-| `log2` | 1 (`<= 1`) | 99.90% | **1.09x** (723 vs 664) | **1.85x** (SLEEF, 698 vs 378) |
-| `log10` | 1 (`<= 1`) | 99.89% | **1.13x** (685 vs 606) | **1.76x** (SLEEF, 661 vs 376) |
-| `log1p` | 1 (`<= 1`) | 90.97% | **1.17x** (582 vs 497) | **1.62x** (SLEEF, 557 vs 344) |
-| `sin` | 2 (`<= 2`) | 85.36% | **1.03x** (719 vs 695) | **1.65x** (SLEEF, 693 vs 421) |
-| `cos` | 2 (`<= 2`) | 85.32% | **1.09x** (703 vs 643) | **1.79x** (SLEEF, 677 vs 379) |
-| `tan` | 2 (`<= 2`) | 97.21% | **1.12x** (729 vs 651) | **2.58x** (SLEEF, 713 vs 277) |
-| `asin` | 2 (`<= 2`) | 86.89% | **1.02x** (627 vs 613) | **1.31x** (SLEEF, 583 vs 445) |
-| `acos` | 1 (`<= 2`) | 80.32% | **1.21x** (708 vs 585) | **1.82x** (SLEEF, 610 vs 335) |
-| `atan` | 2 (`<= 2`) | 99.97% | **1.27x** (690 vs 541) | **2.11x** (SLEEF, 662 vs 314) |
-| `sinpi` | 2 (`<= 2`) | 99.42% | **1.11x** (925 vs 830) | **3.50x** (SLEEF, 912 vs 261) |
-| `cospi` | 2 (`<= 2`) | 97.98% | **1.23x** (1027 vs 833) | **2.99x** (SLEEF, 1048 vs 351) |
-| `tanpi` | 2 (`<= 2`) | 97.62% | **1.07x** (799 vs 745) | **3.24x** (SLEEF, 785 vs 242) |
-| `abs` | 0 | 100.00% | **1.00x** (10077 vs 10101) | **0.99x** (SLEEF, 9858 vs 9947) |
-| `cbrt` | 1 (`<= 1`) | 100.00% | **1.33x** (533 vs 400) | **2.44x** (SLEEF, 524 vs 215) |
-| `sign` | 0 | 100.00% | **1.11x** (5262 vs 4756) | **1.15x** (NEON, 5557 vs 4830) |
-| `fract` | 0 | 100.00% | **0.97x** (6439 vs 6615) | **1.01x** (NEON, 6458 vs 6421) |
-| `sinh` | 2 (`<= 2`) | 84.02% | **0.99x** (629 vs 638) | **3.50x** (SLEEF, 624 vs 178) |
-| `cosh` | 2 (`<= 2`) | 69.73% | **1.32x** (894 vs 678) | **4.17x** (SLEEF, 866 vs 208) |
-| `tanh` | 2 (`<= 2`) | 99.51% | **1.15x** (580 vs 502) | **2.38x** (SLEEF, 536 vs 226) |
-| `asinh` | 2 (`<= 2`) | 99.86% | **2.13x** (384 vs 180) | **2.43x** (SLEEF, 374 vs 154) |
-| `acosh` | 2 (`<= 2`) | 89.60% | **1.83x** (344 vs 188) | **2.07x** (SLEEF, 323 vs 156) |
-| `atanh` | 2 (`<= 2`) | 80.69% | **1.62x** (488 vs 301) | **2.07x** (SLEEF, 481 vs 232) |
-| `erf` | 2 (`<= 2`) | 94.17% | **1.09x** (177 vs 163) | **1.54x** (SLEEF, 173 vs 112) |
-| `erfc` | 6 (`<= 6`) | 52.44% | **0.96x** (157 vs 163) | **2.97x** (SLEEF, 153 vs 52) |
-| `tgamma` | 4 (`<= 4`) | 66.05% | **1.56x** (166 vs 107) | **3.98x** (SLEEF, 156 vs 39) |
-| `lgamma` | 4 (`<= 4`) | 70.42% | **1.07x** (215 vs 200) | **4.71x** (SLEEF, 196 vs 42) |
-| `pow` | 2 (`<= 2`) | 78.47% | **1.42x** (361 vs 255) | **3.48x** (SLEEF, 325 vs 93) |
-| `atan2` | 2 (`<= 2`) | 99.82% | **1.10x** (406 vs 370) | **1.40x** (SLEEF, 394 vs 281) |
-| `hypot` | 1 (`<= 1`) | 93.25% | **1.32x** (1988 vs 1510) | **4.28x** (SLEEF, 1595 vs 372) |
-| `min` | 0 | 100.00% | **1.01x** (10527 vs 10450) | **1.55x** (SLEEF, 10040 vs 6477) |
-| `max` | 0 | 100.00% | **0.95x** (10112 vs 10599) | **1.53x** (SLEEF, 9954 vs 6516) |
-| `step` | 0 | 100.00% | **0.92x** (7574 vs 8204) | **0.99x** (NEON, 8209 vs 8293) |
-| `clamp` | 0 | 100.00% | **1.01x** (8439 vs 8373) | **1.02x** (NEON, 8320 vs 8184) |
-| `mix` | 0 | 100.00% | **1.20x** (7465 vs 6202) | **0.99x** (NEON, 7968 vs 8013) |
-| `smoothstep` | 0 | 100.00% | **1.03x** (3141 vs 3040) | **1.07x** (NEON, 3021 vs 2822) |
-| `sincos` | 2 (`<= 2`) | 74.73% | **1.34x** (636 vs 473) | **1.81x** (SLEEF, 622 vs 343) |
-| `sincospi` | 1 (`<= 2`) | 99.41% | **1.05x** (616 vs 587) | **2.45x** (SLEEF, 614 vs 250) |
+| `exp` | 1 (`<= 1`) | 78.51% | **1.46x** (759 vs 521) | **1.23x** (SLEEF, 999 vs 810) |
+| `exp2` | 1 (`<= 1`) | 91.97% | **1.61x** (1087 vs 676) | **1.31x** (SLEEF, 1164 vs 891) |
+| `exp10` | 1 (`<= 1`) | 88.94% | **1.07x** (691 vs 643) | **0.77x** (SLEEF, 697 vs 909) |
+| `expm1` | 2 (`<= 2`) | 95.35% | **1.06x** (686 vs 649) | **2.43x** (SLEEF, 669 vs 275) |
+| `log` | 1 (`<= 1`) | 99.90% | **1.31x** (774 vs 591) | **1.93x** (SLEEF, 765 vs 396) |
+| `log2` | 1 (`<= 1`) | 99.90% | **1.12x** (754 vs 674) | **1.93x** (SLEEF, 736 vs 382) |
+| `log10` | 1 (`<= 1`) | 99.89% | **1.21x** (716 vs 589) | **1.91x** (SLEEF, 717 vs 375) |
+| `log1p` | 1 (`<= 1`) | 90.97% | **1.17x** (563 vs 482) | **1.64x** (SLEEF, 599 vs 365) |
+| `sin` | 2 (`<= 2`) | 85.36% | **1.12x** (766 vs 683) | **1.73x** (SLEEF, 776 vs 447) |
+| `cos` | 2 (`<= 2`) | 85.32% | **1.17x** (748 vs 642) | **1.92x** (SLEEF, 733 vs 381) |
+| `tan` | 2 (`<= 2`) | 97.21% | **1.12x** (714 vs 637) | **2.56x** (SLEEF, 722 vs 282) |
+| `asin` | 2 (`<= 2`) | 86.95% | **1.29x** (794 vs 614) | **1.96x** (SLEEF, 776 vs 395) |
+| `acos` | 1 (`<= 2`) | 80.32% | **1.21x** (696 vs 576) | **1.77x** (SLEEF, 631 vs 356) |
+| `atan` | 2 (`<= 2`) | 99.97% | **1.28x** (674 vs 528) | **2.19x** (SLEEF, 686 vs 313) |
+| `sinpi` | 2 (`<= 2`) | 99.42% | **1.19x** (983 vs 824) | **3.75x** (SLEEF, 939 vs 250) |
+| `cospi` | 2 (`<= 2`) | 97.98% | **1.22x** (1015 vs 830) | **4.11x** (SLEEF, 1033 vs 251) |
+| `tanpi` | 2 (`<= 2`) | 97.62% | **1.16x** (843 vs 728) | **3.29x** (SLEEF, 809 vs 246) |
+| `abs` | 0 | 100.00% | **1.01x** (9544 vs 9419) | **0.97x** (SLEEF, 10127 vs 10425) |
+| `cbrt` | 1 (`<= 1`) | 100.00% | **1.34x** (532 vs 396) | **2.45x** (SLEEF, 531 vs 217) |
+| `sign` | 0 | 100.00% | **1.13x** (5104 vs 4529) | **1.16x** (NEON, 5526 vs 4779) |
+| `fract` | 0 | 100.00% | **0.95x** (5891 vs 6210) | **1.01x** (NEON, 6585 vs 6500) |
+| `sinh` | 2 (`<= 2`) | 84.02% | **0.97x** (614 vs 635) | **2.45x** (SLEEF, 627 vs 256) |
+| `cosh` | 2 (`<= 2`) | 69.73% | **1.30x** (869 vs 669) | **3.20x** (SLEEF, 872 vs 273) |
+| `tanh` | 2 (`<= 2`) | 99.51% | **1.15x** (562 vs 490) | **2.39x** (SLEEF, 539 vs 225) |
+| `asinh` | 2 (`<= 2`) | 99.86% | **2.13x** (375 vs 176) | **2.44x** (SLEEF, 378 vs 155) |
+| `acosh` | 2 (`<= 2`) | 89.60% | **1.86x** (342 vs 184) | **2.06x** (SLEEF, 322 vs 157) |
+| `atanh` | 2 (`<= 2`) | 80.69% | **1.59x** (476 vs 299) | **2.06x** (SLEEF, 484 vs 235) |
+| `erf` | 2 (`<= 2`) | 94.17% | **1.66x** (268 vs 161) | **2.17x** (SLEEF, 246 vs 114) |
+| `erfc` | 6 (`<= 6`) | 52.44% | **1.48x** (239 vs 161) | **4.41x** (SLEEF, 233 vs 53) |
+| `tgamma` | 4 (`<= 4`) | 66.05% | **1.57x** (161 vs 102) | **3.93x** (SLEEF, 156 vs 40) |
+| `lgamma` | 4 (`<= 4`) | 70.42% | **1.04x** (210 vs 202) | **4.68x** (SLEEF, 198 vs 42) |
+| `pow` | 2 (`<= 2`) | 78.47% | **1.46x** (363 vs 249) | **3.48x** (SLEEF, 331 vs 95) |
+| `atan2` | 2 (`<= 2`) | 99.82% | **1.10x** (405 vs 368) | **1.35x** (SLEEF, 394 vs 293) |
+| `hypot` | 1 (`<= 1`) | 93.25% | **1.33x** (1935 vs 1452) | **4.25x** (SLEEF, 1600 vs 377) |
+| `min` | 0 | 100.00% | **1.00x** (9511 vs 9497) | **1.58x** (SLEEF, 10663 vs 6735) |
+| `max` | 0 | 100.00% | **0.99x** (9435 vs 9545) | **1.60x** (SLEEF, 10776 vs 6746) |
+| `step` | 0 | 100.00% | **0.93x** (7412 vs 7946) | **1.00x** (NEON, 8588 vs 8551) |
+| `clamp` | 0 | 100.00% | **1.00x** (8007 vs 7986) | **1.00x** (NEON, 8527 vs 8489) |
+| `mix` | 0 | 100.00% | **1.22x** (7120 vs 5852) | **1.03x** (NEON, 8512 vs 8284) |
+| `smoothstep` | 0 | 100.00% | **1.04x** (3069 vs 2961) | **1.09x** (NEON, 3196 vs 2934) |
+| `sincos` | 2 (`<= 2`) | 74.72% | **1.44x** (678 vs 470) | **1.93x** (SLEEF, 677 vs 351) |
+| `sincospi` | 1 (`<= 2`) | 99.41% | **1.15x** (668 vs 580) | **2.54x** (SLEEF, 647 vs 255) |
 
-> **Note on Linux header-inlined SLEEF (`abs`, `min`, `max`):** Both `SwiftSIMDMath` (`@inlinable` / `@inline(__always)`) and `SLEEF 3.9.0` (`sleefinline_advsimd.h`, `-O3`) are fully inlined directly into the benchmark loops with zero dynamic library calls (`abs` measures `0.99x` coherent / `0.96x` divergent parity, and the 6 `NEON` baselines run `0.99x–1.15x`). On `min` and `max` (`1.53x–1.55x`), SLEEF's `Sleef_fmind2` / `Sleef_fmaxd2` includes explicit NaN/signed-zero masking, whereas `SwiftSIMDMath` lowers directly to single-instruction NEON `fminnm` / `fmaxnm` (`0.95x–1.02x` vs Apple `<simd/simd.h>`).
+> **Note on Linux header-inlined SLEEF (`abs`, `min`, `max`):** Both `SwiftSIMDMath` (`@inlinable` / `@inline(__always)`) and `SLEEF 3.9.0` (`sleefinline_advsimd.h`, `-O3`) are fully inlined directly into the benchmark loops with zero dynamic library calls (`abs` measures `0.97x` coherent / `1.01x` divergent parity, and the 6 `NEON` baselines run `1.00x–1.16x`). On `min` and `max` (`1.58x–1.60x`), SLEEF's `Sleef_fmind2` / `Sleef_fmaxd2` includes explicit NaN/signed-zero masking, whereas `SwiftSIMDMath` lowers directly to single-instruction NEON `fminnm` / `fmaxnm` (`0.99x–1.01x` vs Apple `<simd/simd.h>`).
 
 ### Divergent Multi-Regime Throughput (Seeded Random Per-Lane Regimes)
 
@@ -101,50 +101,50 @@ The `--divergent` suite replaces uniform fast-path sweeps with `1,024`-vector (`
 
 | Operation | macOS vs Apple `simd` | Linux vs SLEEF / NEON |
 |---|---:|---:|
-| `exp` | **1.53x** (1014 vs 662) | **1.30x** (SLEEF, 1067 vs 818) |
-| `exp2` | **1.67x** (1180 vs 707) | **1.38x** (SLEEF, 1235 vs 896) |
-| `exp10` | **1.08x** (718 vs 663) | **0.80x** (SLEEF, 720 vs 900) |
-| `expm1` | **1.02x** (680 vs 667) | **2.35x** (SLEEF, 660 vs 281) |
-| `log` | **1.25x** (754 vs 604) | **1.76x** (SLEEF, 696 vs 396) |
-| `log2` | **1.07x** (748 vs 696) | **1.85x** (SLEEF, 691 vs 374) |
-| `log10` | **1.16x** (697 vs 604) | **1.71x** (SLEEF, 662 vs 388) |
-| `log1p` | **1.15x** (585 vs 509) | **1.59x** (SLEEF, 554 vs 348) |
-| `sin` | **1.06x** (733 vs 695) | **2.65x** (SLEEF, 692 vs 261) |
-| `cos` | **1.11x** (721 vs 651) | **2.99x** (SLEEF, 677 vs 227) |
-| `tan` | **1.13x** (746 vs 659) | **4.03x** (SLEEF, 701 vs 174) |
-| `asin` | **1.05x** (652 vs 622) | **1.29x** (SLEEF, 574 vs 444) |
-| `acos` | **1.23x** (728 vs 591) | **1.65x** (SLEEF, 603 vs 364) |
-| `atan` | **1.28x** (705 vs 553) | **1.90x** (SLEEF, 672 vs 354) |
-| `sinpi` | **1.11x** (930 vs 835) | **2.58x** (SLEEF, 918 vs 356) |
-| `cospi` | **1.27x** (1066 vs 839) | **3.07x** (SLEEF, 1093 vs 356) |
-| `tanpi` | **1.12x** (819 vs 733) | **3.21x** (SLEEF, 802 vs 250) |
-| `abs` | **1.02x** (11599 vs 11330) | **0.96x** (SLEEF, 11508 vs 11981) |
-| `cbrt` | **1.36x** (566 vs 416) | **2.39x** (SLEEF, 534 vs 223) |
-| `sign` | **1.21x** (6572 vs 5423) | **1.20x** (NEON, 6579 vs 5494) |
-| `fract` | **1.00x** (8248 vs 8231) | **1.01x** (NEON, 8318 vs 8234) |
-| `sinh` | **1.03x** (662 vs 646) | **2.44x** (SLEEF, 625 vs 256) |
-| `cosh` | **1.32x** (900 vs 682) | **3.29x** (SLEEF, 863 vs 262) |
-| `tanh` | **1.05x** (532 vs 504) | **2.21x** (SLEEF, 488 vs 221) |
-| `asinh` | **2.11x** (387 vs 183) | **2.50x** (SLEEF, 377 vs 151) |
-| `acosh` | **1.58x** (311 vs 197) | **1.77x** (SLEEF, 274 vs 155) |
-| `atanh` | **1.67x** (504 vs 302) | **2.01x** (SLEEF, 473 vs 235) |
-| `erf` | **1.94x** (237 vs 122) | **2.61x** (SLEEF, 230 vs 88) |
-| `erfc` | **1.33x** (165 vs 124) | **3.05x** (SLEEF, 157 vs 51) |
-| `tgamma` | **1.23x** (110 vs 89) | **2.92x** (SLEEF, 107 vs 37) |
-| `lgamma` | **0.92x** (125 vs 136) | **3.07x** (SLEEF, 120 vs 39) |
-| `pow` | **1.46x** (384 vs 262) | **3.37x** (SLEEF, 317 vs 94) |
-| `atan2` | **1.12x** (426 vs 382) | **1.79x** (SLEEF, 390 vs 217) |
-| `hypot` | **1.31x** (1871 vs 1431) | **4.31x** (SLEEF, 1519 vs 353) |
-| `min` | **1.02x** (11294 vs 11112) | **1.79x** (SLEEF, 10823 vs 6034) |
-| `max` | **1.02x** (11598 vs 11351) | **1.81x** (SLEEF, 10857 vs 6012) |
-| `step` | **0.99x** (10737 vs 10817) | **1.13x** (NEON, 10439 vs 9276) |
-| `clamp` | **1.00x** (4780 vs 4760) | **0.88x** (NEON, 4092 vs 4647) |
-| `mix` | **1.00x** (5280 vs 5295) | **0.88x** (NEON, 4175 vs 4718) |
-| `smoothstep` | **1.01x** (2989 vs 2972) | **0.99x** (NEON, 2847 vs 2889) |
-| `sincos` | **1.38x** (664 vs 482) | **2.82x** (SLEEF, 607 vs 215) |
-| `sincospi` | **1.03x** (621 vs 603) | **2.44x** (SLEEF, 625 vs 256) |
+| `exp` | **1.53x** (1021 vs 665) | **1.33x** (SLEEF, 1072 vs 803) |
+| `exp2` | **1.66x** (1179 vs 711) | **1.40x** (SLEEF, 1243 vs 889) |
+| `exp10` | **1.09x** (713 vs 653) | **0.79x** (SLEEF, 707 vs 894) |
+| `expm1` | **1.09x** (722 vs 661) | **2.40x** (SLEEF, 670 vs 280) |
+| `log` | **1.35x** (796 vs 590) | **1.96x** (SLEEF, 768 vs 391) |
+| `log2` | **1.10x** (768 vs 696) | **2.00x** (SLEEF, 738 vs 368) |
+| `log10` | **1.24x** (741 vs 597) | **1.84x** (SLEEF, 708 vs 384) |
+| `log1p` | **1.14x** (581 vs 508) | **1.62x** (SLEEF, 556 vs 342) |
+| `sin` | **1.15x** (788 vs 685) | **2.93x** (SLEEF, 753 vs 257) |
+| `cos` | **1.19x** (765 vs 642) | **3.29x** (SLEEF, 727 vs 221) |
+| `tan` | **1.12x** (733 vs 655) | **4.01x** (SLEEF, 686 vs 171) |
+| `asin` | **1.37x** (848 vs 619) | **1.77x** (SLEEF, 781 vs 442) |
+| `acos` | **1.24x** (720 vs 582) | **1.66x** (SLEEF, 599 vs 360) |
+| `atan` | **1.27x** (689 vs 542) | **1.88x** (SLEEF, 664 vs 353) |
+| `sinpi` | **1.22x** (1010 vs 831) | **2.66x** (SLEEF, 949 vs 356) |
+| `cospi` | **1.25x** (1055 vs 847) | **3.09x** (SLEEF, 1089 vs 352) |
+| `tanpi` | **1.20x** (883 vs 736) | **3.20x** (SLEEF, 802 vs 251) |
+| `abs` | **0.99x** (11379 vs 11477) | **1.01x** (SLEEF, 11344 vs 11262) |
+| `cbrt` | **1.32x** (542 vs 410) | **2.34x** (SLEEF, 517 vs 221) |
+| `sign` | **1.20x** (6438 vs 5358) | **1.19x** (NEON, 6354 vs 5353) |
+| `fract` | **1.00x** (8083 vs 8079) | **0.98x** (NEON, 7870 vs 7996) |
+| `sinh` | **1.02x** (657 vs 643) | **2.44x** (SLEEF, 633 vs 260) |
+| `cosh` | **1.32x** (895 vs 677) | **3.30x** (SLEEF, 874 vs 265) |
+| `tanh` | **1.04x** (526 vs 505) | **2.41x** (SLEEF, 491 vs 204) |
+| `asinh` | **2.10x** (381 vs 182) | **2.49x** (SLEEF, 373 vs 150) |
+| `acosh` | **1.61x** (302 vs 188) | **1.73x** (SLEEF, 275 vs 159) |
+| `atanh` | **1.64x** (478 vs 292) | **2.03x** (SLEEF, 476 vs 235) |
+| `erf` | **2.49x** (297 vs 119) | **3.16x** (SLEEF, 271 vs 86) |
+| `erfc` | **1.51x** (179 vs 118) | **3.44x** (SLEEF, 172 vs 50) |
+| `tgamma` | **1.25x** (106 vs 85) | **3.00x** (SLEEF, 107 vs 36) |
+| `lgamma` | **0.98x** (123 vs 126) | **3.10x** (SLEEF, 117 vs 38) |
+| `pow` | **1.45x** (359 vs 248) | **3.43x** (SLEEF, 312 vs 91) |
+| `atan2` | **1.11x** (410 vs 370) | **1.54x** (SLEEF, 385 vs 250) |
+| `hypot` | **1.35x** (1899 vs 1410) | **4.24x** (SLEEF, 1490 vs 352) |
+| `min` | **1.01x** (6783 vs 6720) | **1.68x** (SLEEF, 10155 vs 6052) |
+| `max` | **1.00x** (6814 vs 6787) | **1.60x** (SLEEF, 9517 vs 5951) |
+| `step` | **1.01x** (6818 vs 6722) | **1.15x** (NEON, 10160 vs 8817) |
+| `clamp` | **1.00x** (5054 vs 5038) | **0.88x** (NEON, 4189 vs 4751) |
+| `mix` | **0.99x** (4681 vs 4734) | **0.87x** (NEON, 4114 vs 4709) |
+| `smoothstep` | **1.00x** (2952 vs 2958) | **0.96x** (NEON, 2829 vs 2960) |
+| `sincos` | **1.46x** (701 vs 479) | **3.16x** (SLEEF, 675 vs 214) |
+| `sincospi` | **1.15x** (691 vs 601) | **2.54x** (SLEEF, 651 vs 256) |
 
-> **Note on divergent Linux NEON ternary ops (`clamp`, `mix`, `smoothstep`):** On Linux `NEON` baselines (`0.88x–1.20x` across the 6 `NEON` ops), ternary kernels (`clamp` `0.88x`, `mix` `0.88x`, `smoothstep` `0.99x`) reflect a small 3-buffer L1 load-indexing difference between Swift's `SIMD8` buffer loop and C's `const double *restrict` loop (`mix` itself lowers to `fsub` + `fmla`), while all 36 header-inlined `SLEEF 3.9.0` operations range from `0.80x` (`exp10`) up to `4.31x` (`2.18x` geomean).
+> **Note on divergent Linux NEON ternary ops (`clamp`, `mix`, `smoothstep`):** On Linux `NEON` baselines (`0.87x–1.19x` across the 6 `NEON` ops), ternary kernels (`clamp` `0.88x`, `mix` `0.87x`, `smoothstep` `0.96x`) reflect a small 3-buffer L1 load-indexing difference between Swift's `SIMD8` buffer loop and C's `const double *restrict` loop (`mix` itself lowers to `fsub` + `fmla`), while all 36 header-inlined `SLEEF 3.9.0` operations range from `0.79x` (`exp10`) up to `4.24x` (`2.25x` geomean).
 
 ## Verification & Testing
 

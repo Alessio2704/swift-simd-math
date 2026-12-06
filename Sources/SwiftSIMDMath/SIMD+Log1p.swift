@@ -1,14 +1,14 @@
-// MARK: - SIMD High-Precision log1p(x) = ln(1 + x) (<= 2 ULP, Exact TwoSum Reduction)
+// MARK: - SIMD High-Precision log1p(x) = ln(1 + x) (<= 1 ULP, Exact TwoSum Reduction)
 
 extension SIMDMath {
-    /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD2<Double>` (`<= 2 ULP`).
+    /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD2<Double>` (`<= 1 ULP`).
     @inlinable
     @inline(__always)
     public static func log1p(_ x: SIMD2<Double>) -> SIMD2<Double> {
         log1p(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
     }
 
-    /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD4<Double>` (`<= 2 ULP`).
+    /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD4<Double>` (`<= 1 ULP`).
     @inlinable
     @inline(__always)
     public static func log1p(_ x: SIMD4<Double>) -> SIMD4<Double> {
@@ -19,7 +19,7 @@ extension SIMDMath {
         return log1pFast(x)
     }
 
-    /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD8<Double>` (`<= 2 ULP`).
+    /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD8<Double>` (`<= 1 ULP`).
     @inlinable
     @inline(__always)
     public static func log1p(_ x: SIMD8<Double>) -> SIMD8<Double> {

@@ -25,7 +25,14 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func sinpi(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: sinpi(x.lowHalf), highHalf: sinpi(x.highHalf))
+        let lo = x.lowHalf
+        let hi = x.highHalf
+        let absLo = unsafeBitCast(lo, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let absHi = unsafeBitCast(hi, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any((absLo .>= 0x4320_0000_0000_0000) .| (absHi .>= 0x4320_0000_0000_0000))) {
+            return SIMD8<Double>(lowHalf: sinpi(lo), highHalf: sinpi(hi))
+        }
+        return SIMD8<Double>(lowHalf: sinpiFast(lo), highHalf: sinpiFast(hi))
     }
 
     /// Evaluates IEEE-754 `cos(pi * x)` on `SIMD2<Double>` (`<= 2 ULP`).
@@ -75,7 +82,14 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func tanpi(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: tanpi(x.lowHalf), highHalf: tanpi(x.highHalf))
+        let lo = x.lowHalf
+        let hi = x.highHalf
+        let absLo = unsafeBitCast(lo, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let absHi = unsafeBitCast(hi, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any((absLo .>= 0x4310_0000_0000_0000) .| (absHi .>= 0x4310_0000_0000_0000))) {
+            return SIMD8<Double>(lowHalf: tanpi(lo), highHalf: tanpi(hi))
+        }
+        return SIMD8<Double>(lowHalf: tanpiFast(lo), highHalf: tanpiFast(hi))
     }
 
     /// Evaluates IEEE-754 simultaneous `sin(pi * x), cos(pi * x)` on `SIMD2<Double>` (`<= 2 ULP`).
@@ -101,8 +115,17 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func sincospi(_ x: SIMD8<Double>) -> (sin: SIMD8<Double>, cos: SIMD8<Double>) {
-        let (s0, c0) = sincospi(x.lowHalf)
-        let (s1, c1) = sincospi(x.highHalf)
+        let lo = x.lowHalf
+        let hi = x.highHalf
+        let absLo = unsafeBitCast(lo, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let absHi = unsafeBitCast(hi, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any((absLo .>= 0x4310_0000_0000_0000) .| (absHi .>= 0x4310_0000_0000_0000))) {
+            let (s0, c0) = sincospi(lo)
+            let (s1, c1) = sincospi(hi)
+            return (SIMD8<Double>(lowHalf: s0, highHalf: s1), SIMD8<Double>(lowHalf: c0, highHalf: c1))
+        }
+        let (s0, c0) = sincospiFast(lo)
+        let (s1, c1) = sincospiFast(hi)
         return (SIMD8<Double>(lowHalf: s0, highHalf: s1), SIMD8<Double>(lowHalf: c0, highHalf: c1))
     }
 

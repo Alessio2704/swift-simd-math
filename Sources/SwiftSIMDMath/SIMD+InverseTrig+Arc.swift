@@ -22,16 +22,13 @@ extension SIMDMath {
         let t = (a * a).replacing(
             with: SIMD4<Double>(repeating: 0.5) * (SIMD4<Double>(repeating: 1.0) - a), where: isHigh)
         let q = asinPoly(t)
+        let tq = t * q
         let s = t.squareRoot()
-        let u = a.replacing(with: s, where: isHigh)
-        let tail = u * t * q
-
-        let lowVal = u + tail
+        let lowVal = a.addingProduct(a, tq)
         let twoS = s + s
-        let twoTail = tail + tail
         let highVal =
             (SIMD4<Double>(repeating: 1.57079632679489656e+00) - twoS)
-            + (SIMD4<Double>(repeating: 6.12323399573676604e-17) - twoTail)
+            + SIMD4<Double>(repeating: 6.12323399573676604e-17).addingProduct(-twoS, tq)
         let mag = lowVal.replacing(with: highVal, where: isHigh)
         return unsafeBitCast(unsafeBitCast(mag, to: SIMD4<UInt64>.self) | signBit, to: SIMD4<Double>.self)
     }

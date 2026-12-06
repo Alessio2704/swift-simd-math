@@ -1,4 +1,4 @@
-// MARK: - SIMD Gamma Functions: lgamma & tgamma (<= 2-3 ULP, Pure Swift IEEE-754)
+// MARK: - SIMD Gamma Functions: lgamma & tgamma (<= 4 ULP, Pure Swift IEEE-754)
 
 extension SIMDMath {
     // MARK: - Public API: lgamma, tgamma
@@ -28,14 +28,14 @@ extension SIMDMath {
         SIMD8<Double>(lowHalf: lgamma(x.lowHalf), highHalf: lgamma(x.highHalf))
     }
 
-    /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD2<Double>` (`<= 3 ULP`).
+    /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD2<Double>` (`<= 4 ULP`).
     @inlinable
     @inline(__always)
     public static func tgamma(_ x: SIMD2<Double>) -> SIMD2<Double> {
         tgamma(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
     }
 
-    /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD4<Double>` (`<= 3 ULP`).
+    /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD4<Double>` (`<= 4 ULP`).
     @inlinable
     @inline(__always)
     public static func tgamma(_ x: SIMD4<Double>) -> SIMD4<Double> {
@@ -46,7 +46,7 @@ extension SIMDMath {
         return tgammaPositiveFast(x)
     }
 
-    /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD8<Double>` (`<= 3 ULP`).
+    /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD8<Double>` (`<= 4 ULP`).
     @inlinable
     @inline(__always)
     public static func tgamma(_ x: SIMD8<Double>) -> SIMD8<Double> {

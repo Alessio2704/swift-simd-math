@@ -1,4 +1,4 @@
-// MARK: - SIMD Inverse Tangent Math: atan, atan2 (<= 1-2 ULP, Pure Swift IEEE-754)
+// MARK: - SIMD Inverse Tangent Math: atan, atan2 (<= 2 ULP, Pure Swift IEEE-754)
 
 extension SIMDMath {
     // MARK: - Public API: atan, atan2

@@ -1,7 +1,7 @@
-// MARK: - SIMD2 Trigonometric Math (FMA Cody-Waite, Horner Minimax <= 1-2 ULP, Pure Swift IEEE-754)
+// MARK: - SIMD2 Trigonometric Math (FMA Cody-Waite, Estrin Minimax <= 2 ULP, Pure Swift IEEE-754)
 
 extension SIMDMath {
-    /// Evaluates IEEE-754 simultaneous `sin(x), cos(x)` on `SIMD2<Double>` (`<= 1-2 ULP`).
+    /// Evaluates IEEE-754 simultaneous `sin(x), cos(x)` on `SIMD2<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func sincos(_ x: SIMD2<Double>) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
@@ -12,17 +12,17 @@ extension SIMDMath {
         return sincosFast(x)
     }
 
-    /// Evaluates IEEE-754 `sin(x)` on `SIMD2<Double>` (`<= 1-2 ULP`).
+    /// Evaluates IEEE-754 `sin(x)` on `SIMD2<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func sin(_ x: SIMD2<Double>) -> SIMD2<Double> { sincos(x).sin }
 
-    /// Evaluates IEEE-754 `cos(x)` on `SIMD2<Double>` (`<= 1-2 ULP`).
+    /// Evaluates IEEE-754 `cos(x)` on `SIMD2<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func cos(_ x: SIMD2<Double>) -> SIMD2<Double> { sincos(x).cos }
 
-    // MARK: - Fast FMA Cody-Waite & Horner Kernels
+    // MARK: - Fast FMA Cody-Waite & Estrin Kernels
 
     @inlinable
     @inline(__always)
@@ -45,21 +45,24 @@ extension SIMDMath {
         q: SIMD2<Double>
     ) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
         let r2 = r * r
+        let r4 = r2 * r2
 
-        var ps = SIMD2<Double>(repeating: 1.58947432838633983e-10)
-        ps = SIMD2<Double>(repeating: -2.50507351186882901e-08).addingProduct(r2, ps)
-        ps = SIMD2<Double>(repeating: 2.75573136551872668e-06).addingProduct(r2, ps)
-        ps = SIMD2<Double>(repeating: -1.98412698301532724e-04).addingProduct(r2, ps)
-        ps = SIMD2<Double>(repeating: 8.33333333332367254e-03).addingProduct(r2, ps)
-        ps = SIMD2<Double>(repeating: -1.66666666666666435e-01).addingProduct(r2, ps)
+        let ps01 = SIMD2<Double>(repeating: -1.66666666666666435e-01)
+            .addingProduct(r2, SIMD2<Double>(repeating: 8.33333333332367254e-03))
+        let ps23 = SIMD2<Double>(repeating: -1.98412698301532724e-04)
+            .addingProduct(r2, SIMD2<Double>(repeating: 2.75573136551872668e-06))
+        let ps45 = SIMD2<Double>(repeating: -2.50507351186882901e-08)
+            .addingProduct(r2, SIMD2<Double>(repeating: 1.58947432838633983e-10))
+        let ps = ps01.addingProduct(r4, ps23.addingProduct(r4, ps45))
         let sinR = r.addingProduct(r * r2, ps)
 
-        var pc = SIMD2<Double>(repeating: 2.06304656433169899e-09)
-        pc = SIMD2<Double>(repeating: -2.75552610933629672e-07).addingProduct(r2, pc)
-        pc = SIMD2<Double>(repeating: 2.48015789564113583e-05).addingProduct(r2, pc)
-        pc = SIMD2<Double>(repeating: -1.38888888722309752e-03).addingProduct(r2, pc)
-        pc = SIMD2<Double>(repeating: 4.16666666665218982e-02).addingProduct(r2, pc)
-        pc = SIMD2<Double>(repeating: -4.99999999999996336e-01).addingProduct(r2, pc)
+        let pc01 = SIMD2<Double>(repeating: -4.99999999999996336e-01)
+            .addingProduct(r2, SIMD2<Double>(repeating: 4.16666666665218982e-02))
+        let pc23 = SIMD2<Double>(repeating: -1.38888888722309752e-03)
+            .addingProduct(r2, SIMD2<Double>(repeating: 2.48015789564113583e-05))
+        let pc45 = SIMD2<Double>(repeating: -2.75552610933629672e-07)
+            .addingProduct(r2, SIMD2<Double>(repeating: 2.06304656433169899e-09))
+        let pc = pc01.addingProduct(r4, pc23.addingProduct(r4, pc45))
         let cosR = SIMD2<Double>(repeating: 1.0).addingProduct(r2, pc)
 
         let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
