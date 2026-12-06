@@ -50,8 +50,8 @@ enum SIMDBenchDivergentTables {
         return table
     }
 
-    static let expTable: [SIMD8<Double>] = buildTable(seed: 0x1111_2222_3333_4444) { rng, i in
-        switch i & 3 {
+    static let expTable: [SIMD8<Double>] = buildTable(seed: 0x1111_2222_3333_4444) { rng, _ in
+        switch rng.nextUInt64() & 3 {
         case 0: rng.nextSigned(0.25)
         case 1: rng.nextSigned(4.0)
         case 2: rng.nextSigned(25.0)
@@ -59,16 +59,16 @@ enum SIMDBenchDivergentTables {
         }
     }
 
-    static let logTable: [SIMD8<Double>] = buildTable(seed: 0x2222_3333_4444_5555) { rng, i in
-        switch i % 3 {
+    static let logTable: [SIMD8<Double>] = buildTable(seed: 0x2222_3333_4444_5555) { rng, _ in
+        switch rng.nextUInt64() % 3 {
         case 0: rng.nextUniform(0.5, 2.0)
         case 1: rng.nextLogUniform(1.0e-6, 1.0e6)
         default: rng.nextLogUniform(1.0e-100, 1.0e100)
         }
     }
 
-    static let unitSignedTable: [SIMD8<Double>] = buildTable(seed: 0x3333_4444_5555_6666) { rng, i in
-        switch i & 3 {
+    static let unitSignedTable: [SIMD8<Double>] = buildTable(seed: 0x3333_4444_5555_6666) { rng, _ in
+        switch rng.nextUInt64() & 3 {
         case 0: return rng.nextSigned(1.0e-4)
         case 1: return rng.nextSigned(0.25)
 
@@ -81,9 +81,9 @@ enum SIMDBenchDivergentTables {
         }
     }
 
-    static let trigTable: [SIMD8<Double>] = buildTable(seed: 0x4444_5555_6666_7777) { rng, i in
+    static let trigTable: [SIMD8<Double>] = buildTable(seed: 0x4444_5555_6666_7777) { rng, _ in
         let raw: Double =
-            switch i & 3 {
+            switch rng.nextUInt64() & 3 {
             case 0: rng.nextSigned(0.78)
             case 1: rng.nextSigned(10.0)
             case 2: rng.nextSigned(1.0e4)
@@ -101,8 +101,8 @@ enum SIMDBenchDivergentTables {
         return raw
     }
 
-    static let acoshTable: [SIMD8<Double>] = buildTable(seed: 0x5555_6666_7777_8888) { rng, i in
-        switch i & 3 {
+    static let acoshTable: [SIMD8<Double>] = buildTable(seed: 0x5555_6666_7777_8888) { rng, _ in
+        switch rng.nextUInt64() & 3 {
         case 0: rng.nextUniform(1.0001, 1.5)
         case 1: rng.nextUniform(1.5, 10.0)
         case 2: rng.nextLogUniform(10.0, 1.0e4)
@@ -110,8 +110,8 @@ enum SIMDBenchDivergentTables {
         }
     }
 
-    static let erfTable: [SIMD8<Double>] = buildTable(seed: 0x6666_7777_8888_9999) { rng, i in
-        switch i & 3 {
+    static let erfTable: [SIMD8<Double>] = buildTable(seed: 0x6666_7777_8888_9999) { rng, _ in
+        switch rng.nextUInt64() & 3 {
         case 0: return rng.nextSigned(0.85)
         case 1: return rng.nextSigned(4.0)
 
@@ -123,8 +123,8 @@ enum SIMDBenchDivergentTables {
         }
     }
 
-    static let gammaTable: [SIMD8<Double>] = buildTable(seed: 0x7777_8888_9999_AAAA) { rng, i in
-        switch i % 5 {
+    static let gammaTable: [SIMD8<Double>] = buildTable(seed: 0x7777_8888_9999_AAAA) { rng, _ in
+        switch rng.nextUInt64() % 5 {
         case 0:
             let k = Double((rng.nextUInt64() % 4) + 1)
             return -(k - rng.nextUniform(0.12, 0.88))
@@ -136,8 +136,8 @@ enum SIMDBenchDivergentTables {
         }
     }
 
-    static let powBaseTable: [SIMD8<Double>] = buildTable(seed: 0x8888_9999_AAAA_BBBB) { rng, i in
-        switch i & 3 {
+    static let powBaseTable: [SIMD8<Double>] = buildTable(seed: 0x8888_9999_AAAA_BBBB) { rng, _ in
+        switch rng.nextUInt64() & 3 {
         case 0: rng.nextUniform(0.05, 0.95)
         case 1: rng.nextUniform(0.95, 1.05)
         case 2: rng.nextUniform(1.05, 8.0)

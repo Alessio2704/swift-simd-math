@@ -88,12 +88,12 @@ else
     exit 1
 fi
 
-if [ "$OS" = "Darwin" ] || (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sleef); then
+if [ "$OS" = "Darwin" ] || [ -f /usr/local/include/sleefinline_advsimd.h ]; then
     echo "Compile-checking Tools/SIMDBench..."
     swift build ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} \
         --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/SIMDBench"
 elif [ "$OS" = "Linux" ]; then
-    echo "error: SLEEF via pkg-config is required on Linux (run ./scripts/setup.sh)" >&2
+    echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
     exit 1
 fi
 

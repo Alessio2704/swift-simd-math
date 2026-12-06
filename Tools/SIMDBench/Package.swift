@@ -10,17 +10,11 @@ let swiftSettings: [SwiftSetting] = [
 
 #if os(Linux)
     let targets: [Target] = [
-        .systemLibrary(
-            name: "CSLEEF",
-            pkgConfig: "sleef",
-            providers: [
-                .apt(["libsleef-dev"]),
-                .brew(["sleef"])
-            ]
-        ),
         .target(
             name: "CSLEEFBridge",
-            dependencies: ["CSLEEF"],
+            cSettings: [
+                .unsafeFlags(["-O3"], .when(platforms: [.linux], configuration: .release))
+            ],
             linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
         ),
         .target(

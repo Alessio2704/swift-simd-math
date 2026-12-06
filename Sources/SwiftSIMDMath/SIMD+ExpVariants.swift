@@ -103,7 +103,7 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func exp10Poly(_ f: SIMD4<Double>, fLo: SIMD4<Double>) -> SIMD4<Double> {
+    static func exp10Poly(_ f: SIMD4<Double>) -> SIMD4<Double> {
         let f2 = f * f
         let f4 = f2 * f2
         let p01 = SIMD4<Double>(repeating: 2.65094905523919921e+00)
@@ -120,16 +120,8 @@ extension SIMDMath {
         let q0 = p01.addingProduct(f2, p23)
         let q1 = p45.addingProduct(f2, p67).addingProduct(f4, p810)
         let tail = q0.addingProduct(f4, q1)
-
-        let ln10Hi = SIMD4<Double>(repeating: 0x1.26bb1bbb55516p+1)
-        let ln10Lo = SIMD4<Double>(repeating: -0x1.f48ad494ea3e9p-53)
-        let sHi = f * ln10Hi
-        let sErr = (-sHi).addingProduct(f, ln10Hi)
-        let linTail = sErr.addingProduct(f, ln10Lo).addingProduct(fLo, ln10Hi)
-        let one = SIMD4<Double>(repeating: 1.0)
-        let u = one + sHi
-        let uErr = (one - u) + sHi
-        return u + (uErr + linTail).addingProduct(f2, tail)
+        let q = SIMD4<Double>(repeating: 0x1.26bb1bbb55516p+1).addingProduct(f, tail)
+        return SIMD4<Double>(repeating: 1.0).addingProduct(f, q)
     }
 
     @inlinable
@@ -170,12 +162,9 @@ extension SIMDMath {
         let invLog10Of2 = SIMD4<Double>(repeating: 3.32192809488736218e+00)
         let log10Of2Hi = SIMD4<Double>(repeating: 0x1.34413509f6000p-2)
         let log10Of2Lo = SIMD4<Double>(repeating: 0x1.9fef311f12b36p-42)
-        let log10Of2Tail = SIMD4<Double>(repeating: -0x1.fa41b743eca96p-96)
         let k = (x * invLog10Of2).rounded(.toNearestOrAwayFromZero)
-        let t1 = x.addingProduct(-k, log10Of2Hi)
-        let f = t1.addingProduct(-k, log10Of2Lo)
-        let fLo = (t1 - f).addingProduct(-k, log10Of2Lo).addingProduct(-k, log10Of2Tail)
-        let expF = exp10Poly(f, fLo: fLo)
+        let f = x.addingProduct(-k, log10Of2Hi).addingProduct(-k, log10Of2Lo)
+        let expF = exp10Poly(f)
         let magic = SIMD4<Double>(repeating: 6_755_399_441_055_744.0)
         let bits = unsafeBitCast(k + magic, to: SIMD4<Int64>.self)
         let scale = unsafeBitCast((bits &<< 52) &+ (1023 << 52), to: SIMD4<Double>.self)

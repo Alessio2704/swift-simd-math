@@ -1,12 +1,13 @@
 #include "SLEEFBenchBridge.h"
 #include <math.h>
-#include <sleef.h>
+#include <stdint.h>
 
 #if defined(__aarch64__) || defined(__arm64__)
 #include <arm_neon.h>
+#include <sleefinline_advsimd.h>
 
 static inline float64x2_t neon_tanpi_f64(float64x2_t v) {
-    Sleef_float64x2_t_2 sc = Sleef_sincospid2_u05advsimd(v);
+    vdouble2_advsimd_sleef sc = Sleef_sincospid2_u05advsimd(v);
     return vdivq_f64(sc.x, sc.y);
 }
 
@@ -49,12 +50,12 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
 }
 
 static inline float64x2_t sleef_sincos_sum(float64x2_t v) {
-    Sleef_float64x2_t_2 r = Sleef_sincosd2_u10advsimd(v);
+    vdouble2_advsimd_sleef r = Sleef_sincosd2_u10advsimd(v);
     return vaddq_f64(r.x, r.y);
 }
 
 static inline float64x2_t sleef_sincospi_sum(float64x2_t v) {
-    Sleef_float64x2_t_2 r = Sleef_sincospid2_u05advsimd(v);
+    vdouble2_advsimd_sleef r = Sleef_sincospid2_u05advsimd(v);
     return vaddq_f64(r.x, r.y);
 }
 

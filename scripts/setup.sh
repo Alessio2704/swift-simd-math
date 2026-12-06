@@ -27,7 +27,7 @@ if [ "$CI_MODE" -eq 0 ] && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >
     echo "✓ Configured git core.hooksPath = .githooks"
 fi
 
-# 2. Install missing dependencies (GMP, MPFR, SLEEF on Linux, SwiftLint & Periphery on macOS)
+# 2. Install missing dependencies (GMP, MPFR, inline SLEEF on Linux, SwiftLint & Periphery on macOS)
 install_macos() {
     if ! command -v brew >/dev/null 2>&1; then
         echo "error: Homebrew is required on macOS to install missing packages." >&2
@@ -58,41 +58,81 @@ install_macos() {
     fi
 }
 
-install_linux() {
-    local need_mpfr=0
-    local need_sleef=0
-    if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp); then
-        need_mpfr=1
-    fi
-    if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sleef); then
-        need_sleef=1
+install_sleef_inline_header() {
+    local sudo_cmd="$1"
+    local header_path="/usr/local/include/sleefinline_advsimd.h"
+    local sleef_tag="3.9.0"
+
+    if [ -f "$header_path" ]; then
+        echo "✓ Header-inlined SLEEF already installed ($header_path)"
+        return
     fi
 
-    if [ "$need_mpfr" -eq 0 ] && [ "$need_sleef" -eq 0 ]; then
-        echo "✓ System GMP, MPFR, and SLEEF development libraries already installed"
+    if command -v apt-get >/dev/null 2>&1; then
+        $sudo_cmd apt-get update -y
+        $sudo_cmd apt-get install -y --no-install-recommends git cmake ninja-build ca-certificates
+    elif command -v dnf >/dev/null 2>&1; then
+        $sudo_cmd dnf install -y git cmake ninja-build ca-certificates
+    elif command -v yum >/dev/null 2>&1; then
+        $sudo_cmd yum install -y git cmake ninja-build ca-certificates
     else
-        local sudo_cmd=""
-        if [ "${EUID:-$(id -u)}" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
-            sudo_cmd="sudo"
-        fi
+        echo "error: Unsupported Linux package manager for building SLEEF inline headers." >&2
+        exit 1
+    fi
 
+    echo "Building and installing SLEEF ${sleef_tag} inline header ($header_path)..."
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+    git clone --depth 1 --branch "$sleef_tag" https://github.com/shibatch/sleef.git "$tmp_dir/sleef"
+    cmake -S "$tmp_dir/sleef" -B "$tmp_dir/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DSLEEF_BUILD_INLINE_HEADERS=ON \
+        -DSLEEF_BUILD_TESTS=OFF \
+        -DSLEEF_BUILD_SCALAR_LIB=OFF \
+        -DSLEEF_BUILD_QUAD=OFF \
+        -DSLEEF_BUILD_DFT=OFF \
+        -DSLEEF_BUILD_GNUABI_LIBS=OFF \
+        -DSLEEF_BUILD_SHARED_LIBS=OFF
+    cmake --build "$tmp_dir/build"
+    local built_header
+    built_header="$(find "$tmp_dir/build" -name 'sleefinline_advsimd.h' | head -n 1)"
+    if [ -z "$built_header" ]; then
+        rm -rf "$tmp_dir"
+        echo "error: Failed to generate sleefinline_advsimd.h from SLEEF ${sleef_tag}" >&2
+        exit 1
+    fi
+    $sudo_cmd mkdir -p /usr/local/include
+    $sudo_cmd cp "$built_header" "$header_path"
+    rm -rf "$tmp_dir"
+    echo "✓ Installed $header_path (SLEEF ${sleef_tag})"
+}
+
+install_linux() {
+    local sudo_cmd=""
+    if [ "${EUID:-$(id -u)}" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+        sudo_cmd="sudo"
+    fi
+
+    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
+        echo "✓ System GMP and MPFR development libraries already installed"
+    else
         if command -v apt-get >/dev/null 2>&1; then
-            echo "Installing pkg-config, libgmp-dev, libmpfr-dev, and libsleef-dev via apt-get..."
+            echo "Installing pkg-config, libgmp-dev, and libmpfr-dev via apt-get..."
             $sudo_cmd apt-get update -y
-            $sudo_cmd apt-get install -y --no-install-recommends pkg-config libgmp-dev libmpfr-dev libsleef-dev
+            $sudo_cmd apt-get install -y --no-install-recommends pkg-config libgmp-dev libmpfr-dev
         elif command -v dnf >/dev/null 2>&1; then
             echo "Installing pkgconf-pkg-config, gmp-devel, and mpfr-devel via dnf..."
             $sudo_cmd dnf install -y pkgconf-pkg-config gmp-devel mpfr-devel
-            $sudo_cmd dnf install -y sleef-devel || echo "note: sleef-devel not available in default dnf repos (optional)"
         elif command -v yum >/dev/null 2>&1; then
             echo "Installing pkgconfig, gmp-devel, and mpfr-devel via yum..."
             $sudo_cmd yum install -y pkgconfig gmp-devel mpfr-devel
-            $sudo_cmd yum install -y sleef-devel || echo "note: sleef-devel not available in default yum repos (optional)"
         else
             echo "error: Unsupported Linux package manager. Please install pkg-config, GMP, and MPFR dev packages manually." >&2
             exit 1
         fi
     fi
+
+    install_sleef_inline_header "$sudo_cmd"
 
     if [ "$CI_MODE" -eq 0 ]; then
         if ! command -v swiftlint >/dev/null 2>&1; then
@@ -131,10 +171,11 @@ else
     exit 1
 fi
 
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sleef; then
-    echo "✓ SLEEF:      $(pkg-config --modversion sleef)"
+if [ -f /usr/local/include/sleefinline_advsimd.h ]; then
+    sleef_ver="$(grep -m1 'generated by SLEEF' /usr/local/include/sleefinline_advsimd.h | sed -E 's/.*SLEEF //' || echo "inline")"
+    echo "✓ SLEEF:      ${sleef_ver} (header-inlined /usr/local/include/sleefinline_advsimd.h)"
 elif [ "$OS" = "Linux" ]; then
-    echo "✗ SLEEF:      pkg-config could not locate sleef on Linux" >&2
+    echo "✗ SLEEF:      /usr/local/include/sleefinline_advsimd.h not found on Linux" >&2
     exit 1
 fi
 

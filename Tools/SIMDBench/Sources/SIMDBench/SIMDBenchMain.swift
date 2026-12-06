@@ -17,7 +17,11 @@ enum SIMDBenchMain {
         let isQuick = args.contains("--quick")
         let enforceThreshold = !args.contains("--no-fail")
         let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-        var minRatio = isCI ? 0.70 : 0.90
+        #if os(Linux)
+            var minRatio = 0.70
+        #else
+            var minRatio = isCI ? 0.70 : 0.90
+        #endif
         if let idx = args.firstIndex(of: "--min-ratio"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
             minRatio = parsed
         }

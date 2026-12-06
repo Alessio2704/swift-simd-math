@@ -73,29 +73,10 @@
             let erfT = SIMDBenchDivergentTables.erfTable
             let gammaT = SIMDBenchDivergentTables.gammaTable
             switch op {
-            case .abs:
-                return benchAppleBuf(
-                    n, iters: 5_000_000, isQuick: isQuick, expT, { x in SIMDMath.abs(x) },
-                    { x in
-                        SIMD8(lowHalf: simd.abs(x.lowHalf), highHalf: simd.abs(x.highHalf))
-                    })
-
+            case .abs: return benchAppleAbsBuf(isQuick: isQuick, expT)
             case .cbrt: return benchAppleBuf(n, isQuick: isQuick, expT, { SIMDMath.cbrt($0) }, { simd.cbrt($0) })
-
-            case .sign:
-                return benchAppleBuf(
-                    n, iters: 5_000_000, isQuick: isQuick, expT, { x in SIMDMath.sign(x) },
-                    { x in
-                        SIMD8(lowHalf: simd.sign(x.lowHalf), highHalf: simd.sign(x.highHalf))
-                    })
-
-            case .fract:
-                return benchAppleBuf(
-                    n, iters: 5_000_000, isQuick: isQuick, expT, { x in SIMDMath.fract(x) },
-                    { x in
-                        SIMD8(lowHalf: simd.fract(x.lowHalf), highHalf: simd.fract(x.highHalf))
-                    })
-
+            case .sign: return benchAppleSignBuf(isQuick: isQuick, expT)
+            case .fract: return benchAppleFractBuf(isQuick: isQuick, expT)
             case .sinh: return benchAppleBuf(n, isQuick: isQuick, expT, { SIMDMath.sinh($0) }, { simd.sinh($0) })
             case .cosh: return benchAppleBuf(n, isQuick: isQuick, expT, { SIMDMath.cosh($0) }, { simd.cosh($0) })
             case .tanh: return benchAppleBuf(n, isQuick: isQuick, expT, { SIMDMath.tanh($0) }, { simd.tanh($0) })
@@ -113,6 +94,27 @@
                 return benchAppleBuf(
                     n, iters: 250_000, isQuick: isQuick, gammaT, { SIMDMath.lgamma($0) }, { simd.lgamma($0) })
             }
+        }
+
+        @inline(never)
+        private static func benchAppleAbsBuf(isQuick: Bool, _ table: [SIMD8<Double>]) -> SIMDBenchmarkOutcome {
+            benchAppleBuf(
+                SIMDUnaryOperation.abs.rawValue, iters: 5_000_000, isQuick: isQuick, table,
+                { SIMDMath.abs($0) }, { SIMD8(lowHalf: simd.abs($0.lowHalf), highHalf: simd.abs($0.highHalf)) })
+        }
+
+        @inline(never)
+        private static func benchAppleSignBuf(isQuick: Bool, _ table: [SIMD8<Double>]) -> SIMDBenchmarkOutcome {
+            benchAppleBuf(
+                SIMDUnaryOperation.sign.rawValue, iters: 5_000_000, isQuick: isQuick, table,
+                { SIMDMath.sign($0) }, { SIMD8(lowHalf: simd.sign($0.lowHalf), highHalf: simd.sign($0.highHalf)) })
+        }
+
+        @inline(never)
+        private static func benchAppleFractBuf(isQuick: Bool, _ table: [SIMD8<Double>]) -> SIMDBenchmarkOutcome {
+            benchAppleBuf(
+                SIMDUnaryOperation.fract.rawValue, iters: 5_000_000, isQuick: isQuick, table,
+                { SIMDMath.fract($0) }, { SIMD8(lowHalf: simd.fract($0.lowHalf), highHalf: simd.fract($0.highHalf)) })
         }
     }
 #endif

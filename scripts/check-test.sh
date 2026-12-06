@@ -52,7 +52,7 @@ else
     exit 1
 fi
 
-if [ "$OS" = "Darwin" ] || (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sleef); then
+if [ "$OS" = "Darwin" ] || [ -f /usr/local/include/sleefinline_advsimd.h ]; then
     BENCH_TOOL="$REPO_ROOT/Tools/SIMDBench"
     echo "Running Tools/SIMDBench unit test suite (42-op baseline parity, coverage, fault injection)..."
     swift test ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL"
@@ -61,7 +61,7 @@ if [ "$OS" = "Darwin" ] || (command -v pkg-config >/dev/null 2>&1 && pkg-config 
     echo "Running divergent multi-regime throughput & parity benchmark across all cataloged SIMD operations..."
     swift run ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL" SIMDBench --divergent
 elif [ "$OS" = "Linux" ]; then
-    echo "error: SLEEF via pkg-config is required on Linux (run ./scripts/setup.sh)" >&2
+    echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
     exit 1
 fi
 
