@@ -113,11 +113,11 @@ extension SIMDDualUnaryOperation {
             inputBits: 0x3FEE_A303_297A_9B16, expectedFirstBits: 0x3FEA_2A93_03EB_C3EB,
             expectedSecondBits: 0x3FE2_6BB7_0105_20AF, maxULP: 2, label: "worst-0"),
         DualUnaryGoldenVector(
-            inputBits: 0x4002_44E0_9896_D878, expectedFirstBits: 0x3FE8_3556_0FA2_36ED,
-            expectedSecondBits: 0xBFE4_ED6A_11A3_A8E2, maxULP: 2, label: "worst-1"),
+            inputBits: 0x400E_330D_AE78_57C2, expectedFirstBits: 0xBFE2_F053_E664_C7C1,
+            expectedSecondBits: 0xBFE9_CB39_A26F_6314, maxULP: 2, label: "worst-1"),
         DualUnaryGoldenVector(
-            inputBits: 0x4060_F776_CCF5_103A, expectedFirstBits: 0xBFE3_3B7F_8D77_28A8,
-            expectedSecondBits: 0xBFE9_935E_3B69_A5B0, maxULP: 2, label: "worst-2"),
+            inputBits: 0x404D_5D49_816D_3A22, expectedFirstBits: 0x3FEA_3DA5_13E8_F256,
+            expectedSecondBits: 0xBFE2_5082_2C77_349A, maxULP: 2, label: "worst-2"),
         DualUnaryGoldenVector(
             inputBits: 0x4089_401B_CC1C_3A2E, expectedFirstBits: 0xBFE2_B434_A2E1_FA79,
             expectedSecondBits: 0xBFE9_F6F3_5460_BE70, maxULP: 2, label: "worst-3"),
@@ -125,11 +125,11 @@ extension SIMDDualUnaryOperation {
             inputBits: 0xBFEE_A303_297A_9B16, expectedFirstBits: 0xBFEA_2A93_03EB_C3EB,
             expectedSecondBits: 0x3FE2_6BB7_0105_20AF, maxULP: 2, label: "worst-4"),
         DualUnaryGoldenVector(
-            inputBits: 0xC002_44E0_9896_D878, expectedFirstBits: 0xBFE8_3556_0FA2_36ED,
-            expectedSecondBits: 0xBFE4_ED6A_11A3_A8E2, maxULP: 2, label: "worst-5"),
+            inputBits: 0xC00E_330D_AE78_57C2, expectedFirstBits: 0x3FE2_F053_E664_C7C1,
+            expectedSecondBits: 0xBFE9_CB39_A26F_6314, maxULP: 2, label: "worst-5"),
         DualUnaryGoldenVector(
-            inputBits: 0xC060_F776_CCF5_103A, expectedFirstBits: 0x3FE3_3B7F_8D77_28A8,
-            expectedSecondBits: 0xBFE9_935E_3B69_A5B0, maxULP: 2, label: "worst-6"),
+            inputBits: 0xC04D_5D49_816D_3A22, expectedFirstBits: 0xBFEA_3DA5_13E8_F256,
+            expectedSecondBits: 0xBFE2_5082_2C77_349A, maxULP: 2, label: "worst-6"),
         DualUnaryGoldenVector(
             inputBits: 0xC089_401B_CC1C_3A2E, expectedFirstBits: 0x3FE2_B434_A2E1_FA79,
             expectedSecondBits: 0xBFE9_F6F3_5460_BE70, maxULP: 2, label: "worst-7")

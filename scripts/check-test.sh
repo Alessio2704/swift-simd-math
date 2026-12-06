@@ -54,7 +54,7 @@ fi
 
 if [ "$OS" = "Darwin" ] || [ -f /usr/local/include/sleefinline_advsimd.h ]; then
     BENCH_TOOL="$REPO_ROOT/Tools/SIMDBench"
-    echo "Running Tools/SIMDBench unit test suite (42-op baseline parity, coverage, fault injection)..."
+    echo "Running Tools/SIMDBench unit test suite (45-op baseline parity, coverage, fault injection)..."
     swift test ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL"
     echo "Running coherent head-to-head throughput & parity benchmark across all cataloged SIMD operations..."
     swift run ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL" SIMDBench

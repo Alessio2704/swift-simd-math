@@ -31,6 +31,31 @@ extension SIMDTernaryOperation {
                     SIMDExactReferenceOracles.ieeeMaximumNumber(x, lo), hi)
             }
 
+        case .clampPropagating:
+            TernaryTestSpec(
+                maxULP: 0,
+                homogeneousTriplets: [
+                    TernaryInput(x: -15.0, lower: -10.0, upper: 10.0),
+                    TernaryInput(x: 0.0, lower: -10.0, upper: 10.0),
+                    TernaryInput(x: 15.0, lower: -10.0, upper: 10.0)
+                ],
+                heterogeneousTriplets: [
+                    [
+                        TernaryInput(x: -15.0, lower: -10.0, upper: 10.0),
+                        TernaryInput(x: 5.0, lower: -10.0, upper: 10.0),
+                        TernaryInput(x: 15.0, lower: -10.0, upper: 10.0),
+                        TernaryInput(x: .nan, lower: -1.0, upper: 1.0),
+                        TernaryInput(x: 0.0, lower: .nan, upper: 1.0),
+                        TernaryInput(x: 0.0, lower: -1.0, upper: .nan),
+                        TernaryInput(x: -0.0, lower: 0.0, upper: 1.0),
+                        TernaryInput(x: .nan, lower: .nan, upper: .nan)
+                    ]
+                ]
+            ) { x, lo, hi in
+                SIMDExactReferenceOracles.ieeeMinimum(
+                    SIMDExactReferenceOracles.ieeeMaximum(x, lo), hi)
+            }
+
         case .mix:
             TernaryTestSpec(
                 maxULP: 0,

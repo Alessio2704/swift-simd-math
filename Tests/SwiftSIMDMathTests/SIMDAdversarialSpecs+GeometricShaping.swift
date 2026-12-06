@@ -92,7 +92,7 @@ extension SIMDTernaryOperation {
     /// Compile-time exhaustive adversarial & invariant spec (zero `default:` branches).
     var adversarialSpec: TernaryAdversarialSpec {
         switch self {
-        case .clamp:
+        case .clamp, .clampPropagating:
             TernaryAdversarialSpec(checkIdempotenceAndBounds: true) {
                 var rng = SeededSplitMix64(seed: 0xC1A0_2026)
                 return (0..<2000).map { _ in

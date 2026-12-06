@@ -15,12 +15,14 @@ func llvmMaxnumV2F64(_: SIMD2<Double>, _: SIMD2<Double>) -> SIMD2<Double>
 extension SIMDMath {
     // MARK: - Concrete Double Vector Overloads (Pure Hardware Instructions)
 
+    /// Evaluates IEEE-754-2019 NaN-ignoring `minimumNumber(a, b)` on `SIMD2<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func min(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
         llvmMinnumV2F64(a, b)
     }
 
+    /// Evaluates IEEE-754-2019 NaN-ignoring `minimumNumber(a, b)` on `SIMD4<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func min(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
@@ -30,6 +32,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates IEEE-754-2019 NaN-ignoring `minimumNumber(a, b)` on `SIMD8<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func min(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> {
@@ -39,12 +42,14 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates IEEE-754-2019 NaN-ignoring `maximumNumber(a, b)` on `SIMD2<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func max(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
         llvmMaxnumV2F64(a, b)
     }
 
+    /// Evaluates IEEE-754-2019 NaN-ignoring `maximumNumber(a, b)` on `SIMD4<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func max(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
@@ -54,6 +59,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates IEEE-754-2019 NaN-ignoring `maximumNumber(a, b)` on `SIMD8<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func max(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> {
@@ -63,6 +69,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates NaN-ignoring `clamp(x, min: lower, max: upper)` on `SIMD2<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func clamp(
@@ -71,6 +78,7 @@ extension SIMDMath {
         min(max(x, lower), upper)
     }
 
+    /// Evaluates NaN-ignoring `clamp(x, min: lower, max: upper)` on `SIMD4<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func clamp(
@@ -82,6 +90,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates NaN-ignoring `clamp(x, min: lower, max: upper)` on `SIMD8<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func clamp(
@@ -93,6 +102,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates IEEE-754 `abs(x)` on `SIMD2<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func abs(_ x: SIMD2<Double>) -> SIMD2<Double> {
@@ -102,6 +112,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates IEEE-754 `abs(x)` on `SIMD4<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func abs(_ x: SIMD4<Double>) -> SIMD4<Double> {
@@ -111,6 +122,7 @@ extension SIMDMath {
         )
     }
 
+    /// Evaluates IEEE-754 `abs(x)` on `SIMD8<Double>` (`0 ULP`).
     @inlinable
     @inline(__always)
     public static func abs(_ x: SIMD8<Double>) -> SIMD8<Double> {

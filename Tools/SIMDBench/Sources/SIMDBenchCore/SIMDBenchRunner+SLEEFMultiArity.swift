@@ -79,6 +79,18 @@
                     swift: { SIMDMath.max($0, b) }, cLoop: makeBinaryCLoop(sleef_bench_max, b)
                 )
 
+            case .minimum:
+                return runComparison(
+                    label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick, initV: expInput,
+                    swift: { SIMDMath.minimum($0, b) }, cLoop: makeBinaryCLoop(sleef_bench_minimum, b)
+                )
+
+            case .maximum:
+                return runComparison(
+                    label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick, initV: expInput,
+                    swift: { SIMDMath.maximum($0, b) }, cLoop: makeBinaryCLoop(sleef_bench_maximum, b)
+                )
+
             case .step:
                 return runComparison(
                     label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick, initV: expInput,
@@ -100,6 +112,13 @@
                     label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick, initV: expInput,
                     swift: { SIMDMath.clamp($0, min: lo, max: hi) },
                     cLoop: makeTernaryCLoop(sleef_bench_clamp, lo, hi)
+                )
+
+            case .clampPropagating:
+                return runComparison(
+                    label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick, initV: expInput,
+                    swift: { SIMDMath.clampPropagating($0, min: lo, max: hi) },
+                    cLoop: makeTernaryCLoop(sleef_bench_clampPropagating, lo, hi)
                 )
 
             case .mix:

@@ -19,6 +19,21 @@ extension SIMDTernaryOperation {
                 goldenAnchors: [(-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0), (.nan, -1.0, 1.0)]
             )
 
+        case .clampPropagating:
+            MPFRTernaryAuditProfile(
+                maxULP: 0,
+                referenceEvaluator: { x, lo, hi in
+                    SIMDExactReferenceOracles.ieeeMinimum(
+                        SIMDExactReferenceOracles.ieeeMaximum(x, lo), hi
+                    )
+                },
+                sampleGenerator: { count in Self.ternarySamples(seed: 0xC004, count: count) },
+                goldenAnchors: [
+                    (-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0),
+                    (.nan, -1.0, 1.0), (0.0, .nan, 1.0), (0.0, -1.0, .nan)
+                ]
+            )
+
         case .mix:
             MPFRTernaryAuditProfile(
                 maxULP: 0,

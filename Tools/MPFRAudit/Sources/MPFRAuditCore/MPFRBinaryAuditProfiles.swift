@@ -13,6 +13,8 @@ extension SIMDBinaryOperation {
         case .hypot: Self.hypotProfile
         case .min: Self.minProfile
         case .max: Self.maxProfile
+        case .minimum: Self.minimumProfile
+        case .maximum: Self.maximumProfile
         case .step: Self.stepProfile
         }
     }
@@ -131,6 +133,42 @@ extension SIMDBinaryOperation {
         },
         goldenAnchors: [
             (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0),
+            (Double(bitPattern: 0x7FF0_0000_0000_0001), 3.0)
+        ]
+    )
+
+    private static let minimumProfile = MPFRBinaryAuditProfile(
+        maxULP: 0,
+        referenceEvaluator: { SIMDExactReferenceOracles.ieeeMinimum($0, $1) },
+        sampleGenerator: { count in
+            var rng = DeterministicSplitMix64(seed: 0xB007)
+            return (0..<count).map { _ in
+                (
+                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true),
+                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
+                )
+            }
+        },
+        goldenAnchors: [
+            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
+            (Double(bitPattern: 0x7FF0_0000_0000_0001), 3.0)
+        ]
+    )
+
+    private static let maximumProfile = MPFRBinaryAuditProfile(
+        maxULP: 0,
+        referenceEvaluator: { SIMDExactReferenceOracles.ieeeMaximum($0, $1) },
+        sampleGenerator: { count in
+            var rng = DeterministicSplitMix64(seed: 0xB008)
+            return (0..<count).map { _ in
+                (
+                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true),
+                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
+                )
+            }
+        },
+        goldenAnchors: [
+            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
             (Double(bitPattern: 0x7FF0_0000_0000_0001), 3.0)
         ]
     )

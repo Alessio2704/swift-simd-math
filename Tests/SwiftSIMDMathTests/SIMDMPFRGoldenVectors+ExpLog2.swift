@@ -29,9 +29,9 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x0168_F8D9_A36E_9812, expectedBits: 0xC08F_42DC_AF68_50E5, maxULP: 1, label: "worst-5"),
         UnaryGoldenVector(
-            inputBits: 0x01D6_3289_1C99_A826, expectedBits: 0xC08F_0C38_B0C3_7F21, maxULP: 1, label: "worst-6"),
+            inputBits: 0x0224_1BCF_C8C3_F1DC, expectedBits: 0xC08E_E55C_AF69_2D9B, maxULP: 1, label: "worst-6"),
         UnaryGoldenVector(
-            inputBits: 0x0224_1BCF_C8C3_F1DC, expectedBits: 0xC08E_E55C_AF69_2D9B, maxULP: 1, label: "worst-7")
+            inputBits: 0x0255_17E3_F35F_F49F, expectedBits: 0xC08E_CCCF_6ED0_9261, maxULP: 1, label: "worst-7")
     ]
 
     static let log10GoldenVectors: [UnaryGoldenVector] = [
@@ -54,11 +54,11 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x0131_A80C_9B0D_A9F0, expectedBits: 0xC072_E30F_B297_B8C1, maxULP: 1, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0x015A_02ED_B035_DEAF, expectedBits: 0xC072_D6BC_764B_D2FF, maxULP: 1, label: "worst-3"),
+            inputBits: 0x02EA_07FE_EC72_76F6, expectedBits: 0xC072_5E51_A32A_58DB, maxULP: 1, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0x02EA_07FE_EC72_76F6, expectedBits: 0xC072_5E51_A32A_58DB, maxULP: 1, label: "worst-4"),
+            inputBits: 0x035E_C33B_0526_57D5, expectedBits: 0xC072_3B71_6DA7_94BB, maxULP: 1, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0x035E_C33B_0526_57D5, expectedBits: 0xC072_3B71_6DA7_94BB, maxULP: 1, label: "worst-5"),
+            inputBits: 0x0397_48F5_2493_FE8E, expectedBits: 0xC072_2A1C_C0B7_BB41, maxULP: 1, label: "worst-5"),
         UnaryGoldenVector(
             inputBits: 0x4023_FFFF_FFFF_FFFB, expectedBits: 0x3FEF_FFFF_FFFF_FFFD, maxULP: 1, label: "worst-6")
     ]

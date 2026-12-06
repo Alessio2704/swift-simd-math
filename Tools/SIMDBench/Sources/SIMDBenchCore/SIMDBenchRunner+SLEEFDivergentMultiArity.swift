@@ -87,6 +87,20 @@
                     swift: { SIMDMath.max($0, $1) }, cLoop: makeBinaryBufCLoop(sleef_bench_buf_max, bT)
                 )
 
+            case .minimum:
+                return runLinuxBufferComparison(
+                    label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick,
+                    aTable: expT, bTable: bT,
+                    swift: { SIMDMath.minimum($0, $1) }, cLoop: makeBinaryBufCLoop(sleef_bench_buf_minimum, bT)
+                )
+
+            case .maximum:
+                return runLinuxBufferComparison(
+                    label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick,
+                    aTable: expT, bTable: bT,
+                    swift: { SIMDMath.maximum($0, $1) }, cLoop: makeBinaryBufCLoop(sleef_bench_buf_maximum, bT)
+                )
+
             case .step:
                 return runLinuxBufferComparison(
                     label: op.rawValue, baseline: .neon, iters: 5_000_000, isQuick: isQuick,
@@ -111,6 +125,14 @@
                     aTable: expT, bTable: loT, cTable: hiT,
                     swift: { SIMDMath.clamp($0, min: $1, max: $2) },
                     cLoop: makeTernaryBufCLoop(sleef_bench_buf_clamp, loT, hiT)
+                )
+
+            case .clampPropagating:
+                return runLinuxBufferComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick,
+                    aTable: expT, bTable: loT, cTable: hiT,
+                    swift: { SIMDMath.clampPropagating($0, min: $1, max: $2) },
+                    cLoop: makeTernaryBufCLoop(sleef_bench_buf_clampPropagating, loT, hiT)
                 )
 
             case .mix:

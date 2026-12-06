@@ -9,6 +9,8 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
     case hypot
     case min
     case max
+    case minimum
+    case maximum
     case step
 
     @inline(__always)
@@ -19,6 +21,8 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
         case .hypot: SIMDMath.hypot(a, b)
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
         case .step: SIMDMath.step(a, edge: b)
         }
     }
@@ -31,6 +35,8 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
         case .hypot: SIMDMath.hypot(a, b)
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
         case .step: SIMDMath.step(a, edge: b)
         }
     }
@@ -43,6 +49,8 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
         case .hypot: SIMDMath.hypot(a, b)
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
         case .step: SIMDMath.step(a, edge: b)
         }
     }
@@ -51,6 +59,7 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
 /// Exhaustive catalog of every ternary operation exported by `SIMDMath`.
 public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
     case clamp
+    case clampPropagating
     case mix
     case smoothstep
 
@@ -58,6 +67,7 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
     public func evaluate(_ x: SIMD2<Double>, _ lo: SIMD2<Double>, _ hi: SIMD2<Double>) -> SIMD2<Double> {
         switch self {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
         }
@@ -67,6 +77,7 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
     public func evaluate(_ x: SIMD4<Double>, _ lo: SIMD4<Double>, _ hi: SIMD4<Double>) -> SIMD4<Double> {
         switch self {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
         }
@@ -76,6 +87,7 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
     public func evaluate(_ x: SIMD8<Double>, _ lo: SIMD8<Double>, _ hi: SIMD8<Double>) -> SIMD8<Double> {
         switch self {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
         }

@@ -90,4 +90,18 @@ public enum SIMDExactReferenceOracles: Sendable {
         if a == 0.0, b == 0.0 { return (a.sign == .plus || b.sign == .plus) ? 0.0 : -0.0 }
         return Double.maximum(a, b)
     }
+
+    /// Strict IEEE-754-2019 `minimum(a, b)` matching ARM64 `fmin` (NaN-propagating).
+    public static func ieeeMinimum(_ a: Double, _ b: Double) -> Double {
+        if a.isNaN || b.isNaN { return .nan }
+        if a == 0.0, b == 0.0 { return (a.sign == .minus || b.sign == .minus) ? -0.0 : 0.0 }
+        return a < b ? a : b
+    }
+
+    /// Strict IEEE-754-2019 `maximum(a, b)` matching ARM64 `fmax` (NaN-propagating).
+    public static func ieeeMaximum(_ a: Double, _ b: Double) -> Double {
+        if a.isNaN || b.isNaN { return .nan }
+        if a == 0.0, b == 0.0 { return (a.sign == .plus || b.sign == .plus) ? 0.0 : -0.0 }
+        return a > b ? a : b
+    }
 }

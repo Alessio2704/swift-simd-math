@@ -130,20 +130,20 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x5530_60A2_2460_99AE, maxULP: 4, label: "anchor-8"),
         UnaryGoldenVector(
-            inputBits: 0xBFFA_FF00_2C34_6B80, expectedBits: 0x3FEC_EE30_ACD0_6081, maxULP: 4, label: "worst-0"),
+            inputBits: 0xC017_DEFC_7AF0_8080, expectedBits: 0xC008_A95B_C222_D7DC, maxULP: 4, label: "worst-0"),
         UnaryGoldenVector(
             inputBits: 0x4004_DECF_3A14_3188, expectedBits: 0x3FD7_4C56_F759_FC99, maxULP: 4, label: "worst-1"),
         UnaryGoldenVector(
-            inputBits: 0xC001_B901_257C_A540, expectedBits: 0x3FE6_CAEE_838B_98E2, maxULP: 4, label: "worst-2"),
+            inputBits: 0xBFF9_E585_986E_0480, expectedBits: 0x3FEB_04A8_64BC_8617, maxULP: 4, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0xC068_AF15_F428_29EA, expectedBits: 0xC08A_8590_E6B5_99C1, maxULP: 4, label: "worst-3"),
+            inputBits: 0xC046_7D50_A770_5240, expectedBits: 0xC05F_4B70_DBD4_1804, maxULP: 4, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0x4051_90DB_C4D4_4F3C, expectedBits: 0x406C_69DD_5E17_D828, maxULP: 4, label: "worst-4"),
+            inputBits: 0x3FD9_DECC_88D9_07D0, expectedBits: 0x3FE9_264A_57AD_8B30, maxULP: 4, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0x40AF_A273_96F1_D3DE, expectedBits: 0x40DC_E363_012A_F131, maxULP: 4, label: "worst-5"),
+            inputBits: 0x4051_4D89_92CD_ED16, expectedBits: 0x406B_DB3A_0F8B_ECA1, maxULP: 4, label: "worst-5"),
         UnaryGoldenVector(
-            inputBits: 0x40CC_B6AC_D765_4A9C, expectedBits: 0x40FE_D9C7_067E_18E3, maxULP: 4, label: "worst-6"),
+            inputBits: 0xBF67_33A9_45C3_0000, expectedBits: 0x4017_792A_25A9_4E5B, maxULP: 4, label: "worst-6"),
         UnaryGoldenVector(
-            inputBits: 0x4115_4C16_D65A_1F04, expectedBits: 0x414F_505B_9722_7CFC, maxULP: 4, label: "worst-7")
+            inputBits: 0xBF8A_FD8D_16CC_8000, expectedBits: 0x4011_58F8_FE16_3650, maxULP: 4, label: "worst-7")
     ]
 }

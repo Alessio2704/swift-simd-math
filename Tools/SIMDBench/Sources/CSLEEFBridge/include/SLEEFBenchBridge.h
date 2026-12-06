@@ -41,18 +41,22 @@ void sleef_bench_erfc(int64_t iters, const double *init8, double *out8);
 void sleef_bench_tgamma(int64_t iters, const double *init8, double *out8);
 void sleef_bench_lgamma(int64_t iters, const double *init8, double *out8);
 
-// MARK: - Binary (6)
+// MARK: - Binary (8)
 
 void sleef_bench_pow(int64_t iters, const double *init8, const double *b8, double *out8);
 void sleef_bench_atan2(int64_t iters, const double *init8, const double *b8, double *out8);
 void sleef_bench_hypot(int64_t iters, const double *init8, const double *b8, double *out8);
 void sleef_bench_min(int64_t iters, const double *init8, const double *b8, double *out8);
 void sleef_bench_max(int64_t iters, const double *init8, const double *b8, double *out8);
+void sleef_bench_minimum(int64_t iters, const double *init8, const double *b8, double *out8);
+void sleef_bench_maximum(int64_t iters, const double *init8, const double *b8, double *out8);
 void sleef_bench_step(int64_t iters, const double *init8, const double *b8, double *out8);
 
-// MARK: - Ternary (3)
+// MARK: - Ternary (4)
 
 void sleef_bench_clamp(int64_t iters, const double *init8, const double *b8, const double *c8, double *out8);
+void sleef_bench_clampPropagating(
+    int64_t iters, const double *init8, const double *b8, const double *c8, double *out8);
 void sleef_bench_mix(int64_t iters, const double *init8, const double *b8, const double *c8, double *out8);
 void sleef_bench_smoothstep(int64_t iters, const double *init8, const double *b8, const double *c8, double *out8);
 
@@ -95,18 +99,22 @@ void sleef_bench_buf_erfc(int64_t iters, int64_t mask, const double *table, doub
 void sleef_bench_buf_tgamma(int64_t iters, int64_t mask, const double *table, double *out8);
 void sleef_bench_buf_lgamma(int64_t iters, int64_t mask, const double *table, double *out8);
 
-// MARK: - Divergent Ring-Buffer Binary (6)
+// MARK: - Divergent Ring-Buffer Binary (8)
 
 void sleef_bench_buf_pow(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
 void sleef_bench_buf_atan2(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
 void sleef_bench_buf_hypot(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
 void sleef_bench_buf_min(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
 void sleef_bench_buf_max(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
+void sleef_bench_buf_minimum(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
+void sleef_bench_buf_maximum(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
 void sleef_bench_buf_step(int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *out8);
 
-// MARK: - Divergent Ring-Buffer Ternary (3)
+// MARK: - Divergent Ring-Buffer Ternary (4)
 
 void sleef_bench_buf_clamp(
+    int64_t iters, int64_t mask, const double *aTable, const double *bTable, const double *cTable, double *out8);
+void sleef_bench_buf_clampPropagating(
     int64_t iters, int64_t mask, const double *aTable, const double *bTable, const double *cTable, double *out8);
 void sleef_bench_buf_mix(
     int64_t iters, int64_t mask, const double *aTable, const double *bTable, const double *cTable, double *out8);

@@ -7,10 +7,10 @@ Zero-dependency, pure-Swift vectorized double-precision (`SIMD2<Double>`, `SIMD4
 ## Features
 
 - **Zero external dependencies** — pure Swift Standard Library (`Swift 6.0+`) in `SwiftSIMDMath` and `SwiftSIMDMathTests`, targeting and CI-tested on macOS ARM64 and Linux ARM64 only.
-- **42 operations across 4 categories** (126 public vector entrypoints across `SIMD2<Double>`, `SIMD4<Double>`, and `SIMD8<Double>`):
+- **45 operations across 4 categories** (135 public vector entrypoints across `SIMD2<Double>`, `SIMD4<Double>`, and `SIMD8<Double>`):
   - **Unary (31):** `exp`, `exp2`, `exp10`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinpi`, `cospi`, `tanpi`, `abs`, `cbrt`, `sign`, `fract`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `erf`, `erfc`, `tgamma`, `lgamma`
-  - **Binary (6):** `pow`, `atan2`, `hypot`, `min`, `max`, `step`
-  - **Ternary (3):** `clamp`, `mix`, `smoothstep`
+  - **Binary (8):** `pow`, `atan2`, `hypot`, `min`, `max`, `minimum`, `maximum`, `step`
+  - **Ternary (4):** `clamp`, `clampPropagating`, `mix`, `smoothstep`
   - **Dual-Unary (2):** `sincos`, `sincospi`
 - **Strict IEEE-754 semantics** across signed zeros, subnormals, infinities, quiet/signaling NaNs, and bit-identical lane behavior across `SIMD2`, `SIMD4`, and `SIMD8`.
 - **Standalone GNU MPFR certification tool** (`Tools/MPFRAudit`) kept in an isolated Swift package so consumers never need `mpfr`/`gmp` installed.
@@ -37,9 +37,9 @@ let (s, c) = SIMDMath.sincos(x)
 
 ## Accuracy & Benchmarks
 
-- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **422,500,481** evaluations (42 operations + 5 reference oracles) in `100.09 s`, with `wErr: 0` (width-consistency errors) and `spErr: 0` (special-value errors).
-- **macOS ARM64 Throughput vs Apple `<simd/simd.h>`:** **1.23x** geometric mean speedup in coherent sweeps (`min 0.93x`, `max 2.13x`) and **1.24x** in divergent multi-regime workloads (`min 0.98x`, `max 2.49x`).
-- **Linux ARM64 Throughput vs Header-Inlined SLEEF `3.9.0` (`sleefinline_advsimd.h`, `-O3`) / NEON:** **1.98x** geometric mean speedup in coherent sweeps (**2.21x** across the 36 SLEEF-backed operations; `min 0.77x`, `max 4.68x`) and **2.00x** in divergent multi-regime workloads (**2.25x** across the 36 SLEEF-backed operations; `min 0.79x`, `max 4.24x`). *(Against Ubuntu's default dynamically linked `libsleef.so`, the geometric mean speedup is `~2.5x`.)*
+- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **452,500,499** evaluations (45 operations + 5 reference oracles) in `105.70 s`, with `wErr: 0` (width-consistency errors) and `spErr: 0` (special-value errors).
+- **macOS ARM64 Throughput vs Apple `<simd/simd.h>`:** **1.21x** geometric mean speedup in coherent sweeps (`min 0.94x`, `max 2.13x`) and **1.22x** in divergent multi-regime workloads (`min 0.95x`, `max 2.44x`).
+- **Linux ARM64 Throughput vs Header-Inlined SLEEF `3.9.0` (`sleefinline_advsimd.h`, `-O3`) / NEON (42-op Docker baseline):** **1.98x** geometric mean speedup in coherent sweeps (**2.21x** across the 36 SLEEF-backed operations; `min 0.77x`, `max 4.68x`) and **2.00x** in divergent multi-regime workloads (**2.25x** across the 36 SLEEF-backed operations; `min 0.79x`, `max 4.24x`). *(Against Ubuntu's default dynamically linked `libsleef.so`, the geometric mean speedup is `~2.5x`. `minimum`, `maximum`, and `clampPropagating` are hardware `vminq_f64`/`vmaxq_f64` NEON ops pending a Linux Docker run.)*
 
 ### Reproducibility Environment
 
@@ -84,10 +84,13 @@ let (s, c) = SIMDMath.sincos(x)
 | `pow` | 2 (`<= 2`) | 78.47% | **1.46x** (363 vs 249) | **3.48x** (SLEEF, 331 vs 95) |
 | `atan2` | 2 (`<= 2`) | 99.82% | **1.10x** (405 vs 368) | **1.35x** (SLEEF, 394 vs 293) |
 | `hypot` | 1 (`<= 1`) | 93.25% | **1.33x** (1935 vs 1452) | **4.25x** (SLEEF, 1600 vs 377) |
-| `min` | 0 | 100.00% | **1.00x** (9511 vs 9497) | **1.58x** (SLEEF, 10663 vs 6735) |
-| `max` | 0 | 100.00% | **0.99x** (9435 vs 9545) | **1.60x** (SLEEF, 10776 vs 6746) |
-| `step` | 0 | 100.00% | **0.93x** (7412 vs 7946) | **1.00x** (NEON, 8588 vs 8551) |
-| `clamp` | 0 | 100.00% | **1.00x** (8007 vs 7986) | **1.00x** (NEON, 8527 vs 8489) |
+| `min` | 0 | 100.00% | **1.00x** (9536 vs 9536) | **1.58x** (SLEEF, 10663 vs 6735) |
+| `max` | 0 | 100.00% | **0.99x** (9458 vs 9543) | **1.60x** (SLEEF, 10776 vs 6746) |
+| `minimum` | 0 | 100.00% | **0.99x** (9469 vs 9540) | — (NEON, pending Linux run) |
+| `maximum` | 0 | 100.00% | **1.02x** (9486 vs 9288) | — (NEON, pending Linux run) |
+| `step` | 0 | 100.00% | **0.94x** (7359 vs 7820) | **1.00x** (NEON, 8588 vs 8551) |
+| `clamp` | 0 | 100.00% | **0.98x** (7873 vs 8020) | **1.00x** (NEON, 8527 vs 8489) |
+| `clampPropagating` | 0 | 100.00% | **1.00x** (8031 vs 8011) | — (NEON, pending Linux run) |
 | `mix` | 0 | 100.00% | **1.22x** (7120 vs 5852) | **1.03x** (NEON, 8512 vs 8284) |
 | `smoothstep` | 0 | 100.00% | **1.04x** (3069 vs 2961) | **1.09x** (NEON, 3196 vs 2934) |
 | `sincos` | 2 (`<= 2`) | 74.72% | **1.44x** (678 vs 470) | **1.93x** (SLEEF, 677 vs 351) |
@@ -135,10 +138,13 @@ The `--divergent` suite replaces uniform fast-path sweeps with `1,024`-vector (`
 | `pow` | **1.45x** (359 vs 248) | **3.43x** (SLEEF, 312 vs 91) |
 | `atan2` | **1.11x** (410 vs 370) | **1.54x** (SLEEF, 385 vs 250) |
 | `hypot` | **1.35x** (1899 vs 1410) | **4.24x** (SLEEF, 1490 vs 352) |
-| `min` | **1.01x** (6783 vs 6720) | **1.68x** (SLEEF, 10155 vs 6052) |
-| `max` | **1.00x** (6814 vs 6787) | **1.60x** (SLEEF, 9517 vs 5951) |
-| `step` | **1.01x** (6818 vs 6722) | **1.15x** (NEON, 10160 vs 8817) |
-| `clamp` | **1.00x** (5054 vs 5038) | **0.88x** (NEON, 4189 vs 4751) |
+| `min` | **0.99x** (10813 vs 10924) | **1.68x** (SLEEF, 10155 vs 6052) |
+| `max` | **0.99x** (10954 vs 11105) | **1.60x** (SLEEF, 9517 vs 5951) |
+| `minimum` | **1.02x** (11138 vs 10970) | — (NEON, pending Linux run) |
+| `maximum` | **0.98x** (11007 vs 11189) | — (NEON, pending Linux run) |
+| `step` | **1.01x** (10615 vs 10479) | **1.15x** (NEON, 10160 vs 8817) |
+| `clamp` | **1.01x** (5097 vs 5024) | **0.88x** (NEON, 4189 vs 4751) |
+| `clampPropagating` | **1.00x** (4940 vs 4940) | — (NEON, pending Linux run) |
 | `mix` | **0.99x** (4681 vs 4734) | **0.87x** (NEON, 4114 vs 4709) |
 | `smoothstep` | **1.00x** (2952 vs 2958) | **0.96x** (NEON, 2829 vs 2960) |
 | `sincos` | **1.46x** (701 vs 479) | **3.16x** (SLEEF, 675 vs 214) |
@@ -185,10 +191,10 @@ swift run -c release --package-path Tools/MPFRAudit MPFRAudit --quick
 # Full certification (100,000 samples/op, ~4.7 s)
 swift run -c release --package-path Tools/MPFRAudit MPFRAudit
 
-# Deep certification (1,000,000 samples/op = 42M+ evals, ~48 s)
+# Deep certification (1,000,000 samples/op = 45M+ evals, ~50 s)
 swift run -c release --package-path Tools/MPFRAudit MPFRAudit --deep
 
-# Exhaustive certification (10,000,000 samples/op = 422M+ evals, ~1.7 min — also run by CI) + regenerate golden corpus
+# Exhaustive certification (10,000,000 samples/op = 452M+ evals, ~1.8 min — also run by CI) + regenerate golden corpus
 swift run -c release --package-path Tools/MPFRAudit MPFRAudit \
   --exhaustive --emit-golden Tests/SwiftSIMDMathTests
 
@@ -200,10 +206,10 @@ Passing `--emit-golden Tests/SwiftSIMDMathTests` writes every operation's curate
 
 ### Standalone Benchmark Tool (`Tools/SIMDBench`)
 
-`Tools/SIMDBench` benchmarks all 42 `SIMD8<Double>` operations head-to-head against Apple `<simd/simd.h>` on macOS ARM64 (zero external dependencies, `0.90x` default gate) and against header-inlined `SLEEF 3.9.0` (`sleefinline_advsimd.h`, `-O3`) + ARM64 NEON intrinsics on Linux ARM64 (`/usr/local/include/sleefinline_advsimd.h` via `./scripts/setup.sh`, `0.70x` default gate), while verifying single-vector ULP and accumulator parity:
+`Tools/SIMDBench` benchmarks all 45 `SIMD8<Double>` operations head-to-head against Apple `<simd/simd.h>` on macOS ARM64 (zero external dependencies, `0.90x` default gate) and against header-inlined `SLEEF 3.9.0` (`sleefinline_advsimd.h`, `-O3`) + ARM64 NEON intrinsics on Linux ARM64 (`/usr/local/include/sleefinline_advsimd.h` via `./scripts/setup.sh`, `0.70x` default gate), while verifying single-vector ULP and accumulator parity:
 
 ```bash
-# Run SIMDBench coverage, 42-op baseline parity, and fault-injection unit tests
+# Run SIMDBench coverage, 45-op baseline parity, and fault-injection unit tests
 swift test -c release --package-path Tools/SIMDBench
 
 # Run full head-to-head benchmark (enforces parity and default platform threshold)

@@ -92,21 +92,21 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-25"),
         UnaryGoldenVector(
-            inputBits: 0x3FDF_A0CB_4ADF_E940, expectedBits: 0x3FEF_FEA2_8ECC_73E6, maxULP: 2, label: "worst-0"),
+            inputBits: 0x3FDF_4849_D5EB_9672, expectedBits: 0x3FEF_FAEA_F7D7_C9E5, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
-            inputBits: 0x400C_520C_2188_B355, expectedBits: 0xBFEF_BF33_EDB7_8128, maxULP: 2, label: "worst-1"),
+            inputBits: 0x400C_11E3_80D8_0D84, expectedBits: 0xBFEF_FCEA_7800_2104, maxULP: 2, label: "worst-1"),
         UnaryGoldenVector(
-            inputBits: 0x4041_C32B_B855_B4B8, expectedBits: 0xBFEF_E734_A3C8_CC8A, maxULP: 2, label: "worst-2"),
+            inputBits: 0x404B_40DA_A900_0490, expectedBits: 0x3FEF_FE33_3049_9C63, maxULP: 2, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0x4086_B360_675E_CAB4, expectedBits: 0x3FEF_0BBA_3898_8A84, maxULP: 2, label: "worst-3"),
+            inputBits: 0x4088_F3F7_228E_A658, expectedBits: 0x3FEF_FF3E_1805_FBB6, maxULP: 2, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0xBFDF_A0CB_4ADF_E940, expectedBits: 0xBFEF_FEA2_8ECC_73E6, maxULP: 2, label: "worst-4"),
+            inputBits: 0xBFDF_4849_D5EB_9672, expectedBits: 0xBFEF_FAEA_F7D7_C9E5, maxULP: 2, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0xC00C_520C_2188_B355, expectedBits: 0x3FEF_BF33_EDB7_8128, maxULP: 2, label: "worst-5"),
+            inputBits: 0xC00C_11E3_80D8_0D84, expectedBits: 0x3FEF_FCEA_7800_2104, maxULP: 2, label: "worst-5"),
         UnaryGoldenVector(
-            inputBits: 0xC041_C32B_B855_B4B8, expectedBits: 0x3FEF_E734_A3C8_CC8A, maxULP: 2, label: "worst-6"),
+            inputBits: 0xC04B_40DA_A900_0490, expectedBits: 0xBFEF_FE33_3049_9C63, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
-            inputBits: 0xC086_B360_675E_CAB4, expectedBits: 0xBFEF_0BBA_3898_8A84, maxULP: 2, label: "worst-7")
+            inputBits: 0xC088_F3F7_228E_A658, expectedBits: 0xBFEF_FF3E_1805_FBB6, maxULP: 2, label: "worst-7")
     ]
 
     static let cospiGoldenVectors: [UnaryGoldenVector] = [
@@ -163,20 +163,20 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-25"),
         UnaryGoldenVector(
-            inputBits: 0x3E3E_9306_9B97_6DCE, expectedBits: 0x3FEF_FFFF_FFFF_FFFE, maxULP: 2, label: "worst-0"),
+            inputBits: 0x3E42_E7DA_0C52_422A, expectedBits: 0x3FEF_FFFF_FFFF_FFFD, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
-            inputBits: 0x3E4D_A8EE_2C20_225B, expectedBits: 0x3FEF_FFFF_FFFF_FFF8, maxULP: 2, label: "worst-1"),
+            inputBits: 0x3E82_3EF4_D989_A67E, expectedBits: 0x3FEF_FFFF_FFFF_FCCB, maxULP: 2, label: "worst-1"),
         UnaryGoldenVector(
-            inputBits: 0x3E83_DF7E_C4CD_A23C, expectedBits: 0x3FEF_FFFF_FFFF_FC32, maxULP: 2, label: "worst-2"),
+            inputBits: 0x3ECF_BEFF_6F10_A882, expectedBits: 0x3FEF_FFFF_FFF6_4952, maxULP: 2, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0x3EC3_95E5_9FE2_27A4, expectedBits: 0x3FEF_FFFF_FFFC_4D86, maxULP: 2, label: "worst-3"),
+            inputBits: 0x3F0A_5953_DA6E_0F42, expectedBits: 0x3FEF_FFFF_F94E_F75F, maxULP: 2, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0xBE3E_9306_9B97_6DCE, expectedBits: 0x3FEF_FFFF_FFFF_FFFE, maxULP: 2, label: "worst-4"),
+            inputBits: 0xBE42_E7DA_0C52_422A, expectedBits: 0x3FEF_FFFF_FFFF_FFFD, maxULP: 2, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0xBE4D_A8EE_2C20_225B, expectedBits: 0x3FEF_FFFF_FFFF_FFF8, maxULP: 2, label: "worst-5"),
+            inputBits: 0xBE82_3EF4_D989_A67E, expectedBits: 0x3FEF_FFFF_FFFF_FCCB, maxULP: 2, label: "worst-5"),
         UnaryGoldenVector(
-            inputBits: 0xBE83_DF7E_C4CD_A23C, expectedBits: 0x3FEF_FFFF_FFFF_FC32, maxULP: 2, label: "worst-6"),
+            inputBits: 0xBECF_BEFF_6F10_A882, expectedBits: 0x3FEF_FFFF_FFF6_4952, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
-            inputBits: 0xBEC3_95E5_9FE2_27A4, expectedBits: 0x3FEF_FFFF_FFFC_4D86, maxULP: 2, label: "worst-7")
+            inputBits: 0xBF0A_5953_DA6E_0F42, expectedBits: 0x3FEF_FFFF_F94E_F75F, maxULP: 2, label: "worst-7")
     ]
 }

@@ -28,7 +28,7 @@ extension SIMDBinaryOperation {
         case .pow: Self.powAdversarial
         case .atan2: Self.atan2Adversarial
         case .hypot: Self.hypotAdversarial
-        case .min, .max: Self.minMaxAdversarial
+        case .min, .max, .minimum, .maximum: Self.minMaxAdversarial
         case .step: Self.stepAdversarial
         }
     }

@@ -33,6 +33,18 @@ static inline float64x2_t neon_clamp_f64(float64x2_t x, float64x2_t lo, float64x
     return vminnmq_f64(vmaxnmq_f64(x, lo), hi);
 }
 
+static inline float64x2_t neon_minimum_f64(float64x2_t a, float64x2_t b) {
+    return vminq_f64(a, b);
+}
+
+static inline float64x2_t neon_maximum_f64(float64x2_t a, float64x2_t b) {
+    return vmaxq_f64(a, b);
+}
+
+static inline float64x2_t neon_clamp_propagating_f64(float64x2_t x, float64x2_t lo, float64x2_t hi) {
+    return vminq_f64(vmaxq_f64(x, lo), hi);
+}
+
 static inline float64x2_t neon_mix_f64(float64x2_t a, float64x2_t b, float64x2_t t) {
     return vfmaq_f64(a, t, vsubq_f64(b, a));
 }
@@ -295,9 +307,12 @@ DEFINE_SLEEF_BINARY(atan2, Sleef_atan2d2_u10advsimd)
 DEFINE_SLEEF_BINARY(hypot, Sleef_hypotd2_u05advsimd)
 DEFINE_SLEEF_BINARY(min, Sleef_fmind2_advsimd)
 DEFINE_SLEEF_BINARY(max, Sleef_fmaxd2_advsimd)
+DEFINE_SLEEF_BINARY(minimum, neon_minimum_f64)
+DEFINE_SLEEF_BINARY(maximum, neon_maximum_f64)
 DEFINE_SLEEF_BINARY(step, neon_step_f64)
 
 DEFINE_SLEEF_TERNARY(clamp, neon_clamp_f64)
+DEFINE_SLEEF_TERNARY(clampPropagating, neon_clamp_propagating_f64)
 DEFINE_SLEEF_TERNARY(mix, neon_mix_f64)
 DEFINE_SLEEF_TERNARY(smoothstep, neon_smoothstep_f64)
 
@@ -341,9 +356,12 @@ DEFINE_SLEEF_BINARY_BUF(atan2, Sleef_atan2d2_u10advsimd)
 DEFINE_SLEEF_BINARY_BUF(hypot, Sleef_hypotd2_u05advsimd)
 DEFINE_SLEEF_BINARY_BUF(min, Sleef_fmind2_advsimd)
 DEFINE_SLEEF_BINARY_BUF(max, Sleef_fmaxd2_advsimd)
+DEFINE_SLEEF_BINARY_BUF(minimum, neon_minimum_f64)
+DEFINE_SLEEF_BINARY_BUF(maximum, neon_maximum_f64)
 DEFINE_SLEEF_BINARY_BUF(step, neon_step_f64)
 
 DEFINE_SLEEF_TERNARY_BUF(clamp, neon_clamp_f64)
+DEFINE_SLEEF_TERNARY_BUF(clampPropagating, neon_clamp_propagating_f64)
 DEFINE_SLEEF_TERNARY_BUF(mix, neon_mix_f64)
 DEFINE_SLEEF_TERNARY_BUF(smoothstep, neon_smoothstep_f64)
 

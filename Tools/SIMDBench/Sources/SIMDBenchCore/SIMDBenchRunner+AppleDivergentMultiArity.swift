@@ -45,6 +45,22 @@
                         SIMD8(lowHalf: simd.max(a.lowHalf, b.lowHalf), highHalf: simd.max(a.highHalf, b.highHalf))
                     })
 
+            case .minimum:
+                return runBufferComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick, aTable: expT, bTable: bT,
+                    swift: { a, b in SIMDMath.minimum(a, b) },
+                    apple: { a, b in
+                        SIMD8(lowHalf: simd.min(a.lowHalf, b.lowHalf), highHalf: simd.min(a.highHalf, b.highHalf))
+                    })
+
+            case .maximum:
+                return runBufferComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick, aTable: expT, bTable: bT,
+                    swift: { a, b in SIMDMath.maximum(a, b) },
+                    apple: { a, b in
+                        SIMD8(lowHalf: simd.max(a.lowHalf, b.lowHalf), highHalf: simd.max(a.highHalf, b.highHalf))
+                    })
+
             case .step:
                 return runBufferComparison(
                     label: op.rawValue, iters: 5_000_000, isQuick: isQuick, aTable: expT, bTable: bT,
@@ -70,6 +86,16 @@
                 return runBufferComparison(
                     label: op.rawValue, iters: 5_000_000, isQuick: isQuick, aTable: expT, bTable: loT, cTable: hiT,
                     swift: { x, lo, hi in SIMDMath.clamp(x, min: lo, max: hi) },
+                    apple: { x, lo, hi in
+                        SIMD8(
+                            lowHalf: simd.clamp(x.lowHalf, min: lo.lowHalf, max: hi.lowHalf),
+                            highHalf: simd.clamp(x.highHalf, min: lo.highHalf, max: hi.highHalf))
+                    })
+
+            case .clampPropagating:
+                return runBufferComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick, aTable: expT, bTable: loT, cTable: hiT,
+                    swift: { x, lo, hi in SIMDMath.clampPropagating(x, min: lo, max: hi) },
                     apple: { x, lo, hi in
                         SIMD8(
                             lowHalf: simd.clamp(x.lowHalf, min: lo.lowHalf, max: hi.lowHalf),

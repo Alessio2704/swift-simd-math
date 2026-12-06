@@ -2,7 +2,7 @@ import SIMDBenchCore
 import SwiftSIMDMathTestSupport
 import Testing
 
-@Suite("SIMDBench Coverage, 42-Op Baseline Parity & Fault Injection")
+@Suite("SIMDBench Coverage, 45-Op Baseline Parity & Fault Injection")
 struct SIMDBenchTests {
     @Test(
         "Every operation category is wired into SIMDBench runner",
@@ -29,7 +29,7 @@ struct SIMDBenchTests {
     }
 
     @Test(
-        "All 6 binary ops pass baseline ULP and accumulator parity",
+        "All 8 binary ops pass baseline ULP and accumulator parity",
         arguments: SIMDBinaryOperation.allCases
     )
     func verifyBinaryParity(op: SIMDBinaryOperation) {
@@ -44,7 +44,7 @@ struct SIMDBenchTests {
     }
 
     @Test(
-        "All 3 ternary ops pass baseline ULP and accumulator parity",
+        "All 4 ternary ops pass baseline ULP and accumulator parity",
         arguments: SIMDTernaryOperation.allCases
     )
     func verifyTernaryParity(op: SIMDTernaryOperation) {

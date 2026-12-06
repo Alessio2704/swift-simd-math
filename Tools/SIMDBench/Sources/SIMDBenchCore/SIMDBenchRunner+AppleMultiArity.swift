@@ -37,6 +37,16 @@
                     label: op.rawValue, iters: 5_000_000, isQuick: isQuick, initV: expInput,
                     swift: { SIMDMath.max($0, b) }, apple: { appleMax($0, b) })
 
+            case .minimum:
+                return runComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick, initV: expInput,
+                    swift: { SIMDMath.minimum($0, b) }, apple: { appleMin($0, b) })
+
+            case .maximum:
+                return runComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick, initV: expInput,
+                    swift: { SIMDMath.maximum($0, b) }, apple: { appleMax($0, b) })
+
             case .step:
                 return runComparison(
                     label: op.rawValue, iters: 5_000_000, isQuick: isQuick, initV: expInput,
@@ -56,6 +66,12 @@
                 return runComparison(
                     label: op.rawValue, iters: 5_000_000, isQuick: isQuick, initV: expInput,
                     swift: { SIMDMath.clamp($0, min: lo, max: hi) },
+                    apple: { appleClamp($0, lo: lo, hi: hi) })
+
+            case .clampPropagating:
+                return runComparison(
+                    label: op.rawValue, iters: 5_000_000, isQuick: isQuick, initV: expInput,
+                    swift: { SIMDMath.clampPropagating($0, min: lo, max: hi) },
                     apple: { appleClamp($0, lo: lo, hi: hi) })
 
             case .mix:

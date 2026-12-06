@@ -51,6 +51,8 @@ extension SIMDBinaryOperation {
         case .hypot: Self.hypotGoldenVectors
         case .min: Self.minGoldenVectors
         case .max: Self.maxGoldenVectors
+        case .minimum: Self.minimumGoldenVectors
+        case .maximum: Self.maximumGoldenVectors
         case .step: Self.stepGoldenVectors
         }
     }
@@ -61,6 +63,7 @@ extension SIMDTernaryOperation {
     var mpfrGoldenVectors: [TernaryGoldenVector] {
         switch self {
         case .clamp: Self.clampGoldenVectors
+        case .clampPropagating: Self.clampPropagatingGoldenVectors
         case .mix: Self.mixGoldenVectors
         case .smoothstep: Self.smoothstepGoldenVectors
         }

@@ -30,6 +30,33 @@ extension SIMDTernaryOperation {
             thirdInputBits: 0xC019_CFFE_677E_BF10, expectedBits: 0xC02C_44CF_F02A_5077, maxULP: 0, label: "worst-3")
     ]
 
+    static let clampPropagatingGoldenVectors: [TernaryGoldenVector] = [
+        TernaryGoldenVector(
+            firstInputBits: 0xC02E_0000_0000_0000, secondInputBits: 0xC024_0000_0000_0000,
+            thirdInputBits: 0x4024_0000_0000_0000, expectedBits: 0xC024_0000_0000_0000, maxULP: 0, label: "anchor-0"),
+        TernaryGoldenVector(
+            firstInputBits: 0x0000_0000_0000_0000, secondInputBits: 0xC024_0000_0000_0000,
+            thirdInputBits: 0x4024_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 0, label: "anchor-1"),
+        TernaryGoldenVector(
+            firstInputBits: 0x402E_0000_0000_0000, secondInputBits: 0xC024_0000_0000_0000,
+            thirdInputBits: 0x4024_0000_0000_0000, expectedBits: 0x4024_0000_0000_0000, maxULP: 0, label: "anchor-2"),
+        TernaryGoldenVector(
+            firstInputBits: 0x7FF8_0000_0000_0000, secondInputBits: 0xBFF0_0000_0000_0000,
+            thirdInputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-3"),
+        TernaryGoldenVector(
+            firstInputBits: 0x0000_0000_0000_0000, secondInputBits: 0x7FF8_0000_0000_0000,
+            thirdInputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-4"),
+        TernaryGoldenVector(
+            firstInputBits: 0x0000_0000_0000_0000, secondInputBits: 0xBFF0_0000_0000_0000,
+            thirdInputBits: 0x7FF8_0000_0000_0000, expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-5"),
+        TernaryGoldenVector(
+            firstInputBits: 0x4024_298C_F319_80C8, secondInputBits: 0x4032_61F3_682E_E1A0,
+            thirdInputBits: 0x4040_BDA8_7EDC_BA47, expectedBits: 0x4032_61F3_682E_E1A0, maxULP: 0, label: "worst-0"),
+        TernaryGoldenVector(
+            firstInputBits: 0xC057_32CA_9559_38B2, secondInputBits: 0xC052_BA55_4FCD_FD48,
+            thirdInputBits: 0xC04B_A8EF_CE96_DB2E, expectedBits: 0xC052_BA55_4FCD_FD48, maxULP: 0, label: "worst-1")
+    ]
+
     static let mixGoldenVectors: [TernaryGoldenVector] = [
         TernaryGoldenVector(
             firstInputBits: 0x3FF0_0000_0000_0000, secondInputBits: 0x4014_0000_0000_0000,

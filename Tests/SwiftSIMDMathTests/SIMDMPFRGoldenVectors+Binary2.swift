@@ -33,6 +33,66 @@ extension SIMDBinaryOperation {
             expectedBits: 0xC575_B56C_5F95_8F8A, maxULP: 0, label: "worst-3")
     ]
 
+    static let minimumGoldenVectors: [BinaryGoldenVector] = [
+        BinaryGoldenVector(
+            firstInputBits: 0xC014_0000_0000_0000, secondInputBits: 0x0000_0000_0000_0000,
+            expectedBits: 0xC014_0000_0000_0000, maxULP: 0, label: "anchor-0"),
+        BinaryGoldenVector(
+            firstInputBits: 0x8000_0000_0000_0000, secondInputBits: 0x0000_0000_0000_0000,
+            expectedBits: 0x8000_0000_0000_0000, maxULP: 0, label: "anchor-1"),
+        BinaryGoldenVector(
+            firstInputBits: 0x0000_0000_0000_0000, secondInputBits: 0x8000_0000_0000_0000,
+            expectedBits: 0x8000_0000_0000_0000, maxULP: 0, label: "anchor-2"),
+        BinaryGoldenVector(
+            firstInputBits: 0x7FF8_0000_0000_0000, secondInputBits: 0x4008_0000_0000_0000,
+            expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-3"),
+        BinaryGoldenVector(
+            firstInputBits: 0x4008_0000_0000_0000, secondInputBits: 0x7FF8_0000_0000_0000,
+            expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-4"),
+        BinaryGoldenVector(
+            firstInputBits: 0x7FF0_0000_0000_0001, secondInputBits: 0x4008_0000_0000_0000,
+            expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-5"),
+        BinaryGoldenVector(
+            firstInputBits: 0x254B_7B34_0EB3_BFDF, secondInputBits: 0xF535_59B3_B14D_C7B2,
+            expectedBits: 0xF535_59B3_B14D_C7B2, maxULP: 0, label: "worst-0"),
+        BinaryGoldenVector(
+            firstInputBits: 0x29F1_37A3_E785_CB9A, secondInputBits: 0xC085_867C_D48D_6A87,
+            expectedBits: 0xC085_867C_D48D_6A87, maxULP: 0, label: "worst-1"),
+        BinaryGoldenVector(
+            firstInputBits: 0x299B_27D6_E5E5_81CC, secondInputBits: 0xC377_D825_8050_DEAC,
+            expectedBits: 0xC377_D825_8050_DEAC, maxULP: 0, label: "worst-2")
+    ]
+
+    static let maximumGoldenVectors: [BinaryGoldenVector] = [
+        BinaryGoldenVector(
+            firstInputBits: 0xC014_0000_0000_0000, secondInputBits: 0x0000_0000_0000_0000,
+            expectedBits: 0x0000_0000_0000_0000, maxULP: 0, label: "anchor-0"),
+        BinaryGoldenVector(
+            firstInputBits: 0x8000_0000_0000_0000, secondInputBits: 0x0000_0000_0000_0000,
+            expectedBits: 0x0000_0000_0000_0000, maxULP: 0, label: "anchor-1"),
+        BinaryGoldenVector(
+            firstInputBits: 0x0000_0000_0000_0000, secondInputBits: 0x8000_0000_0000_0000,
+            expectedBits: 0x0000_0000_0000_0000, maxULP: 0, label: "anchor-2"),
+        BinaryGoldenVector(
+            firstInputBits: 0x7FF8_0000_0000_0000, secondInputBits: 0x4008_0000_0000_0000,
+            expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-3"),
+        BinaryGoldenVector(
+            firstInputBits: 0x4008_0000_0000_0000, secondInputBits: 0x7FF8_0000_0000_0000,
+            expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-4"),
+        BinaryGoldenVector(
+            firstInputBits: 0x7FF0_0000_0000_0001, secondInputBits: 0x4008_0000_0000_0000,
+            expectedBits: 0x7FF8_0000_0000_0000, maxULP: 0, label: "anchor-5"),
+        BinaryGoldenVector(
+            firstInputBits: 0x828C_67D9_1B66_AC5D, secondInputBits: 0x6A36_D7CB_E723_D856,
+            expectedBits: 0x6A36_D7CB_E723_D856, maxULP: 0, label: "worst-0"),
+        BinaryGoldenVector(
+            firstInputBits: 0x8A15_EF3D_E344_5996, secondInputBits: 0xB71A_0C72_7CE2_8C4A,
+            expectedBits: 0x8A15_EF3D_E344_5996, maxULP: 0, label: "worst-1"),
+        BinaryGoldenVector(
+            firstInputBits: 0xB9CC_728F_AF8C_7CFD, secondInputBits: 0x1347_A64E_1182_5D1C,
+            expectedBits: 0x1347_A64E_1182_5D1C, maxULP: 0, label: "worst-2")
+    ]
+
     static let stepGoldenVectors: [BinaryGoldenVector] = [
         BinaryGoldenVector(
             firstInputBits: 0x3FEF_FFFF_FFFF_FFFF, secondInputBits: 0x3FF0_0000_0000_0000,

@@ -11,6 +11,8 @@ extension SIMDBinaryOperation {
         case .hypot: Self.hypotSpec
         case .min: Self.minSpec
         case .max: Self.maxSpec
+        case .minimum: Self.minimumSpec
+        case .maximum: Self.maximumSpec
         case .step: Self.stepSpec
         }
     }
@@ -86,6 +88,46 @@ extension SIMDBinaryOperation {
         ]
     ) { SIMDExactReferenceOracles.ieeeMaximumNumber($0, $1) }
 
+    private static let minimumSpec = BinaryTestSpec(
+        maxULP: 0,
+        homogeneousPairs: [
+            BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
+            BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0)
+        ],
+        heterogeneousPairs: [
+            [
+                BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
+                BinaryInput(a: .nan, b: 3.0), BinaryInput(a: 3.0, b: .nan),
+                BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0),
+                BinaryInput(a: -.infinity, b: .nan), BinaryInput(a: .nan, b: .nan)
+            ]
+        ],
+        stabilityTransitions: [
+            BinaryInput(a: -Double.greatestFiniteMagnitude, b: Double.greatestFiniteMagnitude),
+            BinaryInput(a: Double.leastNonzeroMagnitude, b: 0.0)
+        ]
+    ) { SIMDExactReferenceOracles.ieeeMinimum($0, $1) }
+
+    private static let maximumSpec = BinaryTestSpec(
+        maxULP: 0,
+        homogeneousPairs: [
+            BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
+            BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0)
+        ],
+        heterogeneousPairs: [
+            [
+                BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
+                BinaryInput(a: .nan, b: 3.0), BinaryInput(a: 3.0, b: .nan),
+                BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0),
+                BinaryInput(a: .infinity, b: .nan), BinaryInput(a: .nan, b: .nan)
+            ]
+        ],
+        stabilityTransitions: [
+            BinaryInput(a: -Double.greatestFiniteMagnitude, b: Double.greatestFiniteMagnitude),
+            BinaryInput(a: -Double.leastNonzeroMagnitude, b: -0.0)
+        ]
+    ) { SIMDExactReferenceOracles.ieeeMaximum($0, $1) }
+
     /// Full IEEE-754 class-pair Cartesian expectation matrix (361 pairs for `pow`, 100 pairs for others).
     func classMatrixCases() -> [(BinaryInput, ExpectedIEEE754Result)] {
         switch self {
@@ -98,7 +140,7 @@ extension SIMDBinaryOperation {
                 }
             }
 
-        case .atan2, .hypot, .min, .max, .step:
+        case .atan2, .hypot, .min, .max, .minimum, .maximum, .step:
             let opSpec = spec
             return IEEE754Class.allCases.flatMap { aCls in
                 IEEE754Class.allCases.map { bCls in
