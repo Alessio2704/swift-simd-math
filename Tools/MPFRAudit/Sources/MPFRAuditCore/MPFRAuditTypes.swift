@@ -2,15 +2,15 @@ import SwiftSIMDMathTestSupport
 
 // MARK: - MPFR Certification Data Types & Deterministic Generator
 
-struct MPFRUnaryAuditProfile: Sendable {
-    let maxULP: UInt64
-    let nearZeroAbsThreshold: Double?
-    let nearZeroAbsTolerance: Double?
-    let referenceEvaluator: @Sendable (Double) -> Double
-    let sampleGenerator: @Sendable (_ count: Int) -> [Double]
-    let goldenAnchors: [Double]
+package struct MPFRUnaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let nearZeroAbsThreshold: Double?
+    package let nearZeroAbsTolerance: Double?
+    package let referenceEvaluator: @Sendable (Double) -> Double
+    package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
+    package let goldenAnchors: [Double]
 
-    init(
+    package init(
         maxULP: UInt64,
         nearZeroAbsThreshold: Double? = nil,
         nearZeroAbsTolerance: Double? = nil,
@@ -27,25 +27,61 @@ struct MPFRUnaryAuditProfile: Sendable {
     }
 }
 
-struct MPFRBinaryAuditProfile: Sendable {
-    let maxULP: UInt64
-    let referenceEvaluator: @Sendable (Double, Double) -> Double
-    let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double)]
-    let goldenAnchors: [(Double, Double)]
+package struct MPFRBinaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let referenceEvaluator: @Sendable (Double, Double) -> Double
+    package let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double)]
+    package let goldenAnchors: [(Double, Double)]
+
+    package init(
+        maxULP: UInt64,
+        referenceEvaluator: @escaping @Sendable (Double, Double) -> Double,
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [(Double, Double)],
+        goldenAnchors: [(Double, Double)]
+    ) {
+        self.maxULP = maxULP
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
 }
 
-struct MPFRTernaryAuditProfile: Sendable {
-    let maxULP: UInt64
-    let referenceEvaluator: @Sendable (Double, Double, Double) -> Double
-    let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double, Double)]
-    let goldenAnchors: [(Double, Double, Double)]
+package struct MPFRTernaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let referenceEvaluator: @Sendable (Double, Double, Double) -> Double
+    package let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double, Double)]
+    package let goldenAnchors: [(Double, Double, Double)]
+
+    package init(
+        maxULP: UInt64,
+        referenceEvaluator: @escaping @Sendable (Double, Double, Double) -> Double,
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [(Double, Double, Double)],
+        goldenAnchors: [(Double, Double, Double)]
+    ) {
+        self.maxULP = maxULP
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
 }
 
-struct MPFRDualUnaryAuditProfile: Sendable {
-    let maxULP: UInt64
-    let referenceEvaluator: @Sendable (Double) -> (first: Double, second: Double)
-    let sampleGenerator: @Sendable (_ count: Int) -> [Double]
-    let goldenAnchors: [Double]
+package struct MPFRDualUnaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let referenceEvaluator: @Sendable (Double) -> (first: Double, second: Double)
+    package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
+    package let goldenAnchors: [Double]
+
+    package init(
+        maxULP: UInt64,
+        referenceEvaluator: @escaping @Sendable (Double) -> (first: Double, second: Double),
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [Double],
+        goldenAnchors: [Double]
+    ) {
+        self.maxULP = maxULP
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
 }
 
 public struct MPFRAuditOperationScorecard: Sendable {
@@ -90,14 +126,14 @@ public struct MPFRAuditOracleReport: Sendable {
 }
 
 /// Deterministic SplitMix64 generator for reproducible multi-million-point stratified MPFR audits.
-struct DeterministicSplitMix64: Sendable {
+package struct DeterministicSplitMix64: Sendable {
     private var state: UInt64
 
-    init(seed: UInt64) {
+    package init(seed: UInt64) {
         state = seed
     }
 
-    mutating func nextUInt64() -> UInt64 {
+    package mutating func nextUInt64() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -105,11 +141,11 @@ struct DeterministicSplitMix64: Sendable {
         return z ^ (z >> 31)
     }
 
-    mutating func nextUnitDouble() -> Double {
+    package mutating func nextUnitDouble() -> Double {
         Double(nextUInt64() >> 11) * 0x1.0p-53
     }
 
-    mutating func nextSignedUnitDouble() -> Double {
+    package mutating func nextSignedUnitDouble() -> Double {
         nextUnitDouble() * 2.0 - 1.0
     }
 
@@ -131,7 +167,7 @@ func formatHexBits(_ bits: UInt64) -> String {
     return "0x" + padded
 }
 
-func matchesIEEE754SpecialOrFinite(
+package func matchesIEEE754SpecialOrFinite(
     actual: Double,
     expected: Double
 ) -> (isSpecialMismatch: Bool, ulp: UInt64) {

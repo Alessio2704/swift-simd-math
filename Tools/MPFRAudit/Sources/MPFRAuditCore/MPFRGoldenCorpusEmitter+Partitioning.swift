@@ -3,7 +3,7 @@
 extension MPFRGoldenCorpusEmitter {
     static let maxFormattedLinesPerFile = 190
 
-    static func partitionUnaryOperations<T>(
+    package static func partitionUnaryOperations<T>(
         _ all: [T],
         maxOpsPerOverflowFile: Int = maxOpsPerGeneratedFile
     ) -> [(fileName: String, title: String, operations: [T])] {
@@ -55,7 +55,7 @@ extension MPFRGoldenCorpusEmitter {
         return groups
     }
 
-    static func partitionSequential<T>(
+    package static func partitionSequential<T>(
         _ all: [T],
         baseFileStem: String,
         title: String,

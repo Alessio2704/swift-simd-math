@@ -4,7 +4,7 @@ import SwiftSIMDMathTestSupport
 // MARK: - MPFR-Certified Exact Bit-Pattern Golden Corpus Emitter (Dispatch & Unary Slices)
 
 public enum MPFRGoldenCorpusEmitter: Sendable {
-    static let maxOpsPerGeneratedFile = 12
+    package static let maxOpsPerGeneratedFile = 12
     static let maxTopWorstPointsPerOp = MPFRRegimeWorstTracker.defaultCapacity
 
     public static func emitGoldenCorpus(
@@ -28,7 +28,7 @@ public enum MPFRGoldenCorpusEmitter: Sendable {
     }
 
     /// Compile-time exhaustive golden file renderer across every `SIMDOperationCategory` (zero `default:` branches).
-    static func renderAllGoldenFiles(
+    package static func renderAllGoldenFiles(
         scorecardsByOperationName: [String: MPFRAuditOperationScorecard]
     ) -> [(fileName: String, contents: String)] {
         var files: [(fileName: String, contents: String)] = [
@@ -189,14 +189,14 @@ public enum MPFRGoldenCorpusEmitter: Sendable {
         return entries
     }
 
-    static func deduplicateDoubles(_ values: [Double]) -> [Double] {
+    package static func deduplicateDoubles(_ values: [Double]) -> [Double] {
         var seen: Set<UInt64> = []
         var unique: [Double] = []
         for val in values where seen.insert(val.bitPattern).inserted { unique.append(val) }
         return unique
     }
 
-    static func swiftHex(_ bits: UInt64) -> String {
+    package static func swiftHex(_ bits: UInt64) -> String {
         let raw = String(bits, radix: 16, uppercase: true)
         let pad = String(repeating: "0", count: Swift.max(0, 16 - raw.count)) + raw
         let chars = Array(pad)

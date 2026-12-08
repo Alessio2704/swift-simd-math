@@ -1,7 +1,6 @@
+import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
-
-@testable import MPFRAuditCore
 
 @Suite("MPFRDomainSamplers & DeterministicSplitMix64: Reproducibility & Domain Invariants")
 struct MPFRDomainSamplersTests {

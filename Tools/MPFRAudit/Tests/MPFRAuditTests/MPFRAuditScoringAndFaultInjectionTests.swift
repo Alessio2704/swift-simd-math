@@ -1,7 +1,6 @@
+import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
-
-@testable import MPFRAuditCore
 
 @Suite("MPFRAuditExecutor: IEEE-754 Matching, Fault Injection & Cross-Width Detection")
 struct MPFRAuditScoringAndFaultInjectionTests {

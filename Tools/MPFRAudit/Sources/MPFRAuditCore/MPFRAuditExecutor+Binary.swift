@@ -42,7 +42,7 @@ extension MPFRAuditExecutor {
         }
     }
 
-    static func auditBinaryWithEvaluators(
+    package static func auditBinaryWithEvaluators(
         operationName: String,
         pairs: [(Double, Double)],
         profile: MPFRBinaryAuditProfile,

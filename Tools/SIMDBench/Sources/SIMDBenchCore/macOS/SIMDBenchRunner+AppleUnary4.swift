@@ -19,11 +19,11 @@
             let gammaT = SIMDBenchDivergentTables.gammaTable
             @inline(__always)
             func run(
-                _ v: SIMD8<Double>, _ t: [SIMD8<Double>], iters: Int = 500_000,
+                _ v: SIMD8<Double>, _ t: [SIMD8<Double>],
                 _ s: (SIMD4<Double>) -> SIMD4<Double>, _ a: (SIMD4<Double>) -> SIMD4<Double>
             ) -> SIMDBenchmarkOutcome {
                 runWidthUnary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     initV: v, table: t, swift: s, apple: a
                 )
             }
@@ -45,10 +45,10 @@
             case .sinpi: run(trigInput, trigT, { SIMDMath.sinpi($0) }, { simd.sinpi($0) })
             case .cospi: run(trigInput, trigT, { SIMDMath.cospi($0) }, { simd.cospi($0) })
             case .tanpi: run(trigInput, trigT, { SIMDMath.tanpi($0) }, { simd.tanpi($0) })
-            case .abs: run(expInput, expT, iters: 5_000_000, { SIMDMath.abs($0) }, { simd.abs($0) })
+            case .abs: run(expInput, expT, { SIMDMath.abs($0) }, { simd.abs($0) })
             case .cbrt: run(expInput, expT, { SIMDMath.cbrt($0) }, { simd.cbrt($0) })
-            case .sign: run(expInput, expT, iters: 5_000_000, { SIMDMath.sign($0) }, { simd.sign($0) })
-            case .fract: run(expInput, expT, iters: 5_000_000, { SIMDMath.fract($0) }, { simd.fract($0) })
+            case .sign: run(expInput, expT, { SIMDMath.sign($0) }, { simd.sign($0) })
+            case .fract: run(expInput, expT, { SIMDMath.fract($0) }, { simd.fract($0) })
             case .sinh: run(expInput, expT, { SIMDMath.sinh($0) }, { simd.sinh($0) })
             case .cosh: run(expInput, expT, { SIMDMath.cosh($0) }, { simd.cosh($0) })
             case .tanh: run(expInput, expT, { SIMDMath.tanh($0) }, { simd.tanh($0) })
@@ -57,8 +57,8 @@
             case .atanh: run(unitSigned, unitT, { SIMDMath.atanh($0) }, { simd.atanh($0) })
             case .erf: run(erfInput, erfT, { SIMDMath.erf($0) }, { simd.erf($0) })
             case .erfc: run(erfInput, erfT, { SIMDMath.erfc($0) }, { simd.erfc($0) })
-            case .tgamma: run(gammaInput, gammaT, iters: 250_000, { SIMDMath.tgamma($0) }, { simd.tgamma($0) })
-            case .lgamma: run(gammaInput, gammaT, iters: 250_000, { SIMDMath.lgamma($0) }, { simd.lgamma($0) })
+            case .tgamma: run(gammaInput, gammaT, { SIMDMath.tgamma($0) }, { simd.tgamma($0) })
+            case .lgamma: run(gammaInput, gammaT, { SIMDMath.lgamma($0) }, { simd.lgamma($0) })
             }
         }
     }

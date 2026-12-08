@@ -69,7 +69,7 @@ if [ -n "$SCRATCH_BASE" ]; then
 fi
 
 swift build ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} \
-    --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$INDEX_STORE"
+    -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$INDEX_STORE"
 
 if command -v periphery >/dev/null 2>&1; then
     echo "Running Periphery unused code analysis (SwiftSIMDMath)..."
@@ -82,7 +82,7 @@ fi
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
     echo "Compile-checking Tools/MPFRAudit..."
     swift build ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} \
-        --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/MPFRAudit"
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/MPFRAudit"
 else
     echo "error: GMP/MPFR via pkg-config is required (run ./scripts/setup.sh)" >&2
     exit 1
@@ -91,7 +91,7 @@ fi
 if [ "$OS" = "Darwin" ] || [ -f /usr/local/include/sleefinline_advsimd.h ]; then
     echo "Compile-checking Tools/SIMDBench..."
     swift build ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} \
-        --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/SIMDBench"
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/SIMDBench"
 elif [ "$OS" = "Linux" ]; then
     echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
     exit 1

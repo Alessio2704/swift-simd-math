@@ -40,13 +40,13 @@
             let tT = SIMDBenchDivergentTables.ternaryTTable
             @inline(__always)
             func run(
-                iters: Int = 5_000_000, b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
+                b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
                 bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
                 _ s: (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>,
                 _ r: (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>
             ) -> SIMDBenchmarkOutcome {
                 runWidthTernary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     inputs: (expInput, b, c), tables: (expT, bT, cT), swift: s, apple: r
                 )
             }
@@ -64,7 +64,6 @@
 
             case .smoothstep:
                 run(
-                    iters: 2_000_000,
                     { SIMDMath.smoothstep($0, edge0: $1, edge1: $2) },
                     { simd.smoothstep($0, edge0: $1, edge1: $2) }
                 )
@@ -84,13 +83,13 @@
             let tT = SIMDBenchDivergentTables.ternaryTTable
             @inline(__always)
             func run(
-                iters: Int = 5_000_000, b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
+                b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
                 bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
                 _ s: (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
                 _ r: (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>
             ) -> SIMDBenchmarkOutcome {
                 runWidthTernary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     inputs: (expInput, b, c), tables: (expT, bT, cT), swift: s, apple: r
                 )
             }
@@ -108,13 +107,13 @@
 
             case .smoothstep:
                 run(
-                    iters: 2_000_000,
                     { SIMDMath.smoothstep($0, edge0: $1, edge1: $2) },
                     { simd.smoothstep($0, edge0: $1, edge1: $2) }
                 )
             }
         }
 
+        @inline(__always)
         private static func runAppleTernary8(
             _ op: SIMDTernaryOperation, mode: SIMDBenchMode, isQuick: Bool
         ) -> SIMDBenchmarkOutcome {
@@ -127,13 +126,13 @@
             let tT = SIMDBenchDivergentTables.ternaryTTable
             @inline(__always)
             func run(
-                iters: Int = 5_000_000, b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
+                b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
                 bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
                 _ s: (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>,
                 _ r: (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
             ) -> SIMDBenchmarkOutcome {
                 runWidthTernary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     inputs: (expInput, b, c), tables: (expT, bT, cT), swift: s, apple: r
                 )
             }
@@ -174,7 +173,6 @@
 
             case .smoothstep:
                 run(
-                    iters: 2_000_000,
                     { SIMDMath.smoothstep($0, edge0: $1, edge1: $2) },
                     { x, e0, e1 in
                         SIMD8(

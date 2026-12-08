@@ -37,12 +37,14 @@ enum SIMDBenchMain {
         #else
             let targetDesc = "SLEEF / NEON"
         #endif
-        let totalExpected = SIMDOperationCategory.totalOperationCount * SIMDVectorWidth.allCases.count
+        let widthCount = SIMDVectorWidth.allCases.count
+        let widthList = SIMDVectorWidth.allCases.map { "\($0.laneCount)" }.joined(separator: ", ")
+        let totalExpected = SIMDOperationCategory.totalOperationCount * widthCount
         print("=== SwiftSIMDMath vs \(targetDesc) Head-to-Head Throughput Benchmark ===")
         print(
-            "Mode: \(benchMode.rawValue) (\(depth)) | Widths: 2, 4, 8"
+            "Mode: \(benchMode.rawValue) (\(depth)) | Widths: \(widthList)"
                 + " | Threshold: >= \(String(format: "%.2fx", minRatio))"
-                + " | Evals: \(totalExpected) (\(SIMDOperationCategory.totalOperationCount) ops x 3)"
+                + " | Evals: \(totalExpected) (\(SIMDOperationCategory.totalOperationCount) ops x \(widthCount))"
         )
 
         var totalPass = 0

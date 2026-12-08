@@ -128,10 +128,8 @@ extension SIMDMath {
         edge0: SIMD4<Double>,
         edge1: SIMD4<Double>
     ) -> SIMD4<Double> {
-        SIMD4<Double>(
-            lowHalf: smoothstep(x.lowHalf, edge0: edge0.lowHalf, edge1: edge1.lowHalf),
-            highHalf: smoothstep(x.highHalf, edge0: edge0.highHalf, edge1: edge1.highHalf)
-        )
+        let u = Self.clamp((x - edge0) / (edge1 - edge0), min: .zero, max: SIMD4<Double>(repeating: 1.0))
+        return u * u * SIMD4<Double>(repeating: 3.0).addingProduct(SIMD4<Double>(repeating: -2.0), u)
     }
 
     /// Evaluates cubic Hermite `smoothstep` on `SIMD8<Double>` matching Apple `simd.smoothstep`.
@@ -142,9 +140,7 @@ extension SIMDMath {
         edge0: SIMD8<Double>,
         edge1: SIMD8<Double>
     ) -> SIMD8<Double> {
-        SIMD8<Double>(
-            lowHalf: smoothstep(x.lowHalf, edge0: edge0.lowHalf, edge1: edge1.lowHalf),
-            highHalf: smoothstep(x.highHalf, edge0: edge0.highHalf, edge1: edge1.highHalf)
-        )
+        let u = Self.clamp((x - edge0) / (edge1 - edge0), min: .zero, max: SIMD8<Double>(repeating: 1.0))
+        return u * u * SIMD8<Double>(repeating: 3.0).addingProduct(SIMD8<Double>(repeating: -2.0), u)
     }
 }

@@ -1,12 +1,12 @@
 import CMPFRBridge
-import SwiftSIMDMathTestSupport
+package import SwiftSIMDMathTestSupport
 
 // MARK: - Compile-Time Exhaustive Unary MPFR Certification Profiles (Exp, Log & Core Trig)
 
 extension SIMDUnaryOperation {
     /// Exhaustive MPFR certification profile for every unary operation (zero `default:` branches).
     /// Adding a new case to `SIMDUnaryOperation` causes a hard compile error here until certified.
-    var mpfrAuditProfile: MPFRUnaryAuditProfile {
+    package var mpfrAuditProfile: MPFRUnaryAuditProfile {
         switch self {
         case .exp: Self.expProfile
         case .exp2: Self.exp2Profile

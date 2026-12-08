@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Domain-Aware Stratified IEEE-754 Samplers for MPFR Audits
 
-enum MPFRDomainSamplers: Sendable {
+package enum MPFRDomainSamplers: Sendable {
     /// Kahan's hardest Binary64 near-multiples of `pi/2` plus extreme magnitudes up to `greatestFiniteMagnitude`.
     static let trigCriticalAnchors: [Double] = [
         -Double.greatestFiniteMagnitude, -1.0e200, -1.0e100, -1.0e22,
@@ -29,7 +29,7 @@ enum MPFRDomainSamplers: Sendable {
         0x1.0p53, Double.greatestFiniteMagnitude
     ]
 
-    static func denseULPWindow(around center: Double, radius: Int = 16) -> [Double] {
+    package static func denseULPWindow(around center: Double, radius: Int = 16) -> [Double] {
         guard center.isFinite else { return [center] }
         var values: [Double] = [center]
         values.reserveCapacity(radius * 2 + 1)
@@ -44,7 +44,7 @@ enum MPFRDomainSamplers: Sendable {
         return values
     }
 
-    static func stratifiedExponents(
+    package static func stratifiedExponents(
         seed: UInt64,
         count: Int,
         minExp: Int,
@@ -99,7 +99,9 @@ enum MPFRDomainSamplers: Sendable {
         return samples
     }
 
-    static func unitIntervalAndEdges(seed: UInt64, count: Int, includeEndpoints: Bool, anchors: [Double]) -> [Double] {
+    package static func unitIntervalAndEdges(seed: UInt64, count: Int, includeEndpoints: Bool, anchors: [Double])
+        -> [Double]
+    {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
         for anchor in anchors {
@@ -126,7 +128,7 @@ enum MPFRDomainSamplers: Sendable {
         return samples
     }
 
-    static func acoshSamples(seed: UInt64, count: Int, anchors: [Double]) -> [Double] {
+    package static func acoshSamples(seed: UInt64, count: Int, anchors: [Double]) -> [Double] {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
         for anchor in anchors {
@@ -145,7 +147,9 @@ enum MPFRDomainSamplers: Sendable {
         return samples
     }
 
-    static func gammaSamples(seed: UInt64, count: Int, minX: Double, maxX: Double, anchors: [Double]) -> [Double] {
+    package static func gammaSamples(seed: UInt64, count: Int, minX: Double, maxX: Double, anchors: [Double])
+        -> [Double]
+    {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
         for anchor in anchors {

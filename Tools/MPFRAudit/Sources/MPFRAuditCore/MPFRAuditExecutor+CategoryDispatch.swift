@@ -79,7 +79,9 @@ extension MPFRAuditExecutor {
         return operations.compactMap { map[$0] }
     }
 
-    static func invalidProfileScorecard(operationName: String, contractMaxULP: UInt64) -> MPFRAuditOperationScorecard {
+    package static func invalidProfileScorecard(operationName: String, contractMaxULP: UInt64)
+        -> MPFRAuditOperationScorecard
+    {
         MPFRAuditOperationScorecard(
             operationName: operationName,
             contractMaxULP: contractMaxULP,

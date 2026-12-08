@@ -76,7 +76,6 @@ public enum SIMDBenchParity: Sendable {
         label: String,
         baseline: SIMDBaselineKind,
         iters: Int,
-        effectiveIters: Int,
         vectors: ParityVectors,
         timings: (swiftSec: Double, baseSec: Double),
         maxInitULP: UInt64,
@@ -95,7 +94,7 @@ public enum SIMDBenchParity: Sendable {
             refAcc: vectors.refAcc,
             laneCount: laneCount
         )
-        let totalEvals = Double(effectiveIters * laneCount)
+        let totalEvals = Double(iters * laneCount)
         let swiftMOps = (totalEvals / timings.swiftSec) / 1.0e6
         let baseMOps = (totalEvals / timings.baseSec) / 1.0e6
         return SIMDBenchmarkOutcome(

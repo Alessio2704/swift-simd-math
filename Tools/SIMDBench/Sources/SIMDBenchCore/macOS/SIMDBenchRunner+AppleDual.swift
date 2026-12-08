@@ -31,7 +31,7 @@
         private static func runAppleDual2(
             _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
         ) -> SIMDBenchmarkOutcome {
-            let spec = WidthBenchSpec(op.rawValue, mode: mode, iters: 500_000, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
+            let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
             let trigT = SIMDBenchDivergentTables.trigTable
             return switch op {
             case .sincos:
@@ -66,7 +66,7 @@
         private static func runAppleDual4(
             _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
         ) -> SIMDBenchmarkOutcome {
-            let spec = WidthBenchSpec(op.rawValue, mode: mode, iters: 500_000, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
+            let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
             let trigT = SIMDBenchDivergentTables.trigTable
             return switch op {
             case .sincos:
@@ -100,7 +100,7 @@
         private static func runAppleDual8(
             _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
         ) -> SIMDBenchmarkOutcome {
-            let spec = WidthBenchSpec(op.rawValue, mode: mode, iters: 500_000, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
+            let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
             let trigT = SIMDBenchDivergentTables.trigTable
             return switch op {
             case .sincos:

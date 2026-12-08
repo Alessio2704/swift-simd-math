@@ -11,7 +11,6 @@ import SwiftSIMDMathTestSupport
 #endif
 
 public enum SIMDBenchRunner: Sendable {
-    static let minBenchmarkIterations = 100_000
     static let expInput = SIMD8<Double>(-8.5, -3.2, -0.7, 0.1, 0.9, 2.4, 5.1, 11.3)
     static let logInput = SIMD8<Double>(0.01, 0.3, 0.9, 1.3, 1.7, 4.2, 18.5, 250.0)
     static let trigInput = SIMD8<Double>(-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5)
@@ -54,12 +53,9 @@ public enum SIMDBenchRunner: Sendable {
             cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
             cBufLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
         ) -> SIMDBenchmarkOutcome {
-            if spec.mode == .divergent {
-                return runLinuxUnaryDivergent(
-                    spec, baseline: baseline, table: table, swift: swift, cBufLoop: cBufLoop
-                )
-            }
-            return runLinuxUnaryCoherent(spec, baseline: baseline, initV: initV, swift: swift, cLoop: cLoop)
+            spec.mode == .divergent
+                ? runLinuxUnaryDivergent(spec, baseline: baseline, table: table, swift: swift, cBufLoop: cBufLoop)
+                : runLinuxUnaryCoherent(spec, baseline: baseline, initV: initV, swift: swift, cLoop: cLoop)
         }
 
         @inline(__always)
@@ -71,31 +67,36 @@ public enum SIMDBenchRunner: Sendable {
             cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
         ) -> SIMDBenchmarkOutcome {
             let lanes = V.benchWidth.laneCount
-            let scaled = spec.iters * (8 / lanes)
-            let effective = spec.isQuick ? Swift.min(scaled, 50_000) : scaled
-            let warmup = spec.isQuick ? 5000 : Swift.max(scaled / 10, 10_000)
+            let probe = spec.isQuick ? 5000 : calibrationProbeIters
             let trials = spec.isQuick ? 1 : 5
             let v0 = V.from8(initV)
+            let delta = V.broadcastDelta(coherentDelta2())
             let swiftInit = swift(v0)
+            var iters = probe
+            var baseInit = V.zero
             var swiftAcc = V.zero
             var swiftSamples: [Double] = []
             swiftSamples.reserveCapacity(trials)
             for trial in 0...trials {
-                let n = trial == 0 ? warmup : effective
-                let (sa, ss) = measureWidthUnaryCoherent(iters: n, initV: v0, body: swift)
-                if trial > 0 {
+                let (sa, ss) = measureWidthUnaryCoherent(iters: iters, initV: v0, delta: delta, body: swift)
+                if trial == 0 {
+                    let (bi, rp) = probeCLoop(lanes: lanes, probe: probe, initV: v0, cLoop: cLoop)
+                    baseInit = bi
+                    iters = calibrateIterations(
+                        probeIters: probe, probeSec: Swift.max(ss, rp),
+                        probeChecksum: sa.sum(), isQuick: spec.isQuick
+                    )
+                } else {
                     swiftAcc += sa
                     swiftSamples.append(ss)
                 }
             }
-            let (baseInit, baseAcc, baseSamples) = runCLoopTrials(
-                lanes: lanes, effectiveIters: effective, warmup: warmup, trials: trials, initV: v0, cLoop: cLoop
+            let (baseAcc, baseSamples) = runCLoopTrials(
+                lanes: lanes, iters: iters, trials: trials, initV: v0, cLoop: cLoop
             )
             return finalizeLinuxOutcome(
-                spec,
-                baseline: baseline,
-                swift: (swiftInit, swiftAcc, swiftSamples),
-                base: (baseInit, baseAcc, baseSamples)
+                spec, baseline: baseline, iters: iters,
+                swift: (swiftInit, swiftAcc, swiftSamples), base: (baseInit, baseAcc, baseSamples)
             )
         }
 
@@ -108,31 +109,38 @@ public enum SIMDBenchRunner: Sendable {
             cBufLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
         ) -> SIMDBenchmarkOutcome {
             let lanes = V.benchWidth.laneCount
-            let scaled = spec.iters * (8 / lanes)
-            let effective = spec.isQuick ? Swift.min(scaled, 50_000) : scaled
-            let warmup = spec.isQuick ? 5000 : Swift.max(scaled / 10, 10_000)
+            let probe = spec.isQuick ? 5000 : calibrationProbeIters
             let trials = spec.isQuick ? 1 : 5
             let buf = V.tableFrom8(table)
+            let flat = V.flatten(buf)
+            let mask = Int64(SIMDBenchDivergentTables.tableMask)
             let swiftInit = swift(buf[0])
+            var iters = probe
+            var baseInit = V.zero
             var swiftAcc = V.zero
             var swiftSamples: [Double] = []
             swiftSamples.reserveCapacity(trials)
             for trial in 0...trials {
-                let n = trial == 0 ? warmup : effective
-                let (sa, ss) = measureWidthUnaryBuf(iters: n, table: buf, body: swift)
-                if trial > 0 {
+                let (sa, ss) = measureWidthUnaryBuf(iters: iters, table: buf, body: swift)
+                if trial == 0 {
+                    let (bi, rp) = probeCLoopBuf(
+                        lanes: lanes, probe: probe, mask: mask, flat: flat, cLoop: cBufLoop, as: V.self)
+                    baseInit = bi
+                    iters = calibrateIterations(
+                        probeIters: probe, probeSec: Swift.max(ss, rp),
+                        probeChecksum: sa.sum(), isQuick: spec.isQuick
+                    )
+                } else {
                     swiftAcc += sa
                     swiftSamples.append(ss)
                 }
             }
-            let (baseInit, baseAcc, baseSamples) = runCLoopBufTrials(
-                lanes: lanes, effectiveIters: effective, warmup: warmup, trials: trials, table: buf, cLoop: cBufLoop
+            let (baseAcc, baseSamples) = runCLoopBufTrials(
+                lanes: lanes, iters: iters, trials: trials, mask: mask, flat: flat, cLoop: cBufLoop, as: V.self
             )
             return finalizeLinuxOutcome(
-                spec,
-                baseline: baseline,
-                swift: (swiftInit, swiftAcc, swiftSamples),
-                base: (baseInit, baseAcc, baseSamples)
+                spec, baseline: baseline, iters: iters,
+                swift: (swiftInit, swiftAcc, swiftSamples), base: (baseInit, baseAcc, baseSamples)
             )
         }
 
@@ -140,49 +148,50 @@ public enum SIMDBenchRunner: Sendable {
         static func finalizeLinuxOutcome<V: SIMDBenchDoubleVector>(
             _ spec: WidthBenchSpec,
             baseline: SIMDBaselineKind,
+            iters: Int,
             swift: (initial: V, acc: V, samples: [Double]),
             base: (initial: V, acc: V, samples: [Double])
         ) -> SIMDBenchmarkOutcome {
-            let lanes = V.benchWidth.laneCount
-            let scaled = spec.iters * (8 / lanes)
-            let effective = spec.isQuick ? Swift.min(scaled, 50_000) : scaled
-            return SIMDBenchParity.buildOutcome(
-                label: spec.label, baseline: baseline, iters: scaled, effectiveIters: effective,
+            SIMDBenchParity.buildOutcome(
+                label: spec.label, baseline: baseline, iters: iters,
                 vectors: SIMDBenchParity.ParityVectors(
                     swiftInit: swift.initial.toPadded8(), refInit: base.initial.toPadded8(),
                     swiftAcc: swift.acc.toPadded8(), refAcc: base.acc.toPadded8()
                 ),
                 timings: medianTimingPair(Array(zip(swift.samples, base.samples))),
-                maxInitULP: 16, maxInitAbsTol: spec.maxInitAbsTol, laneCount: lanes
+                maxInitULP: 16, maxInitAbsTol: spec.maxInitAbsTol, laneCount: V.benchWidth.laneCount
+            )
+        }
+
+        @inline(never)
+        private static func probeCLoop<V: SIMDBenchDoubleVector>(
+            lanes: Int, probe: Int, initV: V,
+            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
+        ) -> (V, Double) {
+            (
+                measureC(lanes: lanes, iters: 1, initV: initV, cLoop: cLoop).0,
+                measureC(lanes: lanes, iters: probe, initV: initV, cLoop: cLoop).1
             )
         }
 
         @inline(never)
         private static func runCLoopTrials<V: SIMDBenchDoubleVector>(
-            lanes: Int,
-            effectiveIters: Int,
-            warmup: Int,
-            trials: Int,
-            initV: V,
+            lanes: Int, iters: Int, trials: Int, initV: V,
             cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> (V, V, [Double]) {
-            let baseInit = measureC(lanes: lanes, iters: 1, initV: initV, cLoop: cLoop).0
-            _ = measureC(lanes: lanes, iters: warmup, initV: initV, cLoop: cLoop)
+        ) -> (V, [Double]) {
             var baseSamples: [Double] = []
             baseSamples.reserveCapacity(trials)
             var baseAcc = V.zero
             for _ in 0..<trials {
-                let (ba, bs) = measureC(lanes: lanes, iters: effectiveIters, initV: initV, cLoop: cLoop)
+                let (ba, bs) = measureC(lanes: lanes, iters: iters, initV: initV, cLoop: cLoop)
                 baseAcc += ba
                 baseSamples.append(bs)
             }
-            return (baseInit, baseAcc, baseSamples)
+            return (baseAcc, baseSamples)
         }
 
         private static func measureC<V: SIMDBenchDoubleVector>(
-            lanes: Int,
-            iters: Int,
-            initV: V,
+            lanes: Int, iters: Int, initV: V,
             cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
         ) -> (V, Double) {
             let inArr = initV.toArray()
@@ -195,8 +204,7 @@ public enum SIMDBenchRunner: Sendable {
                 }
             }
             let end = threadCPUTimeNanoseconds()
-            let elapsed = end > start ? Double(end - start) / 1.0e9 : 1.0e-9
-            return (V.fromArray(outArr), elapsed)
+            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
         }
     #endif
 }

@@ -2,8 +2,8 @@
 
 /// Tracks up to `capacity` distinct IEEE-754 exponent/sign regimes with the highest observed ULP error.
 /// Uses a fast `minThreshold` guard so >99% of low-ULP samples exit in a single branch with zero allocations.
-struct MPFRRegimeWorstTracker: Sendable {
-    struct Entry: Sendable {
+package struct MPFRRegimeWorstTracker: Sendable {
+    package struct Entry: Sendable {
         let regimeKey: Int
         let ulp: UInt64
         let b0: UInt64
@@ -11,21 +11,21 @@ struct MPFRRegimeWorstTracker: Sendable {
         let b2: UInt64
     }
 
-    static let defaultCapacity = 8
+    package static let defaultCapacity = 8
 
     let capacity: Int
     let arity: Int
-    private(set) var entries: [Entry] = []
-    private(set) var minThreshold: UInt64 = 0
+    package private(set) var entries: [Entry] = []
+    package private(set) var minThreshold: UInt64 = 0
 
-    init(capacity: Int = Self.defaultCapacity, arity: Int) {
+    package init(capacity: Int = Self.defaultCapacity, arity: Int) {
         self.capacity = Swift.max(1, capacity)
         self.arity = arity
         entries.reserveCapacity(self.capacity)
     }
 
     @inline(__always)
-    static func unaryRegimeKey(_ bits: UInt64) -> Int {
+    package static func unaryRegimeKey(_ bits: UInt64) -> Int {
         let sign = Int(bits >> 63)
         let exp = Int((bits >> 52) & 0x7FF)
         return (sign << 9) | (exp >> 2)
@@ -47,7 +47,7 @@ struct MPFRRegimeWorstTracker: Sendable {
     }
 
     @inline(__always)
-    mutating func record(ulp: UInt64, regimeKey: Int, b0: UInt64, b1: UInt64 = 0, b2: UInt64 = 0) {
+    package mutating func record(ulp: UInt64, regimeKey: Int, b0: UInt64, b1: UInt64 = 0, b2: UInt64 = 0) {
         if ulp < minThreshold { return }
         for idx in entries.indices where entries[idx].regimeKey == regimeKey {
             if ulp > entries[idx].ulp {
@@ -77,7 +77,7 @@ struct MPFRRegimeWorstTracker: Sendable {
         }
     }
 
-    func topBitPatterns(includingPrimary primary: [UInt64]) -> [[UInt64]] {
+    package func topBitPatterns(includingPrimary primary: [UInt64]) -> [[UInt64]] {
         let sorted = entries.sorted { lhs, rhs in
             if lhs.ulp != rhs.ulp { return lhs.ulp > rhs.ulp }
             return lhs.regimeKey < rhs.regimeKey

@@ -1,12 +1,12 @@
 import CMPFRBridge
 import Foundation
-import SwiftSIMDMathTestSupport
+package import SwiftSIMDMathTestSupport
 
 // MARK: - Compile-Time Exhaustive Binary MPFR Audit Profiles (Zero default: Branches)
 
 extension SIMDBinaryOperation {
     /// Exhaustive MPFR certification profile for every binary operation (zero `default:` branches).
-    var mpfrAuditProfile: MPFRBinaryAuditProfile {
+    package var mpfrAuditProfile: MPFRBinaryAuditProfile {
         switch self {
         case .pow: Self.powProfile
         case .atan2: Self.atan2Profile

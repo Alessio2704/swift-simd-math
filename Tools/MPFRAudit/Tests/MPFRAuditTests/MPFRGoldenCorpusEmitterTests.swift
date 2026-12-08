@@ -1,8 +1,7 @@
 import Foundation
+import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
-
-@testable import MPFRAuditCore
 
 @Suite("MPFRGoldenCorpusEmitter: All-4-Bucket Completeness, Scalability & Formatting")
 struct MPFRGoldenCorpusEmitterTests {

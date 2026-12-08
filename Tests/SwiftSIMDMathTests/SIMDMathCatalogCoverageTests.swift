@@ -78,29 +78,18 @@ struct SIMDMathCatalogCoverageTests {
     }
 
     private static func swiftSIMDMathSourcesDirectory(testFilePath: StaticString = #filePath) -> URL {
-        URL(fileURLWithPath: "\(testFilePath)")
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Sources", isDirectory: true)
-            .appendingPathComponent("SwiftSIMDMath", isDirectory: true)
+        URL(fileURLWithPath: "\(testFilePath)").deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/SwiftSIMDMath", isDirectory: true)
     }
 
     private static func collectSwiftSourceFiles(in directory: URL) -> [URL] {
         guard
             let enumerator = FileManager.default.enumerator(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
+                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
             )
-        else {
-            return []
-        }
-        var files: [URL] = []
-        for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
-            files.append(fileURL)
-        }
-        return files.sorted { $0.path < $1.path }
+        else { return [] }
+        return enumerator.compactMap { ($0 as? URL).flatMap { $0.pathExtension == "swift" ? $0 : nil } }
+            .sorted { lhs, rhs in lhs.path < rhs.path }
     }
 
     private static func discoverPublicOperations(in files: [URL]) throws -> [String: DiscoveredOperation] {
@@ -166,17 +155,35 @@ struct SIMDMathCatalogCoverageTests {
     }
 
     static func classifyCategory(params: String, returnType: String) -> SIMDOperationCategory? {
-        let paramCount = params.split(separator: ",").filter { param in
-            !param.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }.count
-        let isTupleReturn = returnType.hasPrefix("(")
-        switch (paramCount, isTupleReturn) {
-        case (1, false): return .unary
-        case (2, false): return .binary
-        case (3, false): return .ternary
-        case (1, true): return .dualUnary
+        let paramCount = topLevelElementCount(in: params)
+        let isTuple = returnType.hasPrefix("(") && returnType.hasSuffix(")")
+        let returnCount = isTuple ? topLevelElementCount(in: String(returnType.dropFirst().dropLast())) : 1
+        switch (paramCount, returnCount) {
+        case (1, 1): return .unary
+        case (2, 1): return .binary
+        case (3, 1): return .ternary
+        case (1, 2): return .dualUnary
         default: return nil
         }
+    }
+
+    private static func topLevelElementCount(in list: String) -> Int {
+        var count = 0
+        var hasToken = false
+        var depth = 0
+        for ch in list {
+            if ch == "(" || ch == "<" || ch == "[" {
+                depth += 1
+            } else if ch == ")" || ch == ">" || ch == "]" {
+                depth = max(0, depth - 1)
+            } else if ch == ",", depth == 0 {
+                if hasToken { count += 1 }
+                hasToken = false
+                continue
+            }
+            if !ch.isWhitespace { hasToken = true }
+        }
+        return hasToken ? count + 1 : count
     }
 
     private static func extractSIMDWidths(in returnType: String, regex: NSRegularExpression) -> [String] {

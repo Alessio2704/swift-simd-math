@@ -1,7 +1,6 @@
+import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
-
-@testable import MPFRAuditCore
 
 @Suite("MPFRAuditExecutor: Chunked Parallelism")
 struct MPFRAuditChunkedParityTests {

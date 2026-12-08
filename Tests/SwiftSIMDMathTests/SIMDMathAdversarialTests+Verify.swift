@@ -3,18 +3,21 @@ import SwiftSIMDMathTestSupport
 import Testing
 
 extension SIMDMathAdversarialTests {
+    @discardableResult
     func verifyUnaryAllWidths(
         _ op: SIMDUnaryOperation,
         inputs: [Double],
         oracle: (Double) -> Double,
         maxULP: UInt64
-    ) {
-        guard !inputs.isEmpty else { return }
+    ) -> Set<SIMDVectorWidth> {
+        guard !inputs.isEmpty else { return [] }
+        var coveredWidths: Set<SIMDVectorWidth> = []
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 8) {
             let v8 = SIMD8((0..<8).map { inputs[(base + $0) % count] })
             let r8 = op.evaluate(v8)
             for width in SIMDVectorWidth.allCases {
+                coveredWidths.insert(width)
                 switch width {
                 case .lanes2:
                     let r2 = SIMD8<Double>(
@@ -41,6 +44,7 @@ extension SIMDMathAdversarialTests {
                 }
             }
         }
+        return coveredWidths
     }
 
     func verifyUnaryMonotonic(
@@ -87,17 +91,21 @@ extension SIMDMathAdversarialTests {
         }
     }
 
+    @discardableResult
     func verifyBinaryAllWidths(
         _ op: SIMDBinaryOperation,
         pairs: [BinaryInput],
         expected: [ExpectedIEEE754Result]
-    ) {
+    ) -> Set<SIMDVectorWidth> {
+        guard !pairs.isEmpty else { return [] }
+        var coveredWidths: Set<SIMDVectorWidth> = []
         let count = pairs.count
         for base in stride(from: 0, to: count, by: 8) {
             let va8 = SIMD8((0..<8).map { pairs[(base + $0) % count].a })
             let vb8 = SIMD8((0..<8).map { pairs[(base + $0) % count].b })
             let r8 = op.evaluate(va8, vb8)
             for width in SIMDVectorWidth.allCases {
+                coveredWidths.insert(width)
                 switch width {
                 case .lanes2:
                     let r2 = SIMD8<Double>(
@@ -130,5 +138,6 @@ extension SIMDMathAdversarialTests {
                 }
             }
         }
+        return coveredWidths
     }
 }

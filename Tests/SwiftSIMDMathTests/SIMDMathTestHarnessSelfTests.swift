@@ -104,6 +104,10 @@ struct SIMDMathTestHarnessSelfTests {
                 public static func myQuat(
                     _ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>, _ d: SIMD2<Double>
                 ) -> SIMD2<Double> { a + b + c + d }
+
+                public static func myTriple(
+                    _ x: SIMD2<Double>
+                ) -> (a: SIMD2<Double>, b: SIMD2<Double>, c: SIMD2<Double>) { (x, x, x) }
             }
             """
 
@@ -139,9 +143,11 @@ struct SIMDMathTestHarnessSelfTests {
         let floatOp = try #require(discovered["myFloat"])
         #expect(floatOp.unknownWidths == ["SIMD4<Float>"])
 
-        // Unsupported 4-input quaternary signature flagged cleanly
+        // Unsupported 4-input quaternary and 3-tuple signatures flagged cleanly
         let quat = try #require(discovered["myQuat"])
         #expect(quat.hasUnsupportedSignature && quat.categories.isEmpty)
+        let triple = try #require(discovered["myTriple"])
+        #expect(triple.hasUnsupportedSignature && triple.categories.isEmpty)
     }
 
     @Test("SIMDOperationCategory, SIMDVectorWidth, and IEEE754Class metadata catalogs are self-consistent")

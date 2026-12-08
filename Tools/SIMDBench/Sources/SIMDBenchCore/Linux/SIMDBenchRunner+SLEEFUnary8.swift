@@ -19,13 +19,13 @@
             let gammaT = SIMDBenchDivergentTables.gammaTable
             @inline(__always)
             func run(
-                _ v: SIMD8<Double>, _ t: [SIMD8<Double>], baseline: SIMDBaselineKind = .sleef, iters: Int = 500_000,
+                _ v: SIMD8<Double>, _ t: [SIMD8<Double>], baseline: SIMDBaselineKind = .sleef,
                 _ s: (SIMD8<Double>) -> SIMD8<Double>,
                 _ c: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
                 _ cb: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
             ) -> SIMDBenchmarkOutcome {
                 runLinuxUnary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     baseline: baseline, initV: v, table: t, swift: s, cLoop: c, cBufLoop: cb
                 )
             }
@@ -47,18 +47,18 @@
             case .sinpi: run(trigInput, trigT, { SIMDMath.sinpi($0) }, sleef_bench_sinpi, sleef_bench_buf_sinpi)
             case .cospi: run(trigInput, trigT, { SIMDMath.cospi($0) }, sleef_bench_cospi, sleef_bench_buf_cospi)
             case .tanpi: run(trigInput, trigT, { SIMDMath.tanpi($0) }, sleef_bench_tanpi, sleef_bench_buf_tanpi)
-            case .abs: run(expInput, expT, iters: 5_000_000, { SIMDMath.abs($0) }, sleef_bench_abs, sleef_bench_buf_abs)
+            case .abs: run(expInput, expT, { SIMDMath.abs($0) }, sleef_bench_abs, sleef_bench_buf_abs)
             case .cbrt: run(expInput, expT, { SIMDMath.cbrt($0) }, sleef_bench_cbrt, sleef_bench_buf_cbrt)
 
             case .sign:
                 run(
-                    expInput, expT, baseline: .neon, iters: 5_000_000, { SIMDMath.sign($0) }, sleef_bench_sign,
+                    expInput, expT, baseline: .neon, { SIMDMath.sign($0) }, sleef_bench_sign,
                     sleef_bench_buf_sign
                 )
 
             case .fract:
                 run(
-                    expInput, expT, baseline: .neon, iters: 5_000_000, { SIMDMath.fract($0) }, sleef_bench_fract,
+                    expInput, expT, baseline: .neon, { SIMDMath.fract($0) }, sleef_bench_fract,
                     sleef_bench_buf_fract
                 )
 
@@ -73,12 +73,12 @@
 
             case .tgamma:
                 run(
-                    gammaInput, gammaT, iters: 250_000, { SIMDMath.tgamma($0) }, sleef_bench_tgamma,
+                    gammaInput, gammaT, { SIMDMath.tgamma($0) }, sleef_bench_tgamma,
                     sleef_bench_buf_tgamma)
 
             case .lgamma:
                 run(
-                    gammaInput, gammaT, iters: 250_000, { SIMDMath.lgamma($0) }, sleef_bench_lgamma,
+                    gammaInput, gammaT, { SIMDMath.lgamma($0) }, sleef_bench_lgamma,
                     sleef_bench_buf_lgamma)
             }
         }

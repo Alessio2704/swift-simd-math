@@ -35,7 +35,7 @@
             let bT = SIMDBenchDivergentTables.binaryBTable
             @inline(__always)
             func run(
-                baseline: SIMDBaselineKind = .sleef, iters: Int = 5_000_000,
+                baseline: SIMDBaselineKind = .sleef,
                 a: SIMD8<Double> = expInput, b: SIMD8<Double> = minMaxB,
                 aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
                 _ s: (SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>,
@@ -45,7 +45,7 @@
                 ) -> Void
             ) -> SIMDBenchmarkOutcome {
                 runLinuxBinary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     baseline: baseline, aInit: a, bInit: b, aTable: aT, bTable: bT,
                     swift: s, cLoop: c, cBufLoop: cb
                 )
@@ -53,18 +53,18 @@
             return switch op {
             case .pow:
                 run(
-                    iters: 250_000, a: powBase, b: powExp,
+                    a: powBase, b: powExp,
                     aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
                     { SIMDMath.pow($0, $1) }, sleef_bench_pow, sleef_bench_buf_pow
                 )
 
             case .atan2:
                 run(
-                    iters: 500_000, a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
+                    a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
                     { SIMDMath.atan2($0, $1) }, sleef_bench_atan2, sleef_bench_buf_atan2
                 )
 
-            case .hypot: run(iters: 1_000_000, { SIMDMath.hypot($0, $1) }, sleef_bench_hypot, sleef_bench_buf_hypot)
+            case .hypot: run({ SIMDMath.hypot($0, $1) }, sleef_bench_hypot, sleef_bench_buf_hypot)
             case .min: run({ SIMDMath.min($0, $1) }, sleef_bench_min, sleef_bench_buf_min)
             case .max: run({ SIMDMath.max($0, $1) }, sleef_bench_max, sleef_bench_buf_max)
 
@@ -86,7 +86,7 @@
             let bT = SIMDBenchDivergentTables.binaryBTable
             @inline(__always)
             func run(
-                baseline: SIMDBaselineKind = .sleef, iters: Int = 5_000_000,
+                baseline: SIMDBaselineKind = .sleef,
                 a: SIMD8<Double> = expInput, b: SIMD8<Double> = minMaxB,
                 aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
                 _ s: (SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
@@ -96,7 +96,7 @@
                 ) -> Void
             ) -> SIMDBenchmarkOutcome {
                 runLinuxBinary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     baseline: baseline, aInit: a, bInit: b, aTable: aT, bTable: bT,
                     swift: s, cLoop: c, cBufLoop: cb
                 )
@@ -104,18 +104,18 @@
             return switch op {
             case .pow:
                 run(
-                    iters: 250_000, a: powBase, b: powExp,
+                    a: powBase, b: powExp,
                     aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
                     { SIMDMath.pow($0, $1) }, sleef_bench_pow, sleef_bench_buf_pow
                 )
 
             case .atan2:
                 run(
-                    iters: 500_000, a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
+                    a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
                     { SIMDMath.atan2($0, $1) }, sleef_bench_atan2, sleef_bench_buf_atan2
                 )
 
-            case .hypot: run(iters: 1_000_000, { SIMDMath.hypot($0, $1) }, sleef_bench_hypot, sleef_bench_buf_hypot)
+            case .hypot: run({ SIMDMath.hypot($0, $1) }, sleef_bench_hypot, sleef_bench_buf_hypot)
             case .min: run({ SIMDMath.min($0, $1) }, sleef_bench_min, sleef_bench_buf_min)
             case .max: run({ SIMDMath.max($0, $1) }, sleef_bench_max, sleef_bench_buf_max)
 
@@ -137,7 +137,7 @@
             let bT = SIMDBenchDivergentTables.binaryBTable
             @inline(__always)
             func run(
-                baseline: SIMDBaselineKind = .sleef, iters: Int = 5_000_000,
+                baseline: SIMDBaselineKind = .sleef,
                 a: SIMD8<Double> = expInput, b: SIMD8<Double> = minMaxB,
                 aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
                 _ s: (SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>,
@@ -147,7 +147,7 @@
                 ) -> Void
             ) -> SIMDBenchmarkOutcome {
                 runLinuxBinary(
-                    WidthBenchSpec(n, mode: mode, iters: iters, isQuick: isQuick),
+                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
                     baseline: baseline, aInit: a, bInit: b, aTable: aT, bTable: bT,
                     swift: s, cLoop: c, cBufLoop: cb
                 )
@@ -155,18 +155,18 @@
             return switch op {
             case .pow:
                 run(
-                    iters: 250_000, a: powBase, b: powExp,
+                    a: powBase, b: powExp,
                     aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
                     { SIMDMath.pow($0, $1) }, sleef_bench_pow, sleef_bench_buf_pow
                 )
 
             case .atan2:
                 run(
-                    iters: 500_000, a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
+                    a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
                     { SIMDMath.atan2($0, $1) }, sleef_bench_atan2, sleef_bench_buf_atan2
                 )
 
-            case .hypot: run(iters: 1_000_000, { SIMDMath.hypot($0, $1) }, sleef_bench_hypot, sleef_bench_buf_hypot)
+            case .hypot: run({ SIMDMath.hypot($0, $1) }, sleef_bench_hypot, sleef_bench_buf_hypot)
             case .min: run({ SIMDMath.min($0, $1) }, sleef_bench_min, sleef_bench_buf_min)
             case .max: run({ SIMDMath.max($0, $1) }, sleef_bench_max, sleef_bench_buf_max)
 

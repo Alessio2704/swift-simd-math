@@ -46,7 +46,7 @@ public enum MPFRAuditExecutor: Sendable {
         }
     }
 
-    static func auditUnaryWithEvaluators(
+    package static func auditUnaryWithEvaluators(
         operationName: String,
         inputs: [Double],
         profile: MPFRUnaryAuditProfile,
@@ -65,7 +65,7 @@ public enum MPFRAuditExecutor: Sendable {
         )
     }
 
-    static func auditUnarySlice(
+    package static func auditUnarySlice(
         inputs: ArraySlice<Double>,
         profile: MPFRUnaryAuditProfile,
         eval2: (SIMD2<Double>) -> SIMD2<Double>,

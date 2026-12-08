@@ -27,25 +27,31 @@ cd "$REPO_ROOT"
 ROOT_SCRATCH_ARGS=()
 MPFR_SCRATCH_ARGS=()
 BENCH_SCRATCH_ARGS=()
+INDEX_STORE="$REPO_ROOT/.build/out"
 if [ -n "$SCRATCH_BASE" ]; then
     ROOT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/root")
     MPFR_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/mpfr")
     BENCH_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/bench")
+    INDEX_STORE="$SCRATCH_BASE/root/out"
 fi
 
 echo "Running SwiftSIMDMathTests (release)..."
-swift test ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} -c release
+swift build ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} \
+    -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$INDEX_STORE"
+swift test ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} -c release --skip-build
 
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
     MPFR_TOOL="$REPO_ROOT/Tools/MPFRAudit"
+    swift build ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} \
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$MPFR_TOOL"
     echo "Running Tools/MPFRAudit unit test suite (CMPFRBridge, emitter, fault injection, samplers)..."
-    swift test ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} -c release --package-path "$MPFR_TOOL"
+    swift test ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$MPFR_TOOL"
     if [ -n "${CI:-}" ]; then
         echo "Running GNU MPFR exhaustive certification check across all cataloged SIMD operations..."
-        swift run ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} -c release --package-path "$MPFR_TOOL" MPFRAudit --exhaustive
+        swift run ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$MPFR_TOOL" MPFRAudit --exhaustive
     else
         echo "Running GNU MPFR quick certification check across all cataloged SIMD operations..."
-        swift run ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} -c release --package-path "$MPFR_TOOL" MPFRAudit --quick
+        swift run ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$MPFR_TOOL" MPFRAudit --quick
     fi
 else
     echo "error: GMP/MPFR via pkg-config is required (run ./scripts/setup.sh)" >&2
@@ -54,12 +60,14 @@ fi
 
 if [ "$OS" = "Darwin" ] || [ -f /usr/local/include/sleefinline_advsimd.h ]; then
     BENCH_TOOL="$REPO_ROOT/Tools/SIMDBench"
+    swift build ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} \
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$BENCH_TOOL"
     echo "Running Tools/SIMDBench unit test suite (45-op baseline parity, coverage, fault injection)..."
-    swift test ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL"
+    swift test ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$BENCH_TOOL"
     echo "Running coherent head-to-head throughput & parity benchmark across all cataloged SIMD operations..."
-    swift run ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL" SIMDBench
+    swift run ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$BENCH_TOOL" SIMDBench
     echo "Running divergent multi-regime throughput & parity benchmark across all cataloged SIMD operations..."
-    swift run ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --package-path "$BENCH_TOOL" SIMDBench --divergent
+    swift run ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$BENCH_TOOL" SIMDBench --divergent
 elif [ "$OS" = "Linux" ]; then
     echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
     exit 1

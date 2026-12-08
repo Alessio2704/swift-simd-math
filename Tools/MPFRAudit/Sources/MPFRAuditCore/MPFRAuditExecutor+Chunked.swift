@@ -2,7 +2,7 @@ import SwiftSIMDMathTestSupport
 
 // MARK: - Intra-Op Chunked Parallelism & Zero-Allocation SIMD8 Loaders
 
-struct MPFRAuditChunkResult: Sendable {
+package struct MPFRAuditChunkResult: Sendable {
     let evaluations: Int
     let exactZeroULPCount: Int
     let crossWidthMismatchCount: Int
@@ -14,9 +14,9 @@ struct MPFRAuditChunkResult: Sendable {
 }
 
 extension MPFRAuditExecutor {
-    static let parallelChunkSize = 131_072
+    package static let parallelChunkSize = 131_072
 
-    static func runChunked<Element: Sendable>(
+    package static func runChunked<Element: Sendable>(
         operationName: String,
         contractMaxULP: UInt64,
         arity: Int,

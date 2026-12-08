@@ -45,7 +45,7 @@ extension MPFRAuditExecutor {
         }
     }
 
-    static func auditTernaryWithEvaluators(
+    package static func auditTernaryWithEvaluators(
         operationName: String,
         triplets: [(Double, Double, Double)],
         profile: MPFRTernaryAuditProfile,

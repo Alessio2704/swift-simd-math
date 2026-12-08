@@ -1,11 +1,11 @@
 import CMPFRBridge
-import SwiftSIMDMathTestSupport
+package import SwiftSIMDMathTestSupport
 
 // MARK: - Compile-Time Exhaustive Ternary & Dual-Unary MPFR Audit Profiles (Zero default: Branches)
 
 extension SIMDTernaryOperation {
     /// Exhaustive certification profile for every ternary operation (zero `default:` branches).
-    var mpfrAuditProfile: MPFRTernaryAuditProfile {
+    package var mpfrAuditProfile: MPFRTernaryAuditProfile {
         switch self {
         case .clamp:
             MPFRTernaryAuditProfile(
@@ -71,7 +71,7 @@ extension SIMDTernaryOperation {
 
 extension SIMDDualUnaryOperation {
     /// Exhaustive MPFR certification profile for every dual-output unary operation (zero `default:` branches).
-    var mpfrAuditProfile: MPFRDualUnaryAuditProfile {
+    package var mpfrAuditProfile: MPFRDualUnaryAuditProfile {
         switch self {
         case .sincos:
             MPFRDualUnaryAuditProfile(

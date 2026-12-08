@@ -75,29 +75,21 @@ struct SIMDMathAdversarialTests {
         arguments: SIMDTernaryOperation.allCases
     )
     func verifyTernaryAdversarial(op: SIMDTernaryOperation) {
+        _ = runTernaryAdversarial(op)
+    }
+
+    func runTernaryAdversarial(_ op: SIMDTernaryOperation) -> Set<SIMDVectorWidth> {
         let spec = op.spec
         let adv = op.adversarialSpec
         let triplets = adv.fuzzTriplets()
         #expect(!triplets.isEmpty, "\(op) fuzzTriplets() must not be empty")
-        let count = triplets.count
-
-        for base in stride(from: 0, to: count, by: 4) {
-            let vx = SIMD4((0..<4).map { triplets[(base + $0) % count].x })
-            let vl = SIMD4((0..<4).map { triplets[(base + $0) % count].lower })
-            let vu = SIMD4((0..<4).map { triplets[(base + $0) % count].upper })
-            let out = op.evaluate(vx, vl, vu)
-            let idem = op.evaluate(out, vl, vu)
-            for lane in 0..<4 {
-                let ref = spec.oracle(vx[lane], vl[lane], vu[lane])
-                #expect(ExpectedIEEE754Result.fromOracle(ref, maxULP: spec.maxULP).matches(out[lane]))
-                if adv.checkIdempotenceAndBounds {
-                    #expect(idem[lane] == out[lane], "\(op) idempotence failed")
-                    if vl[lane] <= vu[lane] {
-                        #expect(out[lane] >= vl[lane] && out[lane] <= vu[lane], "\(op) bounds failed")
-                    }
-                }
-            }
-        }
+        return verifyTernaryAllWidths(
+            op,
+            triplets: triplets,
+            oracle: spec.oracle,
+            maxULP: spec.maxULP,
+            checkIdempotenceAndBounds: adv.checkIdempotenceAndBounds
+        )
     }
 
     // MARK: - Dual-Unary Dense Windows, Pythagorean Identity & Parity
@@ -107,6 +99,10 @@ struct SIMDMathAdversarialTests {
         arguments: SIMDDualUnaryOperation.allCases
     )
     func verifyDualAdversarial(op: SIMDDualUnaryOperation) {
+        _ = runDualAdversarial(op)
+    }
+
+    func runDualAdversarial(_ op: SIMDDualUnaryOperation) -> Set<SIMDVectorWidth> {
         let spec = op.spec
         let adv = op.adversarialSpec
         #expect(!adv.regimeAnchors.isEmpty, "\(op) must declare regimeAnchors")
@@ -117,28 +113,14 @@ struct SIMDMathAdversarialTests {
             inputs.append(contentsOf: denseULPNeighborhood(around: anchor) { $0.isFinite })
         }
 
-        let count = inputs.count
-        for base in stride(from: 0, to: count, by: 4) {
-            let v = SIMD4((0..<4).map { inputs[(base + $0) % count] })
-            let (first4, second4) = op.evaluate(v)
-            let (negFirst4, negSecond4) = adv.checkParity ? op.evaluate(-v) : (first4, second4)
-            for lane in 0..<4 {
-                let ref = spec.oracle(v[lane])
-                let expFirst = ExpectedIEEE754Result.fromOracle(ref.first, maxULP: spec.maxULP)
-                let expSecond = ExpectedIEEE754Result.fromOracle(ref.second, maxULP: spec.maxULP)
-                #expect(expFirst.matches(first4[lane]), "\(op).first(\(v[lane])) -> \(first4[lane]) exp \(ref.first)")
-                #expect(
-                    expSecond.matches(second4[lane]), "\(op).second(\(v[lane])) -> \(second4[lane]) exp \(ref.second)")
-                if adv.checkPythagorean {
-                    let norm2 = first4[lane] * first4[lane] + second4[lane] * second4[lane]
-                    #expect(ieee754ULPDistance(norm2, 1.0) <= 4, "\(op) first^2+second^2=\(norm2) at x=\(v[lane])")
-                }
-                if adv.checkParity {
-                    #expect(negFirst4[lane] == -first4[lane], "\(op) first odd parity failed at x=\(v[lane])")
-                    #expect(negSecond4[lane] == second4[lane], "\(op) second even parity failed at x=\(v[lane])")
-                }
-            }
-        }
+        return verifyDualAllWidths(
+            op,
+            inputs: inputs,
+            oracle: spec.oracle,
+            maxULP: spec.maxULP,
+            checkPythagorean: adv.checkPythagorean,
+            checkParity: adv.checkParity
+        )
     }
 
     // MARK: - Compile-Time Exhaustive Category Coverage Gate (Zero default: Branches)
@@ -147,29 +129,59 @@ struct SIMDMathAdversarialTests {
         "Every operation category executes non-empty Layer 4 Adversarial specs",
         arguments: SIMDOperationCategory.allCases)
     func verifyCategoryAdversarialCoverage(category: SIMDOperationCategory) {
-        let verifiedOps = Self.validatedAdversarialOperations(for: category)
+        let (verifiedOps, coveredWidths) = Self.validatedAdversarialCoverage(for: category)
         #expect(verifiedOps == category.operationNames, "Category \(category.rawValue) adversarial coverage mismatch")
+        let widthNames = coveredWidths.sorted { lhs, rhs in lhs.laneCount < rhs.laneCount }.map(\.swiftTypeName)
+        #expect(
+            coveredWidths == Set(SIMDVectorWidth.allCases),
+            "Category \(category.rawValue) Layer 4 Adversarial only verified \(widthNames)"
+        )
     }
 
-    private static func validatedAdversarialOperations(for category: SIMDOperationCategory) -> [String] {
+    private static func validatedAdversarialCoverage(
+        for category: SIMDOperationCategory
+    ) -> (ops: [String], widths: Set<SIMDVectorWidth>) {
+        let suite = Self()
         switch category {
         case .unary:
-            return SIMDUnaryOperation.allCases.filter { op in
+            let ops = SIMDUnaryOperation.allCases.filter { op in
                 let adv = op.adversarialSpec
                 return !adv.regimeAnchors.isEmpty && !adv.fuzzInputs().isEmpty
             }.map(\.rawValue)
+            let widths =
+                SIMDUnaryOperation.allCases.first.map { op in
+                    suite.verifyUnaryAllWidths(
+                        op, inputs: Array(op.adversarialSpec.fuzzInputs().prefix(8)),
+                        oracle: op.spec.oracle, maxULP: op.spec.maxULP
+                    )
+                } ?? []
+            return (ops, widths)
 
         case .binary:
-            return SIMDBinaryOperation.allCases.filter { !$0.adversarialSpec.fuzzPairs().isEmpty }.map(\.rawValue)
+            let ops = SIMDBinaryOperation.allCases.filter { !$0.adversarialSpec.fuzzPairs().isEmpty }.map(\.rawValue)
+            let widths: Set<SIMDVectorWidth> =
+                SIMDBinaryOperation.allCases.first.map { op in
+                    let pairs = Array(op.adversarialSpec.fuzzPairs().prefix(8))
+                    let exp = pairs.map { pair in
+                        ExpectedIEEE754Result.fromOracle(op.spec.oracle(pair.a, pair.b), maxULP: op.spec.maxULP)
+                    }
+                    return suite.verifyBinaryAllWidths(op, pairs: pairs, expected: exp)
+                } ?? []
+            return (ops, widths)
 
         case .ternary:
-            return SIMDTernaryOperation.allCases.filter { !$0.adversarialSpec.fuzzTriplets().isEmpty }.map(\.rawValue)
+            let ops = SIMDTernaryOperation.allCases.filter { !$0.adversarialSpec.fuzzTriplets().isEmpty }.map(
+                \.rawValue)
+            let widths = SIMDTernaryOperation.allCases.first.map { suite.runTernaryAdversarial($0) } ?? []
+            return (ops, widths)
 
         case .dualUnary:
-            return SIMDDualUnaryOperation.allCases.filter { op in
+            let ops = SIMDDualUnaryOperation.allCases.filter { op in
                 let adv = op.adversarialSpec
                 return !adv.regimeAnchors.isEmpty && !adv.fuzzInputs().isEmpty
             }.map(\.rawValue)
+            let widths = SIMDDualUnaryOperation.allCases.first.map { suite.runDualAdversarial($0) } ?? []
+            return (ops, widths)
         }
     }
 }

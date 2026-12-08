@@ -45,7 +45,7 @@ extension MPFRAuditExecutor {
         }
     }
 
-    static func auditDualUnaryWithEvaluators(
+    package static func auditDualUnaryWithEvaluators(
         operationName: String,
         inputs: [Double],
         profile: MPFRDualUnaryAuditProfile,

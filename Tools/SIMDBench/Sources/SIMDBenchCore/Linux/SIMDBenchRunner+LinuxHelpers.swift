@@ -3,25 +3,33 @@
 
     extension SIMDBenchRunner {
         @inline(never)
-        static func runCLoopBufTrials<V: SIMDBenchDoubleVector>(
-            lanes: Int, effectiveIters: Int, warmup: Int, trials: Int, table: [V],
-            cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> (V, V, [Double]) {
-            let flat = V.flatten(table)
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+        static func probeCLoopBuf<V: SIMDBenchDoubleVector>(
+            lanes: Int, probe: Int, mask: Int64, flat: [Double],
+            cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
+            as _: V.Type
+        ) -> (V, Double) {
             let baseInit = measureCBuf(lanes: lanes, iters: 1, mask: mask, flat: flat, cLoop: cLoop, as: V.self).0
-            _ = measureCBuf(lanes: lanes, iters: warmup, mask: mask, flat: flat, cLoop: cLoop, as: V.self)
+            let (_, rp) = measureCBuf(lanes: lanes, iters: probe, mask: mask, flat: flat, cLoop: cLoop, as: V.self)
+            return (baseInit, rp)
+        }
+
+        @inline(never)
+        static func runCLoopBufTrials<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, trials: Int, mask: Int64, flat: [Double],
+            cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
+            as _: V.Type
+        ) -> (V, [Double]) {
             var baseSamples: [Double] = []
             baseSamples.reserveCapacity(trials)
             var baseAcc = V.zero
             for _ in 0..<trials {
                 let (ba, bs) = measureCBuf(
-                    lanes: lanes, iters: effectiveIters, mask: mask, flat: flat, cLoop: cLoop, as: V.self
+                    lanes: lanes, iters: iters, mask: mask, flat: flat, cLoop: cLoop, as: V.self
                 )
                 baseAcc += ba
                 baseSamples.append(bs)
             }
-            return (baseInit, baseAcc, baseSamples)
+            return (baseAcc, baseSamples)
         }
 
         private static func measureCBuf<V: SIMDBenchDoubleVector>(
@@ -42,25 +50,33 @@
         }
 
         @inline(never)
-        static func runCLoopBinaryTrials<V: SIMDBenchDoubleVector>(
-            lanes: Int, effectiveIters: Int, warmup: Int, trials: Int, a0: V, b0: V,
-            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> (V, V, [Double]) {
-            let aArr = a0.toArray()
-            let bArr = b0.toArray()
+        static func probeCLoopBinary<V: SIMDBenchDoubleVector>(
+            lanes: Int, probe: Int, aArr: [Double], bArr: [Double],
+            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
+            as _: V.Type
+        ) -> (V, Double) {
             let baseInit = measureCBinary(lanes: lanes, iters: 1, aArr: aArr, bArr: bArr, cLoop: cLoop, as: V.self).0
-            _ = measureCBinary(lanes: lanes, iters: warmup, aArr: aArr, bArr: bArr, cLoop: cLoop, as: V.self)
+            let (_, rp) = measureCBinary(lanes: lanes, iters: probe, aArr: aArr, bArr: bArr, cLoop: cLoop, as: V.self)
+            return (baseInit, rp)
+        }
+
+        @inline(never)
+        static func runCLoopBinaryTrials<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, trials: Int, aArr: [Double], bArr: [Double],
+            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
+            as _: V.Type
+        ) -> (V, [Double]) {
             var baseSamples: [Double] = []
             baseSamples.reserveCapacity(trials)
             var baseAcc = V.zero
             for _ in 0..<trials {
                 let (ba, bs) = measureCBinary(
-                    lanes: lanes, iters: effectiveIters, aArr: aArr, bArr: bArr, cLoop: cLoop, as: V.self
+                    lanes: lanes, iters: iters, aArr: aArr, bArr: bArr, cLoop: cLoop, as: V.self
                 )
                 baseAcc += ba
                 baseSamples.append(bs)
             }
-            return (baseInit, baseAcc, baseSamples)
+            return (baseAcc, baseSamples)
         }
 
         private static func measureCBinary<V: SIMDBenchDoubleVector>(
@@ -84,32 +100,40 @@
         }
 
         @inline(never)
-        static func runCLoopBufBinaryTrials<V: SIMDBenchDoubleVector>(
-            lanes: Int, effectiveIters: Int, warmup: Int, trials: Int, aTable: [V], bTable: [V],
+        static func probeCLoopBufBinary<V: SIMDBenchDoubleVector>(
+            lanes: Int, probe: Int, mask: Int64, aFlat: [Double], bFlat: [Double],
             cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>) ->
-                Void
-        ) -> (V, V, [Double]) {
-            let aFlat = V.flatten(aTable)
-            let bFlat = V.flatten(bTable)
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+                Void,
+            as _: V.Type
+        ) -> (V, Double) {
             let baseInit = measureCBufBinary(
                 lanes: lanes, iters: 1, mask: mask, aFlat: aFlat, bFlat: bFlat, cLoop: cLoop, as: V.self
             ).0
-            _ = measureCBufBinary(
-                lanes: lanes, iters: warmup, mask: mask, aFlat: aFlat, bFlat: bFlat, cLoop: cLoop, as: V.self
+            let (_, rp) = measureCBufBinary(
+                lanes: lanes, iters: probe, mask: mask, aFlat: aFlat, bFlat: bFlat, cLoop: cLoop, as: V.self
             )
+            return (baseInit, rp)
+        }
+
+        @inline(never)
+        static func runCLoopBufBinaryTrials<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, trials: Int, mask: Int64, aFlat: [Double], bFlat: [Double],
+            cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>) ->
+                Void,
+            as _: V.Type
+        ) -> (V, [Double]) {
             var baseSamples: [Double] = []
             baseSamples.reserveCapacity(trials)
             var baseAcc = V.zero
             for _ in 0..<trials {
                 let (ba, bs) = measureCBufBinary(
-                    lanes: lanes, iters: effectiveIters, mask: mask, aFlat: aFlat, bFlat: bFlat,
+                    lanes: lanes, iters: iters, mask: mask, aFlat: aFlat, bFlat: bFlat,
                     cLoop: cLoop, as: V.self
                 )
                 baseAcc += ba
                 baseSamples.append(bs)
             }
-            return (baseInit, baseAcc, baseSamples)
+            return (baseAcc, baseSamples)
         }
 
         private static func measureCBufBinary<V: SIMDBenchDoubleVector>(
