@@ -37,47 +37,63 @@ enum SIMDBenchMain {
         #else
             let targetDesc = "SLEEF / NEON"
         #endif
+        let totalExpected = SIMDOperationCategory.totalOperationCount * SIMDVectorWidth.allCases.count
         print("=== SwiftSIMDMath vs \(targetDesc) Head-to-Head Throughput Benchmark ===")
         print(
-            "Mode: \(benchMode.rawValue) (\(depth)) | Threshold: >= \(String(format: "%.2fx", minRatio)) | Ops: \(SIMDOperationCategory.totalOperationCount)"
+            "Mode: \(benchMode.rawValue) (\(depth)) | Widths: 2, 4, 8"
+                + " | Threshold: >= \(String(format: "%.2fx", minRatio))"
+                + " | Evals: \(totalExpected) (\(SIMDOperationCategory.totalOperationCount) ops x 3)"
         )
 
-        let outcomes = SIMDBenchRunner.runAll(mode: benchMode, isQuick: isQuick, retryBelowRatio: retryBelow)
-        var passCount = 0
+        var totalPass = 0
+        var totalCount = 0
         var failLabels: [String] = []
         var minObserved = Double.infinity
         var maxObserved = 0.0
         var logSum = 0.0
 
-        for item in outcomes {
-            let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio)
-            if passed {
-                passCount += 1
-            } else {
-                let reason = item.parityPassed ? String(format: "%.2fx", item.ratio) : "PARITY_FAIL"
-                failLabels.append("\(item.label) (\(reason))")
-            }
-            minObserved = Swift.min(minObserved, item.ratio)
-            maxObserved = Swift.max(maxObserved, item.ratio)
-            logSum += Foundation.log(Swift.max(item.ratio, 1.0e-9))
-
-            let status = passed ? "PASS" : "FAIL"
-            let label = Self.padRight(item.label, to: 10)
-            let baseTag = Self.padRight(item.baseline.rawValue, to: 5)
-            let swiftStr = String(format: "%8.2f", item.swiftMOps)
-            let baseStr = String(format: "%8.2f", item.baselineMOps)
-            let ratioStr = String(format: "%.2fx", item.ratio)
-            let ulpStr = Self.padRight("\(item.maxInitULP)", to: 2)
-            print(
-                "BENCHMARK [\(label)] | Base: \(baseTag) | Swift: \(swiftStr) M ops/s"
-                    + " | Ref: \(baseStr) M ops/s | Ratio: \(ratioStr) | ULP: \(ulpStr) | [\(status)]"
+        for width in SIMDVectorWidth.allCases {
+            print("\n--- Width: \(width.swiftTypeName) ---")
+            let outcomes = SIMDBenchRunner.runAll(
+                mode: benchMode,
+                width: width,
+                isQuick: isQuick,
+                retryBelowRatio: retryBelow
             )
+            var widthPass = 0
+            for item in outcomes {
+                let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio)
+                totalCount += 1
+                if passed {
+                    widthPass += 1
+                    totalPass += 1
+                } else {
+                    let reason = item.parityPassed ? String(format: "%.2fx", item.ratio) : "PARITY_FAIL"
+                    failLabels.append("\(width.swiftTypeName):\(item.label) (\(reason))")
+                }
+                minObserved = Swift.min(minObserved, item.ratio)
+                maxObserved = Swift.max(maxObserved, item.ratio)
+                logSum += Foundation.log(Swift.max(item.ratio, 1.0e-9))
+
+                let status = passed ? "PASS" : "FAIL"
+                let label = Self.padRight(item.label, to: 10)
+                let baseTag = Self.padRight(item.baseline.rawValue, to: 5)
+                let swiftStr = String(format: "%8.2f", item.swiftMOps)
+                let baseStr = String(format: "%8.2f", item.baselineMOps)
+                let ratioStr = String(format: "%.2fx", item.ratio)
+                let ulpStr = Self.padRight("\(item.maxInitULP)", to: 2)
+                print(
+                    "BENCHMARK [\(label)] | Base: \(baseTag) | Swift: \(swiftStr) M ops/s"
+                        + " | Ref: \(baseStr) M ops/s | Ratio: \(ratioStr) | ULP: \(ulpStr) | [\(status)]"
+                )
+            }
+            print("Width \(width.swiftTypeName): \(widthPass)/\(outcomes.count) passed")
         }
 
-        let geomean = Foundation.exp(logSum / Double(Swift.max(outcomes.count, 1)))
+        let geomean = Foundation.exp(logSum / Double(Swift.max(totalCount, 1)))
         let elapsedSec = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1.0e9
         print(
-            "\nSummary: \(passCount)/\(outcomes.count) passed"
+            "\nSummary: \(totalPass)/\(totalCount) passed"
                 + " | min: \(String(format: "%.2fx", minObserved))"
                 + " | geomean: \(String(format: "%.2fx", geomean))"
                 + " | max: \(String(format: "%.2fx", maxObserved))"

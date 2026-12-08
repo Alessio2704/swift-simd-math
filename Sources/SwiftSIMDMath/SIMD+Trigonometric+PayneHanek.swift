@@ -15,8 +15,12 @@ extension SIMDMath {
     static func sincosCold(_ x: SIMD2<Double>) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
         let isFast = (absBits &- 1) .< 0x411F_FFFF_FFFF_FFFF
-        let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
-        var (sinOut, cosOut) = sincosFast(safeX)
+        var sinOut = SIMD2<Double>.zero
+        var cosOut = SIMD2<Double>.zero
+        if any(isFast) {
+            let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
+            (sinOut, cosOut) = sincosFast(safeX)
+        }
 
         for lane in 0..<2 where !isFast[lane] {
             let (s, c) = sincosColdScalar(x[lane])

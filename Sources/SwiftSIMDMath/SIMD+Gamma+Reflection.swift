@@ -20,14 +20,17 @@ extension SIMDMath {
 
         let needsExact = isFastNeg .& (Self.abs(negRes) .< SIMD2<Double>(repeating: 0.30) * (a + Self.abs(lg)))
         if any(needsExact) {
+            var rHi = SIMD2<Double>(repeating: 1.0)
+            var rCorr = SIMD2<Double>.zero
             if needsExact[0] {
-                let (ratioHi, ratioLo) = gammaReflectionRatioHiLo(absX: -x[0], frac: frac[0])
-                out[0] = log(SIMD2<Double>(repeating: ratioHi))[0] + ratioLo / ratioHi
+                (rHi[0], rCorr[0]) = lgammaReflectionRatioAndCorr(absX: -x[0], frac: frac[0])
             }
             if needsExact[1] {
-                let (ratioHi, ratioLo) = gammaReflectionRatioHiLo(absX: -x[1], frac: frac[1])
-                out[1] = log(SIMD2<Double>(repeating: ratioHi))[0] + ratioLo / ratioHi
+                (rHi[1], rCorr[1]) = lgammaReflectionRatioAndCorr(absX: -x[1], frac: frac[1])
             }
+            let (exactLnM, exactExpInt) = mantissaLog(rHi)
+            let exactOut = combineNaturalLog(lnM: exactLnM, expInt: exactExpInt) + rCorr
+            out = out.replacing(with: exactOut, where: needsExact)
         }
         return out
     }
@@ -70,6 +73,57 @@ extension SIMDMath {
         let lo = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
         let hi = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
         return lo.addingProduct(t8, hi.addingProduct(t8, p1617))
+    }
+
+    /// Fast 2-division reflection ratio `(qHi, corr)` for `lgamma` cancellation where `ln(ratio) ~= ln(qHi) + corr`.
+    private static func lgammaReflectionRatioAndCorr(absX: Double, frac: Double) -> (hi: Double, corr: Double) {
+        let piHi = 3.14159265358979312e+00
+        let piLo = 1.22464679914735321e-16
+        let (sinHi, sinLo) = sinPiScalarHiLo(frac)
+        if absX < 8.0 {
+            var multHi = 1.0
+            var multLo = 0.0
+            let t: Double
+            if absX < 1.0 {
+                t = absX - 0.5
+            } else {
+                var u = absX
+                multHi = absX
+                while u >= 2.0 {
+                    u -= 1.0
+                    let p = multHi * u
+                    let err = (-p).addingProduct(multHi, u) + multLo * u
+                    multHi = p + err
+                    multLo = (p - multHi) + err
+                }
+                t = u - 1.5
+            }
+            let invGammaU = rgamma12PolyScalar(t)
+            let n0 = piHi * invGammaU
+            let nErr = (-n0).addingProduct(piHi, invGammaU) + piLo * invGammaU
+            let numHi = n0 + nErr
+            let numLo = (n0 - numHi) + nErr
+
+            let d0 = sinHi * multHi
+            let dErr = (-d0).addingProduct(sinHi, multHi) + sinHi * multLo + sinLo * multHi
+            let denHi = d0 + dErr
+            let denLo = (d0 - denHi) + dErr
+
+            let qHi = numHi / denHi
+            let corr = (numHi.addingProduct(-qHi, denHi) + numLo.addingProduct(-qHi, denLo)) / numHi
+            return (qHi, corr)
+        }
+
+        let (gHi, gLo) = tgammaExactPositiveScalarHiLo(absX)
+        let dHi = sinHi * absX
+        let dLo = (-dHi).addingProduct(sinHi, absX) + sinLo * absX
+        let p0 = dHi * gHi
+        let pErr = (-p0).addingProduct(dHi, gHi) + dHi * gLo + dLo * gHi
+        let prodHi = p0 + pErr
+        let prodLo = (p0 - prodHi) + pErr
+        let qHi = piHi / prodHi
+        let corr = (piHi.addingProduct(-qHi, prodHi) + piLo.addingProduct(-qHi, prodLo)) / piHi
+        return (qHi, corr)
     }
 
     /// Evaluates reflection magnitude `pi / (sin(pi * frac) * Gamma(1 + absX))` as a compensated `(hi, lo)` pair.

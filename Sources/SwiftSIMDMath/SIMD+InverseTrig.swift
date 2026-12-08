@@ -47,7 +47,15 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func atan2(_ y: SIMD2<Double>, _ x: SIMD2<Double>) -> SIMD2<Double> {
-        atan2(SIMD4<Double>(lowHalf: y, highHalf: y), SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
+        let ay = Self.abs(y)
+        let ax = Self.abs(x)
+        let minNormal = SIMD2<Double>(repeating: 0x1.0p-1022)
+        let maxFast = SIMD2<Double>(repeating: 0x1.0p1022)
+        let fast = (ay .>= minNormal) .& (ay .< maxFast) .& (ax .>= minNormal) .& (ax .< maxFast)
+        if _slowPath(!all(fast)) {
+            return atan2Cold(y, x)
+        }
+        return atan2Fast(y, x)
     }
 
     /// Evaluates IEEE-754 `atan2(y, x)` on `SIMD4<Double>` (`<= 2 ULP`).
@@ -119,6 +127,7 @@ extension SIMDMath {
         let t = z * z
         let t2 = t * t
         let t4 = t2 * t2
+        let t8 = t4 * t4
         let p01 = SIMD4<Double>(repeating: -3.33333333333333315e-01)
             .addingProduct(t, SIMD4<Double>(repeating: 1.99999999999955214e-01))
         let p23 = SIMD4<Double>(repeating: -1.42857142846665425e-01)
@@ -130,7 +139,9 @@ extension SIMDMath {
         let p810 = SIMD4<Double>(repeating: -5.08544973793781802e-02)
             .addingProduct(t, SIMD4<Double>(repeating: 3.92316582955166346e-02))
             .addingProduct(t2, SIMD4<Double>(repeating: -1.91768871189758536e-02))
-        let q = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67).addingProduct(t4, p810))
+        let qLo = p01.addingProduct(t2, p23)
+        let qMid = p45.addingProduct(t2, p67)
+        let q = qLo.addingProduct(t4, qMid).addingProduct(t8, p810)
         return z.addingProduct(z * t, q)
     }
 
@@ -154,7 +165,8 @@ extension SIMDMath {
         return out
     }
 
-    private static func atan2ColdScalar(_ y: Double, _ x: Double) -> Double {
+    @usableFromInline
+    static func atan2ColdScalar(_ y: Double, _ x: Double) -> Double {
         if y.isNaN || x.isNaN {
             return y + x
         }
@@ -178,6 +190,6 @@ extension SIMDMath {
         }
         let maxMag = Swift.max(Swift.abs(y), Swift.abs(x))
         let scale = maxMag < 0x1.0p-512 ? 0x1.0p512 : (maxMag >= 0x1.0p512 ? 0x1.0p-512 : 1.0)
-        return atan2Fast(SIMD4<Double>(repeating: y * scale), SIMD4<Double>(repeating: x * scale))[0]
+        return atan2Fast(SIMD2<Double>(repeating: y * scale), SIMD2<Double>(repeating: x * scale))[0]
     }
 }

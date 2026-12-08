@@ -91,7 +91,7 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0xC073_3A71_46F7_2A42, expectedBits: 0x000F_FFFF_FFFF_FFE3, maxULP: 1, label: "worst-0"),
         UnaryGoldenVector(
-            inputBits: 0x3FB1_726F_09DF_E000, expectedBits: 0x3FF2_B7F3_506F_BBB8, maxULP: 1, label: "worst-1"),
+            inputBits: 0x3FB6_EE9D_1774_D000, expectedBits: 0x3FF3_AA4A_C168_2661, maxULP: 1, label: "worst-1"),
         UnaryGoldenVector(
             inputBits: 0x3FE3_C5BF_2058_D600, expectedBits: 0x4010_980B_1BD0_177D, maxULP: 1, label: "worst-2"),
         UnaryGoldenVector(
@@ -103,7 +103,7 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0xBFC3_6183_2ECE_5000, expectedBits: 0x3FE6_94A6_2541_CDF5, maxULP: 1, label: "worst-6"),
         UnaryGoldenVector(
-            inputBits: 0xC035_2FE4_3798_49C0, expectedBits: 0x3B88_8E91_3DB3_0EE2, maxULP: 1, label: "worst-7")
+            inputBits: 0xC034_4516_FB1D_1DF0, expectedBits: 0x3BB9_5E14_E493_4777, maxULP: 1, label: "worst-7")
     ]
 
     static let expm1GoldenVectors: [UnaryGoldenVector] = [

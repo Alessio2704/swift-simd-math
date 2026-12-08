@@ -32,7 +32,11 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func exp10(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        exp10(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any(absBits .>= 0x4073_3000_0000_0000)) {
+            return exp10Cold(x)
+        }
+        return exp10Fast(x)
     }
 
     /// Evaluates IEEE-754 `exp10(x) = 10^x` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -126,9 +130,13 @@ extension SIMDMath {
             .addingProduct(f2, SIMD4<Double>(repeating: 4.64557499711101455e-05))
         let q0 = p01.addingProduct(f2, p23)
         let q1 = p45.addingProduct(f2, p67).addingProduct(f4, p810)
-        let tail = q0.addingProduct(f4, q1)
-        let q = SIMD4<Double>(repeating: 0x1.26bb1bbb55516p+1).addingProduct(f, tail)
-        return SIMD4<Double>(repeating: 1.0).addingProduct(f, q)
+        let one = SIMD4<Double>(repeating: 1.0)
+        let ln10 = SIMD4<Double>(repeating: 0x1.26bb1bbb55516p+1)
+        let hi = f * ln10
+        let lo = (-hi).addingProduct(f, ln10)
+        let sum = one + hi
+        let sumErr = (one - sum) + hi
+        return sum + (sumErr + lo.addingProduct(f2, q0.addingProduct(f4, q1)))
     }
 
     @inlinable

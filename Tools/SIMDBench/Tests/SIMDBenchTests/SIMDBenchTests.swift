@@ -73,26 +73,20 @@ struct SIMDBenchTests {
         #endif
     }
 
-    @Test("End-to-end runAll(isQuick: true) covers all cataloged operations")
-    func verifyEndToEndRunAll() {
+    @Test(
+        "End-to-end runAll supports all SIMD widths in coherent and divergent modes",
+        arguments: SIMDVectorWidth.allCases
+    )
+    func verifyWidthRunAll(width: SIMDVectorWidth) {
         #if arch(arm64)
-            let outcomes = SIMDBenchRunner.runAll(isQuick: true)
-            #expect(outcomes.count == SIMDOperationCategory.totalOperationCount)
-            for item in outcomes {
-                #expect(item.parityPassed, "\(item.label) failed parity in runAll")
-                #expect(item.ratio > 0.0)
-            }
-        #endif
-    }
-
-    @Test("End-to-end runAll(mode: .divergent, isQuick: true) covers all cataloged operations")
-    func verifyEndToEndDivergentRunAll() {
-        #if arch(arm64)
-            let outcomes = SIMDBenchRunner.runAll(mode: .divergent, isQuick: true)
-            #expect(outcomes.count == SIMDOperationCategory.totalOperationCount)
-            for item in outcomes {
-                #expect(item.parityPassed, "\(item.label) failed parity in divergent runAll")
-                #expect(item.ratio > 0.0)
+            for mode in [SIMDBenchMode.coherent, SIMDBenchMode.divergent] {
+                let outcomes = SIMDBenchRunner.runAll(mode: mode, width: width, isQuick: true)
+                #expect(outcomes.count == SIMDOperationCategory.totalOperationCount)
+                for item in outcomes {
+                    #expect(
+                        item.parityPassed, "\(item.label) failed parity for \(width.swiftTypeName) (\(mode.rawValue))")
+                    #expect(item.ratio > 0.0)
+                }
             }
         #endif
     }

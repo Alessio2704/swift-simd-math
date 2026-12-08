@@ -7,7 +7,15 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func sinh(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        sinh(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
+        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        let absBits = bits & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any(absBits .>= 0x4086_2000_0000_0000)) {
+            return sinhCold(x)
+        }
+        let signBit = bits & 0x8000_0000_0000_0000
+        let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
+        let mag = sinhPositiveFast(ax)
+        return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
     }
 
     /// Evaluates IEEE-754 `sinh(x)` on `SIMD4<Double>` (`<= 2 ULP`).
@@ -63,7 +71,15 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func tanh(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        tanh(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
+        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        let absBits = bits & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any(absBits .>= 0x4076_0000_0000_0000)) {
+            return tanhCold(x)
+        }
+        let signBit = bits & 0x8000_0000_0000_0000
+        let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
+        let mag = tanhPositiveFast(ax, absBits: absBits)
+        return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
     }
 
     /// Evaluates IEEE-754 `tanh(x)` on `SIMD4<Double>` (`<= 2 ULP`).
@@ -198,22 +214,6 @@ extension SIMDMath {
         return mag.replacing(with: x + x, where: isNaN)
     }
 
-    @usableFromInline
-    @inline(never)
-    static func tanhCold(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        let bits = unsafeBitCast(x, to: SIMD4<UInt64>.self)
-        let signBit = bits & 0x8000_0000_0000_0000
-        let ax = unsafeBitCast(bits & 0x7FFF_FFFF_FFFF_FFFF, to: SIMD4<Double>.self)
-        let isNaN = x .!= x
-        let isSaturated = ax .>= SIMD4<Double>(repeating: 20.0)
-        let safe = ax.replacing(with: 0.0, where: isNaN .| isSaturated)
-        var mag = tanhPositiveFast(safe, absBits: unsafeBitCast(safe, to: SIMD4<UInt64>.self))
-        mag = mag.replacing(with: SIMD4<Double>(repeating: 1.0), where: isSaturated)
-        let signed = unsafeBitCast(unsafeBitCast(mag, to: SIMD4<UInt64>.self) | signBit, to: SIMD4<Double>.self)
-        return signed.replacing(with: x + x, where: isNaN)
-    }
-
-    /// Computes `0.5 * exp(a)` accurately for `a in [708, 711]` without intermediate overflow.
     @inline(__always)
     private static func halfExpLarge(_ a: SIMD4<Double>) -> SIMD4<Double> {
         let invLn2 = SIMD4<Double>(repeating: 1.4426950408889634)

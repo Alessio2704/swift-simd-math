@@ -33,7 +33,9 @@ extension SIMDMath {
     @inline(__always)
     static func evalPiQuarterSinCos(_ f: SIMD4<Double>) -> (SIMD4<Double>, SIMD4<Double>) {
         let f2 = f * f
+        let f3 = f * f2
         let f4 = f2 * f2
+        let f8 = f4 * f4
 
         let halfPiHi = SIMD4<Double>(repeating: 1.57079632679489656e+00)
         let halfPiLo = SIMD4<Double>(repeating: 6.12323399573676604e-17)
@@ -43,18 +45,19 @@ extension SIMDMath {
             .addingProduct(f2, SIMD4<Double>(repeating: 1.60441166614094230e-04))
         let s45 = SIMD4<Double>(repeating: -3.59870295097351049e-06)
             .addingProduct(f2, SIMD4<Double>(repeating: 5.64222536916352820e-08))
-        let ps = s01.addingProduct(f4, s23.addingProduct(f4, s45))
-        let sinTail = f * halfPiLo.addingProduct(f2, ps)
+        let ps = s01.addingProduct(f4, s23).addingProduct(f8, s45)
+        let sinTail = (f * halfPiLo).addingProduct(f3, ps)
         let sinR = sinTail.addingProduct(f, halfPiHi)
 
         let c01 = SIMD4<Double>(repeating: -1.23370055013616975e+00)
             .addingProduct(f2, SIMD4<Double>(repeating: 2.53669507901047808e-01))
         let c23 = SIMD4<Double>(repeating: -2.08634807633407728e-02)
             .addingProduct(f2, SIMD4<Double>(repeating: 9.19260274546844654e-04))
-        let c46 = SIMD4<Double>(repeating: -2.52020390280291777e-05)
+        let c45 = SIMD4<Double>(repeating: -2.52020390280291777e-05)
             .addingProduct(f2, SIMD4<Double>(repeating: 4.71067840550522707e-07))
-            .addingProduct(f4, SIMD4<Double>(repeating: -6.32939634496742380e-09))
-        let cosR = SIMD4<Double>(repeating: 1.0).addingProduct(f2, c01.addingProduct(f4, c23.addingProduct(f4, c46)))
+        let c6 = SIMD4<Double>(repeating: -6.32939634496742380e-09)
+        let pc = c01.addingProduct(f4, c23).addingProduct(f8, c45.addingProduct(f4, c6))
+        let cosR = SIMD4<Double>(repeating: 1.0).addingProduct(f2, pc)
         return (sinR, cosR)
     }
 
@@ -145,7 +148,8 @@ extension SIMDMath {
         return out
     }
 
-    private static func sincospiLargeExact(_ v: Double) -> (Double, Double) {
+    @usableFromInline
+    static func sincospiLargeExact(_ v: Double) -> (Double, Double) {
         let y = v * 2.0
         let qF = y.rounded(.toNearestOrAwayFromZero)
         let q = Int64(qF)

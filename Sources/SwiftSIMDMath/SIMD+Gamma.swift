@@ -32,7 +32,11 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func tgamma(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        tgamma(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
+        let valid = (x .>= SIMD2<Double>(repeating: 0.5)) .& (x .<= SIMD2<Double>(repeating: 171.624))
+        if _slowPath(any(.!valid)) {
+            return tgammaCold(x)
+        }
+        return tgammaPositiveFast(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
     }
 
     /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD4<Double>` (`<= 4 ULP`).
@@ -59,23 +63,20 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     static func lgammaPositiveFast(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let inR12 = x .< SIMD2<Double>(repeating: 2.5)
-        let inR3 = (x .>= SIMD2<Double>(repeating: 2.5)) .& (x .< SIMD2<Double>(repeating: 4.5))
-        let inR4 = (x .>= SIMD2<Double>(repeating: 4.5)) .& (x .< SIMD2<Double>(repeating: 8.0))
-        let inStirling = x .>= SIMD2<Double>(repeating: 8.0)
-
+        let isLt8 = x .< SIMD2<Double>(repeating: 8.0)
         var result = SIMD2<Double>.zero
-        if any(inR12) {
-            let safeX = x.replacing(with: SIMD2<Double>(repeating: 2.0), where: .!inR12)
-            let isLt15 = safeX .< SIMD2<Double>(repeating: 1.5)
-            let isR0 = safeX .< SIMD2<Double>(repeating: 0.5)
-            let shift = SIMD2<Double>(repeating: 2.0)
-                .replacing(with: SIMD2<Double>(repeating: 1.0), where: isLt15)
-                .replacing(with: 0.0, where: isR0)
-            let s = safeX - shift
-            let (valHi, valLo) = lgammaPoly2HiLo(s)
-            var val = valHi + valLo
-            if any(isLt15) {
+        if any(isLt8) {
+            let inR12 = x .< SIMD2<Double>(repeating: 2.5)
+            if any(inR12) {
+                let safeX = x.replacing(with: SIMD2<Double>(repeating: 2.0), where: .!inR12)
+                let isLt15 = safeX .< SIMD2<Double>(repeating: 1.5)
+                let isR0 = safeX .< SIMD2<Double>(repeating: 0.5)
+                let shift = SIMD2<Double>(repeating: 2.0)
+                    .replacing(with: SIMD2<Double>(repeating: 1.0), where: isLt15)
+                    .replacing(with: 0.0, where: isR0)
+                let s = safeX - shift
+                let (valHi, valLo) = lgammaPoly2HiLo(s)
+                var val = valHi + valLo
                 let isR1 = isLt15 .& .!isR0
                 if any(isR1) {
                     let safeR1 = safeX.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isR1)
@@ -92,17 +93,27 @@ extension SIMDMath {
                     let lnProd = combineNaturalLog(lnM: lnM, expInt: expInt)
                     val = val.replacing(with: (valHi + valLo) - lnProd, where: isR0)
                 }
+                result = result.replacing(with: val, where: inR12)
             }
-            result = result.replacing(with: val, where: inR12)
+            let isGe25 = .!inR12 .& isLt8
+            if any(isGe25) {
+                let inR3 = isGe25 .& (x .< SIMD2<Double>(repeating: 4.5))
+                if any(inR3) {
+                    let t =
+                        x.replacing(with: SIMD2<Double>(repeating: 3.5), where: .!inR3)
+                        - SIMD2<Double>(repeating: 3.5)
+                    result = result.replacing(with: lgammaPoly3(t), where: inR3)
+                }
+                let inR4 = isGe25 .& (x .>= SIMD2<Double>(repeating: 4.5))
+                if any(inR4) {
+                    let t =
+                        x.replacing(with: SIMD2<Double>(repeating: 6.25), where: .!inR4)
+                        - SIMD2<Double>(repeating: 6.25)
+                    result = result.replacing(with: lgammaPoly4(t), where: inR4)
+                }
+            }
         }
-        if any(inR3) {
-            let t = x.replacing(with: SIMD2<Double>(repeating: 3.5), where: .!inR3) - SIMD2<Double>(repeating: 3.5)
-            result = result.replacing(with: lgammaPoly3(t), where: inR3)
-        }
-        if any(inR4) {
-            let t = x.replacing(with: SIMD2<Double>(repeating: 6.25), where: .!inR4) - SIMD2<Double>(repeating: 6.25)
-            result = result.replacing(with: lgammaPoly4(t), where: inR4)
-        }
+        let inStirling = .!isLt8
         if any(inStirling) {
             let safeS = x.replacing(with: SIMD2<Double>(repeating: 10.0), where: .!inStirling)
             let invX = SIMD2<Double>(repeating: 1.0) / safeS

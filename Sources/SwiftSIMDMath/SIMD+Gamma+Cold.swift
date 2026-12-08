@@ -20,6 +20,16 @@ extension SIMDMath {
 
     @usableFromInline
     @inline(never)
+    static func tgammaCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        var out = SIMD2<Double>.zero
+        for lane in 0..<2 {
+            out[lane] = tgammaColdLane(x[lane])
+        }
+        return out
+    }
+
+    @usableFromInline
+    @inline(never)
     static func tgammaCold(_ x: SIMD4<Double>) -> SIMD4<Double> {
         var out = SIMD4<Double>.zero
         for lane in 0..<4 {

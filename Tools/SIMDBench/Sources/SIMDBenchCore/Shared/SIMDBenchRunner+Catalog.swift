@@ -4,6 +4,7 @@ public import SwiftSIMDMathTestSupport
 extension SIMDBenchRunner {
     public static func runAll(
         mode: SIMDBenchMode = .coherent,
+        width: SIMDVectorWidth = .lanes8,
         isQuick: Bool = false,
         retryBelowRatio: Double = 0.0
     ) -> [SIMDBenchmarkOutcome] {
@@ -15,9 +16,7 @@ extension SIMDBenchRunner {
                 for op in SIMDUnaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            mode == .divergent
-                                ? runDivergentUnaryBenchmark(op, isQuick: isQuick)
-                                : runUnaryBenchmark(op, isQuick: isQuick)
+                            runWidthUnaryBenchmark(op, width: width, mode: mode, isQuick: isQuick)
                         })
                 }
 
@@ -25,9 +24,7 @@ extension SIMDBenchRunner {
                 for op in SIMDBinaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            mode == .divergent
-                                ? runDivergentBinaryBenchmark(op, isQuick: isQuick)
-                                : runBinaryBenchmark(op, isQuick: isQuick)
+                            runWidthBinaryBenchmark(op, width: width, mode: mode, isQuick: isQuick)
                         })
                 }
 
@@ -35,9 +32,7 @@ extension SIMDBenchRunner {
                 for op in SIMDTernaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            mode == .divergent
-                                ? runDivergentTernaryBenchmark(op, isQuick: isQuick)
-                                : runTernaryBenchmark(op, isQuick: isQuick)
+                            runWidthTernaryBenchmark(op, width: width, mode: mode, isQuick: isQuick)
                         })
                 }
 
@@ -45,9 +40,7 @@ extension SIMDBenchRunner {
                 for op in SIMDDualUnaryOperation.allCases {
                     outcomes.append(
                         withRetry(retryBelowRatio: retryBelowRatio, isQuick: isQuick) {
-                            mode == .divergent
-                                ? runDivergentDualUnaryBenchmark(op, isQuick: isQuick)
-                                : runDualUnaryBenchmark(op, isQuick: isQuick)
+                            runWidthDualUnaryBenchmark(op, width: width, mode: mode, isQuick: isQuick)
                         })
                 }
             }

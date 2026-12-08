@@ -96,8 +96,11 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func sincospi(_ x: SIMD2<Double>) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
-        let (s, c) = sincospi(SIMD4<Double>(lowHalf: x, highHalf: x))
-        return (s.lowHalf, c.lowHalf)
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        if _slowPath(any(absBits .>= 0x4310_0000_0000_0000)) {
+            return sincospiCold(x)
+        }
+        return sincospiFast(x)
     }
 
     /// Evaluates IEEE-754 simultaneous `sin(pi * x), cos(pi * x)` on `SIMD4<Double>` (`<= 2 ULP`).

@@ -7,12 +7,13 @@ public enum SIMDBenchParity: Sendable {
         swift: SIMD8<Double>,
         ref: SIMD8<Double>,
         maxULP: UInt64 = 16,
-        maxAbsTol: Double = 0.0
+        maxAbsTol: Double = 0.0,
+        laneCount: Int = 8
     ) -> (passed: Bool, maxObservedULP: UInt64, maxAbsDiff: Double) {
         var passed = true
         var maxObservedULP: UInt64 = 0
         var maxAbsDiff = 0.0
-        for lane in 0..<8 {
+        for lane in 0..<laneCount {
             let s = swift[lane]
             let r = ref[lane]
             if s.isInfinite, r.isInfinite, s.sign == r.sign {
@@ -38,11 +39,12 @@ public enum SIMDBenchParity: Sendable {
     public static func verifyAccumulatorParity(
         swiftAcc: SIMD8<Double>,
         refAcc: SIMD8<Double>,
-        maxRelTol: Double = 1.0e-10
+        maxRelTol: Double = 1.0e-10,
+        laneCount: Int = 8
     ) -> (passed: Bool, maxRelDiff: Double) {
         var passed = true
         var maxRelDiff = 0.0
-        for lane in 0..<8 {
+        for lane in 0..<laneCount {
             let sa = swiftAcc[lane]
             let ra = refAcc[lane]
             if sa == ra { continue }
@@ -78,16 +80,22 @@ public enum SIMDBenchParity: Sendable {
         vectors: ParityVectors,
         timings: (swiftSec: Double, baseSec: Double),
         maxInitULP: UInt64,
-        maxInitAbsTol: Double
+        maxInitAbsTol: Double,
+        laneCount: Int = 8
     ) -> SIMDBenchmarkOutcome {
         let initParity = verifyVectorParity(
             swift: vectors.swiftInit,
             ref: vectors.refInit,
             maxULP: maxInitULP,
-            maxAbsTol: maxInitAbsTol
+            maxAbsTol: maxInitAbsTol,
+            laneCount: laneCount
         )
-        let accParity = verifyAccumulatorParity(swiftAcc: vectors.swiftAcc, refAcc: vectors.refAcc)
-        let totalEvals = Double(effectiveIters * 8)
+        let accParity = verifyAccumulatorParity(
+            swiftAcc: vectors.swiftAcc,
+            refAcc: vectors.refAcc,
+            laneCount: laneCount
+        )
+        let totalEvals = Double(effectiveIters * laneCount)
         let swiftMOps = (totalEvals / timings.swiftSec) / 1.0e6
         let baseMOps = (totalEvals / timings.baseSec) / 1.0e6
         return SIMDBenchmarkOutcome(
