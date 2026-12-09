@@ -1,0 +1,354 @@
+import SwiftSIMDMath
+
+// MARK: - Single-Source-of-Truth SIMD Vector Lane Width Catalog
+
+/// Exhaustive catalog of every SIMD vector lane width exported by `SIMDMath`.
+///
+/// Adding a new lane width (for example, `lanes16`) triggers compile-time exhaustive `switch`
+/// errors across `SwiftSIMDMathTestSupport`, `SwiftSIMDMathTests` (API coverage, Grounding,
+/// Adversarial, Layer 5 MPFR Golden), and `Tools/MPFRAudit`.
+public enum SIMDVectorWidth: Int, CaseIterable, Sendable {
+    case lanes2 = 2
+    case lanes4 = 4
+    case lanes8 = 8
+
+    /// Number of IEEE-754 Binary64 lanes in this vector width.
+    public var laneCount: Int { rawValue }
+
+    /// Exact Swift type spelling required on every `SIMDMath` public overload.
+    public var swiftTypeName: String {
+        switch self {
+        case .lanes2: "SIMD2<Double>"
+        case .lanes4: "SIMD4<Double>"
+        case .lanes8: "SIMD8<Double>"
+        }
+    }
+}
+
+// MARK: - Single-Source-of-Truth Top-Level SIMD Operation Category Catalog
+
+/// Exhaustive catalog of every operation category exported by `SIMDMath`.
+///
+/// Adding a new category (for example, `quaternary`) triggers compile-time exhaustive `switch`
+/// errors across `SwiftSIMDMathTestSupport`, `SwiftSIMDMathTests` (API coverage, Layers 1–5,
+/// and benchmarks), and `Tools/MPFRAudit` (audit executor and golden corpus emitter).
+public enum SIMDOperationCategory: String, CaseIterable, Sendable {
+    case unary
+    case binary
+    case ternary
+    case dualUnary
+
+    /// Number of cataloged operations in this category.
+    public var operationCount: Int {
+        switch self {
+        case .unary: SIMDUnaryOperation.allCases.count
+        case .binary: SIMDBinaryOperation.allCases.count
+        case .ternary: SIMDTernaryOperation.allCases.count
+        case .dualUnary: SIMDDualUnaryOperation.allCases.count
+        }
+    }
+
+    /// Ordered raw names of every cataloged operation in this category.
+    public var operationNames: [String] {
+        switch self {
+        case .unary: SIMDUnaryOperation.allCases.map(\.rawValue)
+        case .binary: SIMDBinaryOperation.allCases.map(\.rawValue)
+        case .ternary: SIMDTernaryOperation.allCases.map(\.rawValue)
+        case .dualUnary: SIMDDualUnaryOperation.allCases.map(\.rawValue)
+        }
+    }
+
+    /// Total number of cataloged operations across every category.
+    public static var totalOperationCount: Int {
+        Self.allCases.reduce(0) { $0 + $1.operationCount }
+    }
+}
+
+// MARK: - Single-Source-of-Truth Compile-Time Exhaustive SIMD Unary Operation Catalog
+
+/// Exhaustive catalog of every unary operation exported by `SIMDMath`.
+/// Adding a case forces compile-time updates across grounding, adversarial, golden-vector,
+/// benchmark, and MPFR certification suites (zero `default:` branches anywhere).
+public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
+    case exp
+    case exp2
+    case exp10
+    case expm1
+    case log
+    case log2
+    case log10
+    case log1p
+    case sin
+    case cos
+    case tan
+    case asin
+    case acos
+    case atan
+    case sinpi
+    case cospi
+    case tanpi
+    case abs
+    case cbrt
+    case sign
+    case fract
+    case sinh
+    case cosh
+    case tanh
+    case asinh
+    case acosh
+    case atanh
+    case erf
+    case erfc
+    case tgamma
+    case lgamma
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        switch self {
+        case .exp: SIMDMath.exp(x)
+        case .exp2: SIMDMath.exp2(x)
+        case .exp10: SIMDMath.exp10(x)
+        case .expm1: SIMDMath.expm1(x)
+        case .log: SIMDMath.log(x)
+        case .log2: SIMDMath.log2(x)
+        case .log10: SIMDMath.log10(x)
+        case .log1p: SIMDMath.log1p(x)
+        case .sin: SIMDMath.sin(x)
+        case .cos: SIMDMath.cos(x)
+        case .tan: SIMDMath.tan(x)
+        case .asin: SIMDMath.asin(x)
+        case .acos: SIMDMath.acos(x)
+        case .atan: SIMDMath.atan(x)
+        case .sinpi: SIMDMath.sinpi(x)
+        case .cospi: SIMDMath.cospi(x)
+        case .tanpi: SIMDMath.tanpi(x)
+        case .abs: SIMDMath.abs(x)
+        case .cbrt: SIMDMath.cbrt(x)
+        case .sign: SIMDMath.sign(x)
+        case .fract: SIMDMath.fract(x)
+        case .sinh: SIMDMath.sinh(x)
+        case .cosh: SIMDMath.cosh(x)
+        case .tanh: SIMDMath.tanh(x)
+        case .asinh: SIMDMath.asinh(x)
+        case .acosh: SIMDMath.acosh(x)
+        case .atanh: SIMDMath.atanh(x)
+        case .erf: SIMDMath.erf(x)
+        case .erfc: SIMDMath.erfc(x)
+        case .tgamma: SIMDMath.tgamma(x)
+        case .lgamma: SIMDMath.lgamma(x)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        switch self {
+        case .exp: SIMDMath.exp(x)
+        case .exp2: SIMDMath.exp2(x)
+        case .exp10: SIMDMath.exp10(x)
+        case .expm1: SIMDMath.expm1(x)
+        case .log: SIMDMath.log(x)
+        case .log2: SIMDMath.log2(x)
+        case .log10: SIMDMath.log10(x)
+        case .log1p: SIMDMath.log1p(x)
+        case .sin: SIMDMath.sin(x)
+        case .cos: SIMDMath.cos(x)
+        case .tan: SIMDMath.tan(x)
+        case .asin: SIMDMath.asin(x)
+        case .acos: SIMDMath.acos(x)
+        case .atan: SIMDMath.atan(x)
+        case .sinpi: SIMDMath.sinpi(x)
+        case .cospi: SIMDMath.cospi(x)
+        case .tanpi: SIMDMath.tanpi(x)
+        case .abs: SIMDMath.abs(x)
+        case .cbrt: SIMDMath.cbrt(x)
+        case .sign: SIMDMath.sign(x)
+        case .fract: SIMDMath.fract(x)
+        case .sinh: SIMDMath.sinh(x)
+        case .cosh: SIMDMath.cosh(x)
+        case .tanh: SIMDMath.tanh(x)
+        case .asinh: SIMDMath.asinh(x)
+        case .acosh: SIMDMath.acosh(x)
+        case .atanh: SIMDMath.atanh(x)
+        case .erf: SIMDMath.erf(x)
+        case .erfc: SIMDMath.erfc(x)
+        case .tgamma: SIMDMath.tgamma(x)
+        case .lgamma: SIMDMath.lgamma(x)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        switch self {
+        case .exp: SIMDMath.exp(x)
+        case .exp2: SIMDMath.exp2(x)
+        case .exp10: SIMDMath.exp10(x)
+        case .expm1: SIMDMath.expm1(x)
+        case .log: SIMDMath.log(x)
+        case .log2: SIMDMath.log2(x)
+        case .log10: SIMDMath.log10(x)
+        case .log1p: SIMDMath.log1p(x)
+        case .sin: SIMDMath.sin(x)
+        case .cos: SIMDMath.cos(x)
+        case .tan: SIMDMath.tan(x)
+        case .asin: SIMDMath.asin(x)
+        case .acos: SIMDMath.acos(x)
+        case .atan: SIMDMath.atan(x)
+        case .sinpi: SIMDMath.sinpi(x)
+        case .cospi: SIMDMath.cospi(x)
+        case .tanpi: SIMDMath.tanpi(x)
+        case .abs: SIMDMath.abs(x)
+        case .cbrt: SIMDMath.cbrt(x)
+        case .sign: SIMDMath.sign(x)
+        case .fract: SIMDMath.fract(x)
+        case .sinh: SIMDMath.sinh(x)
+        case .cosh: SIMDMath.cosh(x)
+        case .tanh: SIMDMath.tanh(x)
+        case .asinh: SIMDMath.asinh(x)
+        case .acosh: SIMDMath.acosh(x)
+        case .atanh: SIMDMath.atanh(x)
+        case .erf: SIMDMath.erf(x)
+        case .erfc: SIMDMath.erfc(x)
+        case .tgamma: SIMDMath.tgamma(x)
+        case .lgamma: SIMDMath.lgamma(x)
+        }
+    }
+}
+
+// MARK: - Single-Source-of-Truth Compile-Time Exhaustive Multi-Arity SIMD Operation Catalogs
+
+/// Exhaustive catalog of every binary operation exported by `SIMDMath`.
+public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
+    case pow
+    case atan2
+    case hypot
+    case min
+    case max
+    case minimum
+    case maximum
+    case step
+
+    @inline(__always)
+    public func evaluate(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
+        switch self {
+        case .pow: SIMDMath.pow(a, b)
+        case .atan2: SIMDMath.atan2(a, b)
+        case .hypot: SIMDMath.hypot(a, b)
+        case .min: SIMDMath.min(a, b)
+        case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
+        case .step: SIMDMath.step(a, edge: b)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
+        switch self {
+        case .pow: SIMDMath.pow(a, b)
+        case .atan2: SIMDMath.atan2(a, b)
+        case .hypot: SIMDMath.hypot(a, b)
+        case .min: SIMDMath.min(a, b)
+        case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
+        case .step: SIMDMath.step(a, edge: b)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> {
+        switch self {
+        case .pow: SIMDMath.pow(a, b)
+        case .atan2: SIMDMath.atan2(a, b)
+        case .hypot: SIMDMath.hypot(a, b)
+        case .min: SIMDMath.min(a, b)
+        case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
+        case .step: SIMDMath.step(a, edge: b)
+        }
+    }
+}
+
+/// Exhaustive catalog of every ternary operation exported by `SIMDMath`.
+public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
+    case clamp
+    case clampPropagating
+    case mix
+    case smoothstep
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD2<Double>, _ lo: SIMD2<Double>, _ hi: SIMD2<Double>) -> SIMD2<Double> {
+        switch self {
+        case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
+        case .mix: SIMDMath.mix(x, lo, t: hi)
+        case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD4<Double>, _ lo: SIMD4<Double>, _ hi: SIMD4<Double>) -> SIMD4<Double> {
+        switch self {
+        case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
+        case .mix: SIMDMath.mix(x, lo, t: hi)
+        case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD8<Double>, _ lo: SIMD8<Double>, _ hi: SIMD8<Double>) -> SIMD8<Double> {
+        switch self {
+        case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
+        case .mix: SIMDMath.mix(x, lo, t: hi)
+        case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        }
+    }
+}
+
+/// Exhaustive catalog of every dual-output unary operation exported by `SIMDMath`.
+public enum SIMDDualUnaryOperation: String, CaseIterable, Sendable {
+    case sincos
+    case sincospi
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>) {
+        switch self {
+        case .sincos:
+            let pair = SIMDMath.sincos(x)
+            return (first: pair.sin, second: pair.cos)
+
+        case .sincospi:
+            let pair = SIMDMath.sincospi(x)
+            return (first: pair.sin, second: pair.cos)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>) {
+        switch self {
+        case .sincos:
+            let pair = SIMDMath.sincos(x)
+            return (first: pair.sin, second: pair.cos)
+
+        case .sincospi:
+            let pair = SIMDMath.sincospi(x)
+            return (first: pair.sin, second: pair.cos)
+        }
+    }
+
+    @inline(__always)
+    public func evaluate(_ x: SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>) {
+        switch self {
+        case .sincos:
+            let pair = SIMDMath.sincos(x)
+            return (first: pair.sin, second: pair.cos)
+
+        case .sincospi:
+            let pair = SIMDMath.sincospi(x)
+            return (first: pair.sin, second: pair.cos)
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import Foundation
 
 enum SIMDBenchDivergentTables {
-    static let tableCount = 1024
+    private static let tableCount = 1024
     static let tableMask = 1023
 
     private struct SplitMix64 {

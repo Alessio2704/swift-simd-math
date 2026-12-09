@@ -222,4 +222,554 @@ extension SIMDMath {
         )
         return exp2TableFast(hi: hiAdj, lo: finalLo) * scale
     }
+
+    @usableFromInline
+    @inline(never)
+    static func lgammaCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        let isFastPos = (bits &- 0x0010_0000_0000_0000) .< 0x7E20_0000_0000_0000
+        let rounded = x.rounded(.toNearestOrAwayFromZero)
+        let frac = Self.abs(x - rounded)
+        let isFastNeg =
+            (x .< .zero)
+            .& (x .> SIMD2<Double>(repeating: -160.0))
+            .& (frac .>= SIMD2<Double>(repeating: 1.0e-100))
+        if _slowPath(any(.!(isFastPos .| isFastNeg))) {
+            return SIMD2<Double>(lgammaColdLane(x[0]), lgammaColdLane(x[1]))
+        }
+        return lgammaMixedReflection(x, isFastNeg: isFastNeg, frac: frac)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func tgammaCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        var out = SIMD2<Double>.zero
+        for lane in 0..<2 {
+            out[lane] = tgammaColdLane(x[lane])
+        }
+        return out
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func tgammaCold(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        var out = SIMD4<Double>.zero
+        for lane in 0..<4 {
+            out[lane] = tgammaColdLane(x[lane])
+        }
+        return out
+    }
+
+    // MARK: - Exact Scalar Cold-Lane Implementations (Zero C-libm Dependency)
+
+    private static func lgammaColdLane(_ x: Double) -> Double {
+        if x.isNaN { return x + x }
+        if x.isInfinite { return .infinity }
+        if x >= 2.556348e305 { return .infinity }
+        if x >= 0.5 {
+            if x >= 6.0e299 {
+                let lnX = log(SIMD4<Double>(repeating: x))[0]
+                return x * (lnX - 1.0) - 0.5 * lnX + 9.18938533204672742e-01
+            }
+            return lgammaPositiveFast(SIMD2<Double>(repeating: x))[0]
+        }
+        if x == 0.0 { return .infinity }
+        if Swift.abs(x) < 1.0e-100 {
+            return -log(SIMD2<Double>(repeating: Swift.abs(x)))[0]
+        }
+        if x > 0.0 {
+            let lgNext = lgammaPositiveFast(SIMD2<Double>(repeating: x + 1.0))[0]
+            return lgNext - log(SIMD2<Double>(repeating: x))[0]
+        }
+        let rounded = x.rounded(.toNearestOrAwayFromZero)
+        if x == rounded { return .infinity }
+
+        let frac = Swift.abs(x - rounded)
+        let absX = -x
+        if absX < 160.0 {
+            let (ratioHi, ratioLo) = gammaReflectionRatioHiLo(absX: absX, frac: frac)
+            return log(SIMD2<Double>(repeating: ratioHi))[0] + ratioLo / ratioHi
+        }
+        let sinPiF = sinPiScalarHiLo(frac).hi
+        let lgAbsX = lgammaPositiveFast(SIMD2<Double>(repeating: absX))[0]
+        let lnPi = 1.14472988584940017
+        return lnPi - log(SIMD2<Double>(repeating: sinPiF))[0] - lgAbsX - log(SIMD2<Double>(repeating: absX))[0]
+    }
+
+    private static func tgammaColdLane(_ x: Double) -> Double {
+        if x.isNaN { return x + x }
+        if x == 0.0 { return x.sign == .minus ? -.infinity : .infinity }
+        if Swift.abs(x) < 1.0e-100 { return 1.0 / x }
+        if x == .infinity { return .infinity }
+        if x == -.infinity { return .nan }
+        if x > 171.62437695630272 { return .infinity }
+        if x >= 0.5 { return tgammaPositiveFast(SIMD4<Double>(repeating: x))[0] }
+        if x > 0.0 {
+            return tgammaPositiveFast(SIMD4<Double>(repeating: x + 1.0))[0] / x
+        }
+        let floored = x.rounded(.down)
+        if x == floored { return .nan }
+
+        let isNegResult = (Int64(floored) & 1) != 0
+        if x < -184.0 { return isNegResult ? -0.0 : 0.0 }
+
+        let frac = Swift.abs(x - x.rounded(.toNearestOrAwayFromZero))
+        let absX = -x
+        let mag: Double
+        if absX < 168.0 {
+            mag = gammaReflectionRatioHiLo(absX: absX, frac: frac).hi
+        } else if absX <= 170.0 {
+            let sinPiF = sinPiScalarHiLo(frac).hi
+            let gAbsX = tgammaExactPositiveScalarHiLo(absX).hi
+            mag = ((Double.pi / sinPiF) / gAbsX) / absX
+        } else {
+            let sinPiF = sinPiScalarHiLo(frac).hi
+            let piOverSinPiF = Double.pi / sinPiF
+            var shifted = absX
+            var factorHi = absX
+            var factorLo = 0.0
+            for _ in 0..<15 {
+                shifted -= 1.0
+                let p = factorHi * shifted
+                let err = (-p).addingProduct(factorHi, shifted) + factorLo * shifted
+                factorHi = p + err
+                factorLo = (p - factorHi) + err
+            }
+            let gShifted = tgammaPositiveFast(SIMD4<Double>(repeating: shifted))[0]
+            let q = piOverSinPiF / gShifted
+            mag = (q / factorHi) * (1.0 - factorLo / factorHi)
+        }
+        return isNegResult ? -mag : mag
+    }
+
+    /// High-precision scalar `sin(pi * f)` on `f in [0, 0.5]` returning a compensated `(hi, lo)` pair.
+    private static func sinPiScalarHiLo(_ f: Double) -> (hi: Double, lo: Double) {
+        let f2 = f * f
+        let f3 = f * f2
+        let f4 = f2 * f2
+        let piHi = 3.14159265358979312e+00
+        let piLo = 1.22464679914735321e-16
+        let c3Hi = -5.16771278004997026e+00
+        let c3Lo = 2.26656228257894474e-16
+
+        let sHi = f * piHi
+        let sErr = (-sHi).addingProduct(f, piHi)
+        let t3Hi = f3 * c3Hi
+        let t3Err = (-t3Hi).addingProduct(f3, c3Hi)
+        let sumHi = sHi + t3Hi
+        let sumErr = (sHi - sumHi) + t3Hi
+
+        let r01 = (2.55016403987734508e+00).addingProduct(f2, -5.99264529320726380e-01)
+        let r23 = (8.21458866069244426e-02).addingProduct(f2, -7.37043084476165806e-03)
+        let r46 = (4.66301650775197856e-04)
+            .addingProduct(f2, -2.19085642294756898e-05)
+            .addingProduct(f4, 7.75374162400719320e-07)
+        let remPoly = r01.addingProduct(f4, r23).addingProduct(f4 * f4, r46)
+        let lo0 = (sErr + t3Err + sumErr).addingProduct(f, piLo).addingProduct(f3, c3Lo.addingProduct(f2, remPoly))
+        let hi = sumHi + lo0
+        return (hi, (sumHi - hi) + lo0)
+    }
+
+    /// High-accuracy scalar `Gamma(a)` for `a in [0.5, 170]` returning a compensated `(hi, lo)` pair.
+    private static func tgammaExactPositiveScalarHiLo(_ a: Double) -> (hi: Double, lo: Double) {
+        if a >= 8.0 {
+            return (tgammaStirling(SIMD4<Double>(repeating: a))[0], 0.0)
+        }
+        var u = a
+        var denom = 1.0
+        if u < 1.0 {
+            denom = u
+            u += 1.0
+        }
+        var multHi = 1.0
+        var multLo = 0.0
+        while u >= 2.0 {
+            u -= 1.0
+            let p = multHi * u
+            let err = (-p).addingProduct(multHi, u) + multLo * u
+            multHi = p + err
+            multLo = (p - multHi) + err
+        }
+        let invGammaU = rgamma12Poly(SIMD4<Double>(repeating: u - 1.5))[0]
+        let denHi = denom * invGammaU
+        let denLo = (-denHi).addingProduct(denom, invGammaU)
+        let qHi = multHi / denHi
+        let qLo = (multHi.addingProduct(-qHi, denHi) + multLo.addingProduct(-qHi, denLo)) / denHi
+        let hi = qHi + qLo
+        return (hi, (qHi - hi) + qLo)
+    }
+
+    /// Evaluates `lgamma(2 + s)` on `s in [-0.5, 0.5]` as a compensated `(hi, lo)` pair.
+    @inlinable
+    @inline(__always)
+    static func lgammaPoly2HiLo(_ s: SIMD2<Double>) -> (SIMD2<Double>, SIMD2<Double>) {
+        let s2 = s * s
+        let s4 = s2 * s2
+        let s8 = s4 * s4
+        let p23 = SIMD2<Double>(repeating: -6.73523010531980881e-02)
+            .addingProduct(s, SIMD2<Double>(repeating: 2.05808084277845464e-02))
+        let p45 = SIMD2<Double>(repeating: -7.38555102867411144e-03)
+            .addingProduct(s, SIMD2<Double>(repeating: 2.89051033074158364e-03))
+        let p67 = SIMD2<Double>(repeating: -1.19275391169541812e-03)
+            .addingProduct(s, SIMD2<Double>(repeating: 5.09669524739280485e-04))
+        let p89 = SIMD2<Double>(repeating: -2.23154758703673548e-04)
+            .addingProduct(s, SIMD2<Double>(repeating: 9.94575129017688877e-05))
+        let p1011 = SIMD2<Double>(repeating: -4.49262320936051683e-05)
+            .addingProduct(s, SIMD2<Double>(repeating: 2.05072105479096009e-05))
+        let p1213 = SIMD2<Double>(repeating: -9.43954192102471465e-06)
+            .addingProduct(s, SIMD2<Double>(repeating: 4.37489252063603133e-06))
+        let p1415 = SIMD2<Double>(repeating: -2.03881924845642223e-06)
+            .addingProduct(s, SIMD2<Double>(repeating: 9.54951039295953227e-07))
+        let p1617 = SIMD2<Double>(repeating: -4.51118119101630916e-07)
+            .addingProduct(s, SIMD2<Double>(repeating: 2.12969272731522813e-07))
+        let p1819 = SIMD2<Double>(repeating: -9.50141642542338478e-08)
+            .addingProduct(s, SIMD2<Double>(repeating: 4.50998356752180815e-08))
+        let p2021 = SIMD2<Double>(repeating: -3.13142853608867052e-08)
+            .addingProduct(s, SIMD2<Double>(repeating: 1.49635731911920026e-08))
+        let t0 = p23.addingProduct(s2, p45).addingProduct(s4, p67.addingProduct(s2, p89))
+        let t1 = p1011.addingProduct(s2, p1213).addingProduct(s4, p1415.addingProduct(s2, p1617))
+        let tail = t0.addingProduct(s8, t1.addingProduct(s8, p1819.addingProduct(s2, p2021)))
+        let c1Tail = SIMD2<Double>(repeating: 3.22467033424113203e-01).addingProduct(s, tail)
+        let c0 = SIMD2<Double>(repeating: 4.22784335098467134e-01)
+        let hi0 = s * c0
+        let lo0 = (-hi0).addingProduct(s, c0).addingProduct(s2, c1Tail)
+        let hi = hi0 + lo0
+        let lo = (hi0 - hi) + lo0
+        return (hi, lo)
+    }
+
+    /// Evaluates `lgamma(3.5 + t)` on `t in [-1.0, 1.0]` (`x in [2.5, 4.5]`).
+    @inlinable
+    @inline(__always)
+    static func lgammaPoly3(_ t: SIMD2<Double>) -> SIMD2<Double> {
+        let t2 = t * t
+        let t4 = t2 * t2
+        let t8 = t4 * t4
+        let p01 = SIMD2<Double>(repeating: 1.20097360234707429e+00)
+            .addingProduct(t, SIMD2<Double>(repeating: 1.10315664064524288e+00))
+        let p23 = SIMD2<Double>(repeating: 1.65178878050117495e-01)
+            .addingProduct(t, SIMD2<Double>(repeating: -1.80340086069393571e-02))
+        let p45 = SIMD2<Double>(repeating: 2.92941036738137393e-03)
+            .addingProduct(t, SIMD2<Double>(repeating: -5.66633329489634884e-04))
+        let p67 = SIMD2<Double>(repeating: 1.20901636971305034e-04)
+            .addingProduct(t, SIMD2<Double>(repeating: -2.74520033420161584e-05))
+        let p89 = SIMD2<Double>(repeating: 6.50352007130936114e-06)
+            .addingProduct(t, SIMD2<Double>(repeating: -1.58837071837474875e-06))
+        let p1011 = SIMD2<Double>(repeating: 3.96826685901338009e-07)
+            .addingProduct(t, SIMD2<Double>(repeating: -1.00854176489073476e-07))
+        let p1213 = SIMD2<Double>(repeating: 2.59896980619607176e-08)
+            .addingProduct(t, SIMD2<Double>(repeating: -6.80721128452258438e-09))
+        let p1415 = SIMD2<Double>(repeating: 1.78951422635828253e-09)
+            .addingProduct(t, SIMD2<Double>(repeating: -4.40617025997081036e-10))
+        let p1618 = SIMD2<Double>(repeating: 1.17227182914134207e-10)
+            .addingProduct(t, SIMD2<Double>(repeating: -4.79872043878836545e-11))
+            .addingProduct(t2, SIMD2<Double>(repeating: 1.29395990195360857e-11))
+        let lo = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
+        let mid = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
+        return lo.addingProduct(t8, mid.addingProduct(t8, p1618))
+    }
+
+    /// Evaluates `lgamma(6.25 + t)` on `t in [-1.75, 1.75]` (`x in [4.5, 8.0]`).
+    @inlinable
+    @inline(__always)
+    static func lgammaPoly4(_ t: SIMD2<Double>) -> SIMD2<Double> {
+        let t2 = t * t
+        let t4 = t2 * t2
+        let t8 = t4 * t4
+        let p01 = SIMD2<Double>(repeating: 5.21960398699022932e+00)
+            .addingProduct(t, SIMD2<Double>(repeating: 1.75045352688373601e+00))
+        let p23 = SIMD2<Double>(repeating: 8.67396165794623586e-02)
+            .addingProduct(t, SIMD2<Double>(repeating: -5.00349204919906324e-03))
+        let p45 = SIMD2<Double>(repeating: 4.31883233279843127e-04)
+            .addingProduct(t, SIMD2<Double>(repeating: -4.46278363667133041e-05))
+        let p67 = SIMD2<Double>(repeating: 5.11197689097427779e-06)
+            .addingProduct(t, SIMD2<Double>(repeating: -6.25956215030556405e-07))
+        let p89 = SIMD2<Double>(repeating: 8.03012496071533379e-08)
+            .addingProduct(t, SIMD2<Double>(repeating: -1.06598837814317062e-08))
+        let p1011 = SIMD2<Double>(repeating: 1.45228017195729028e-09)
+            .addingProduct(t, SIMD2<Double>(repeating: -2.01960967706236818e-10))
+        let p1213 = SIMD2<Double>(repeating: 2.86445704787762120e-11)
+            .addingProduct(t, SIMD2<Double>(repeating: -4.10429465084644400e-12))
+        let p1415 = SIMD2<Double>(repeating: 5.63793642135317440e-13)
+            .addingProduct(t, SIMD2<Double>(repeating: -8.23103470156009793e-14))
+        let p1617 = SIMD2<Double>(repeating: 1.74788611240579715e-14)
+            .addingProduct(t, SIMD2<Double>(repeating: -2.60164370981203568e-15))
+        let lo = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
+        let mid = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
+        return lo.addingProduct(t8, mid.addingProduct(t8, p1617))
+    }
+
+    /// Evaluates Stirling remainder `x * R(x)` on `w = 1/x^2 in [0, 1/64]` (`x >= 8`).
+    @inlinable
+    @inline(__always)
+    static func stirlingPoly(_ w: SIMD2<Double>) -> SIMD2<Double> {
+        let w2 = w * w
+        let w4 = w2 * w2
+        let p01 = SIMD2<Double>(repeating: 8.33333333333333287e-02)
+            .addingProduct(w, SIMD2<Double>(repeating: -2.77777777777398795e-03))
+        let p23 = SIMD2<Double>(repeating: 7.93650789752405853e-04)
+            .addingProduct(w, SIMD2<Double>(repeating: -5.95236584505704869e-04))
+        let p46 = SIMD2<Double>(repeating: 8.41470085250314707e-04)
+            .addingProduct(w, SIMD2<Double>(repeating: -1.89038299388771510e-03))
+            .addingProduct(w2, SIMD2<Double>(repeating: 5.06590536015613224e-03))
+        return p01.addingProduct(w2, p23).addingProduct(w4, p46)
+    }
+
+    /// Evaluates Stirling remainder `x * R(x)` on `w = 1/x^2 in [0, 1/64]` (`x >= 8`).
+    @inlinable
+    @inline(__always)
+    static func stirlingPoly(_ w: SIMD4<Double>) -> SIMD4<Double> {
+        let w2 = w * w
+        let w4 = w2 * w2
+        let p01 = SIMD4<Double>(repeating: 8.33333333333333287e-02)
+            .addingProduct(w, SIMD4<Double>(repeating: -2.77777777777398795e-03))
+        let p23 = SIMD4<Double>(repeating: 7.93650789752405853e-04)
+            .addingProduct(w, SIMD4<Double>(repeating: -5.95236584505704869e-04))
+        let p46 = SIMD4<Double>(repeating: 8.41470085250314707e-04)
+            .addingProduct(w, SIMD4<Double>(repeating: -1.89038299388771510e-03))
+            .addingProduct(w2, SIMD4<Double>(repeating: 5.06590536015613224e-03))
+        return p01.addingProduct(w2, p23).addingProduct(w4, p46)
+    }
+
+    /// Evaluates entire reciprocal `1 / Gamma(1.5 + t)` on `t in [-0.5, 0.5]` (`x in [1.0, 2.0]`, `0.074 ULP`).
+    @inlinable
+    @inline(__always)
+    static func rgamma12Poly(_ t: SIMD4<Double>) -> SIMD4<Double> {
+        let t2 = t * t
+        let t4 = t2 * t2
+        let t8 = t4 * t4
+        let p01 = SIMD4<Double>(repeating: 1.12837916709551256e+00)
+            .addingProduct(t, SIMD4<Double>(repeating: -4.11745264452830981e-02))
+        let p23 = SIMD4<Double>(repeating: -5.26654435525544473e-01)
+            .addingProduct(t, SIMD4<Double>(repeating: 1.75102026043934572e-01))
+        let p45 = SIMD4<Double>(repeating: 5.09668602477062263e-02)
+            .addingProduct(t, SIMD4<Double>(repeating: -4.21551693685356180e-02))
+        let p67 = SIMD4<Double>(repeating: 6.61289782681797472e-03)
+            .addingProduct(t, SIMD4<Double>(repeating: 2.12073144257358482e-03))
+        let p89 = SIMD4<Double>(repeating: -1.11073025446831587e-03)
+            .addingProduct(t, SIMD4<Double>(repeating: 1.52357620754171662e-04))
+        let p1011 = SIMD4<Double>(repeating: 2.53552034610862564e-05)
+            .addingProduct(t, SIMD4<Double>(repeating: -1.38968055640370449e-05))
+        let p1213 = SIMD4<Double>(repeating: 2.15621322023480843e-06)
+            .addingProduct(t, SIMD4<Double>(repeating: 5.79415946563359662e-08))
+        let p1415 = SIMD4<Double>(repeating: -8.91747996362538821e-08)
+            .addingProduct(t, SIMD4<Double>(repeating: 1.71076164952394848e-08))
+        let p1617 = SIMD4<Double>(repeating: -8.47527852114779266e-10)
+            .addingProduct(t, SIMD4<Double>(repeating: -2.76936022375561989e-10))
+        let lo = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
+        let hi = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
+        return lo.addingProduct(t8, hi.addingProduct(t8, p1617))
+    }
+
+    /// Pure-SIMD double-double `ln(x)` on `[0.5, 1.5)` for cancellation-safe `lgamma(x) = lgamma(x + 1) - ln(x)`.
+    @inlinable
+    @inline(__always)
+    static func lgammaLnR1HiLo(_ x: SIMD2<Double>) -> (hi: SIMD2<Double>, lo: SIMD2<Double>) {
+        let isLow = x .< SIMD2<Double>(repeating: 0.7071067811865476)
+        let isHigh = x .> SIMD2<Double>(repeating: 1.4142135623730950488)
+        let m = x.replacing(with: x * 2.0, where: isLow).replacing(with: x * 0.5, where: isHigh)
+        let expInt = SIMD2<Double>.zero
+            .replacing(with: SIMD2<Double>(repeating: -1.0), where: isLow)
+            .replacing(with: SIMD2<Double>(repeating: 1.0), where: isHigh)
+        let f = m - SIMD2<Double>(repeating: 1.0)
+        let z = f / (m + SIMD2<Double>(repeating: 1.0))
+        let z2 = z * z
+        let z4 = z2 * z2
+        let p01 = SIMD2<Double>(repeating: 6.66666666666670960e-01)
+            .addingProduct(z2, SIMD2<Double>(repeating: 3.99999999995201139e-01))
+        let p23 = SIMD2<Double>(repeating: 2.85714287292042290e-01)
+            .addingProduct(z2, SIMD2<Double>(repeating: 2.22221991003786201e-01))
+        let p45 = SIMD2<Double>(repeating: 1.81835709984445926e-01)
+            .addingProduct(z2, SIMD2<Double>(repeating: 1.53131792773929160e-01))
+        let qHigh = p45.addingProduct(z4, SIMD2<Double>(repeating: 1.48103626398194216e-01))
+        let q = p01.addingProduct(z4, p23).addingProduct(z4 * z4, qHigh)
+        let lnTail = z * (-f).addingProduct(z2, q)
+        let lnMHi = f + lnTail
+        let lnMLo = (f - lnMHi) + lnTail
+        let eHi = expInt * SIMD2<Double>(repeating: 6.93147180559945286e-01)
+        let lnHi = eHi + lnMHi
+        let v = lnHi - eHi
+        let lnLo =
+            ((eHi - (lnHi - v)) + (lnMHi - v))
+            + lnMLo.addingProduct(expInt, SIMD2<Double>(repeating: 2.31904681384629956e-17))
+        return (lnHi, lnLo)
+    }
+
+    /// Vectorized `lgamma(x)` for mixed positive normal and negative non-integer lanes in `(-160, 2^996)`.
+    @inline(__always)
+    private static func lgammaMixedReflection(
+        _ x: SIMD2<Double>,
+        isFastNeg: SIMDMask<SIMD2<Int64>>,
+        frac: SIMD2<Double>
+    ) -> SIMD2<Double> {
+        let posArg = x.replacing(with: SIMD2<Double>(repeating: 1.0) - x, where: isFastNeg)
+        let lg = lgammaPositiveFast(posArg)
+        let safeFrac = frac.replacing(with: SIMD2<Double>(repeating: 0.5), where: .!isFastNeg)
+        let sinPiF = evalSinPiHalfSIMD2(safeFrac)
+        let (lnM, expInt) = mantissaLog(sinPiF)
+        let lnSin = combineNaturalLog(lnM: lnM, expInt: expInt)
+        let a = SIMD2<Double>(repeating: 1.14472988584940017) - lnSin
+        let negRes = a - lg
+        var out = lg.replacing(with: negRes, where: isFastNeg)
+
+        let needsExact = isFastNeg .& (Self.abs(negRes) .< SIMD2<Double>(repeating: 0.30) * (a + Self.abs(lg)))
+        if any(needsExact) {
+            var rHi = SIMD2<Double>(repeating: 1.0)
+            var rCorr = SIMD2<Double>.zero
+            if needsExact[0] {
+                (rHi[0], rCorr[0]) = lgammaReflectionRatioAndCorr(absX: -x[0], frac: frac[0])
+            }
+            if needsExact[1] {
+                (rHi[1], rCorr[1]) = lgammaReflectionRatioAndCorr(absX: -x[1], frac: frac[1])
+            }
+            let (exactLnM, exactExpInt) = mantissaLog(rHi)
+            let exactOut = combineNaturalLog(lnM: exactLnM, expInt: exactExpInt) + rCorr
+            out = out.replacing(with: exactOut, where: needsExact)
+        }
+        return out
+    }
+
+    /// Evaluates `sin(pi * f)` for `f in [0, 0.5]` on `SIMD2<Double>`.
+    @inline(__always)
+    private static func evalSinPiHalfSIMD2(_ f: SIMD2<Double>) -> SIMD2<Double> {
+        let f2 = f * f
+        let f3 = f * f2
+        let f4 = f2 * f2
+        let f8 = f4 * f4
+        let r01 = SIMD2<Double>(repeating: 2.55016403987734508e+00)
+            .addingProduct(f2, SIMD2<Double>(repeating: -5.99264529320726380e-01))
+        let r23 = SIMD2<Double>(repeating: 8.21458866069244426e-02)
+            .addingProduct(f2, SIMD2<Double>(repeating: -7.37043084476165806e-03))
+        let r46 = SIMD2<Double>(repeating: 4.66301650775197856e-04)
+            .addingProduct(f2, SIMD2<Double>(repeating: -2.19085642294756898e-05))
+            .addingProduct(f4, SIMD2<Double>(repeating: 7.75374162400719320e-07))
+        let remPoly = r01.addingProduct(f4, r23).addingProduct(f8, r46)
+        let tail = (f * SIMD2<Double>(repeating: 1.22464679914735321e-16))
+            .addingProduct(f * f4, remPoly)
+        let mid = tail.addingProduct(f3, SIMD2<Double>(repeating: -5.16771278004997026e+00))
+        return mid.addingProduct(f, SIMD2<Double>(repeating: 3.14159265358979312e+00))
+    }
+
+    /// Evaluates reciprocal `1 / Gamma(1.5 + t)` on `t in [-0.5, 0.5]` (`x in [1.0, 2.0]`) in scalar.
+    private static func rgamma12PolyScalar(_ t: Double) -> Double {
+        let t2 = t * t
+        let t4 = t2 * t2
+        let t8 = t4 * t4
+        let p01 = (1.12837916709551256e+00).addingProduct(t, -4.11745264452830981e-02)
+        let p23 = (-5.26654435525544473e-01).addingProduct(t, 1.75102026043934572e-01)
+        let p45 = (5.09668602477062263e-02).addingProduct(t, -4.21551693685356180e-02)
+        let p67 = (6.61289782681797472e-03).addingProduct(t, 2.12073144257358482e-03)
+        let p89 = (-1.11073025446831587e-03).addingProduct(t, 1.52357620754171662e-04)
+        let p1011 = (2.53552034610862564e-05).addingProduct(t, -1.38968055640370449e-05)
+        let p1213 = (2.15621322023480843e-06).addingProduct(t, 5.79415946563359662e-08)
+        let p1415 = (-8.91747996362538821e-08).addingProduct(t, 1.71076164952394848e-08)
+        let p1617 = (-8.47527852114779266e-10).addingProduct(t, -2.76936022375561989e-10)
+        let lo = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
+        let hi = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
+        return lo.addingProduct(t8, hi.addingProduct(t8, p1617))
+    }
+
+    /// Fast 2-division reflection ratio `(qHi, corr)` for `lgamma` cancellation where `ln(ratio) ~= ln(qHi) + corr`.
+    private static func lgammaReflectionRatioAndCorr(absX: Double, frac: Double) -> (hi: Double, corr: Double) {
+        let piHi = 3.14159265358979312e+00
+        let piLo = 1.22464679914735321e-16
+        let (sinHi, sinLo) = sinPiScalarHiLo(frac)
+        if absX < 8.0 {
+            var multHi = 1.0
+            var multLo = 0.0
+            let t: Double
+            if absX < 1.0 {
+                t = absX - 0.5
+            } else {
+                var u = absX
+                multHi = absX
+                while u >= 2.0 {
+                    u -= 1.0
+                    let p = multHi * u
+                    let err = (-p).addingProduct(multHi, u) + multLo * u
+                    multHi = p + err
+                    multLo = (p - multHi) + err
+                }
+                t = u - 1.5
+            }
+            let invGammaU = rgamma12PolyScalar(t)
+            let n0 = piHi * invGammaU
+            let nErr = (-n0).addingProduct(piHi, invGammaU) + piLo * invGammaU
+            let numHi = n0 + nErr
+            let numLo = (n0 - numHi) + nErr
+
+            let d0 = sinHi * multHi
+            let dErr = (-d0).addingProduct(sinHi, multHi) + sinHi * multLo + sinLo * multHi
+            let denHi = d0 + dErr
+            let denLo = (d0 - denHi) + dErr
+
+            let qHi = numHi / denHi
+            let corr = (numHi.addingProduct(-qHi, denHi) + numLo.addingProduct(-qHi, denLo)) / numHi
+            return (qHi, corr)
+        }
+
+        let (gHi, gLo) = tgammaExactPositiveScalarHiLo(absX)
+        let dHi = sinHi * absX
+        let dLo = (-dHi).addingProduct(sinHi, absX) + sinLo * absX
+        let p0 = dHi * gHi
+        let pErr = (-p0).addingProduct(dHi, gHi) + dHi * gLo + dLo * gHi
+        let prodHi = p0 + pErr
+        let prodLo = (p0 - prodHi) + pErr
+        let qHi = piHi / prodHi
+        let corr = (piHi.addingProduct(-qHi, prodHi) + piLo.addingProduct(-qHi, prodLo)) / piHi
+        return (qHi, corr)
+    }
+
+    /// Evaluates reflection magnitude `pi / (sin(pi * frac) * Gamma(1 + absX))` as a compensated `(hi, lo)` pair.
+    private static func gammaReflectionRatioHiLo(absX: Double, frac: Double) -> (hi: Double, lo: Double) {
+        let piHi = 3.14159265358979312e+00
+        let piLo = 1.22464679914735321e-16
+        let (sinHi, sinLo) = sinPiScalarHiLo(frac)
+        if absX < 8.0 {
+            var multHi = 1.0
+            var multLo = 0.0
+            let t: Double
+            if absX < 1.0 {
+                t = absX - 0.5
+            } else {
+                var u = absX
+                multHi = absX
+                while u >= 2.0 {
+                    u -= 1.0
+                    let p = multHi * u
+                    let err = (-p).addingProduct(multHi, u) + multLo * u
+                    multHi = p + err
+                    multLo = (p - multHi) + err
+                }
+                t = u - 1.5
+            }
+            let invGammaU = rgamma12PolyScalar(t)
+            let n0 = piHi * invGammaU
+            let nErr = (-n0).addingProduct(piHi, invGammaU) + piLo * invGammaU
+            let numHi = n0 + nErr
+            let numLo = (n0 - numHi) + nErr
+
+            let d0 = sinHi * multHi
+            let dErr = (-d0).addingProduct(sinHi, multHi) + sinHi * multLo + sinLo * multHi
+            let denHi = d0 + dErr
+            let denLo = (d0 - denHi) + dErr
+
+            let qHi = numHi / denHi
+            let qLo = (numHi.addingProduct(-qHi, denHi) + numLo.addingProduct(-qHi, denLo)) / denHi
+            let hi = qHi + qLo
+            return (hi, (qHi - hi) + qLo)
+        }
+
+        let (gHi, gLo) = tgammaExactPositiveScalarHiLo(absX)
+        let dHi = sinHi * absX
+        let dLo = (-dHi).addingProduct(sinHi, absX) + sinLo * absX
+        let p0 = dHi * gHi
+        let pErr = (-p0).addingProduct(dHi, gHi) + dHi * gLo + dLo * gHi
+        let prodHi = p0 + pErr
+        let prodLo = (p0 - prodHi) + pErr
+        let qHi = piHi / prodHi
+        let qLo = (piHi.addingProduct(-qHi, prodHi) + piLo.addingProduct(-qHi, prodLo)) / prodHi
+        let hi = qHi + qLo
+        return (hi, (qHi - hi) + qLo)
+    }
 }
