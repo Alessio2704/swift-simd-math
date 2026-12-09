@@ -1,0 +1,332 @@
+// MARK: - Scalar Double Overloads (45 Cataloged Operations)
+
+extension SIMDMath {
+    // MARK: Unary
+
+    /// Evaluates IEEE-754 `exp(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func exp(_ x: Double) -> Double {
+        exp(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `exp2(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func exp2(_ x: Double) -> Double {
+        exp2(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `exp10(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func exp10(_ x: Double) -> Double {
+        exp10(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `expm1(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func expm1(_ x: Double) -> Double {
+        expm1(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `log(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func log(_ x: Double) -> Double {
+        log(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `log2(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func log2(_ x: Double) -> Double {
+        log2(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `log10(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func log10(_ x: Double) -> Double {
+        log10(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `log1p(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func log1p(_ x: Double) -> Double {
+        log1p(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `sin(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func sin(_ x: Double) -> Double {
+        sin(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `cos(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func cos(_ x: Double) -> Double {
+        cos(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `tan(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func tan(_ x: Double) -> Double {
+        tan(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `asin(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func asin(_ x: Double) -> Double {
+        asin(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `acos(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func acos(_ x: Double) -> Double {
+        acos(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `atan(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func atan(_ x: Double) -> Double {
+        atan(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `sinpi(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func sinpi(_ x: Double) -> Double {
+        sinpi(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `cospi(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func cospi(_ x: Double) -> Double {
+        cospi(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `tanpi(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func tanpi(_ x: Double) -> Double {
+        tanpi(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `abs(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func abs(_ x: Double) -> Double {
+        abs(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `cbrt(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func cbrt(_ x: Double) -> Double {
+        cbrt(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates `sign(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func sign(_ x: Double) -> Double {
+        sign(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates `fract(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func fract(_ x: Double) -> Double {
+        fract(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `sinh(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func sinh(_ x: Double) -> Double {
+        sinh(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `cosh(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func cosh(_ x: Double) -> Double {
+        cosh(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `tanh(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func tanh(_ x: Double) -> Double {
+        tanh(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `asinh(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func asinh(_ x: Double) -> Double {
+        asinh(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `acosh(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func acosh(_ x: Double) -> Double {
+        acosh(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `atanh(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func atanh(_ x: Double) -> Double {
+        atanh(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `erf(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func erf(_ x: Double) -> Double {
+        erf(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `erfc(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func erfc(_ x: Double) -> Double {
+        erfc(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `tgamma(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func tgamma(_ x: Double) -> Double {
+        tgamma(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `lgamma(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func lgamma(_ x: Double) -> Double {
+        lgamma(SIMD2<Double>(repeating: x))[0]
+    }
+
+    // MARK: Binary
+
+    /// Evaluates IEEE-754 `pow(x, y)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func pow(_ x: Double, _ y: Double) -> Double {
+        pow(SIMD2<Double>(repeating: x), SIMD2<Double>(repeating: y))[0]
+    }
+
+    /// Evaluates IEEE-754 `atan2(y, x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func atan2(_ y: Double, _ x: Double) -> Double {
+        atan2(SIMD2<Double>(repeating: y), SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `hypot(x, y)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func hypot(_ x: Double, _ y: Double) -> Double {
+        hypot(SIMD2<Double>(repeating: x), SIMD2<Double>(repeating: y))[0]
+    }
+
+    /// Evaluates IEEE-754 `min(a, b)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func min(_ a: Double, _ b: Double) -> Double {
+        min(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
+    }
+
+    /// Evaluates IEEE-754 `max(a, b)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func max(_ a: Double, _ b: Double) -> Double {
+        max(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
+    }
+
+    /// Evaluates IEEE-754-2019 NaN-propagating `minimum(a, b)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func minimum(_ a: Double, _ b: Double) -> Double {
+        minimum(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
+    }
+
+    /// Evaluates IEEE-754-2019 NaN-propagating `maximum(a, b)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func maximum(_ a: Double, _ b: Double) -> Double {
+        maximum(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
+    }
+
+    /// Evaluates `step(x, edge)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func step(_ x: Double, edge: Double) -> Double {
+        step(SIMD2<Double>(repeating: x), edge: SIMD2<Double>(repeating: edge))[0]
+    }
+
+    // MARK: Ternary
+
+    /// Evaluates `clamp(x, min, max)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func clamp(_ x: Double, min: Double, max: Double) -> Double {
+        clamp(SIMD2<Double>(repeating: x), min: SIMD2<Double>(repeating: min), max: SIMD2<Double>(repeating: max))[0]
+    }
+
+    /// Evaluates IEEE-754-2019 NaN-propagating `clampPropagating(x, min, max)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func clampPropagating(_ x: Double, min: Double, max: Double) -> Double {
+        clampPropagating(
+            SIMD2<Double>(repeating: x), min: SIMD2<Double>(repeating: min), max: SIMD2<Double>(repeating: max)
+        )[0]
+    }
+
+    /// Evaluates `mix(a, b, t)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func mix(_ a: Double, _ b: Double, t: Double) -> Double {
+        mix(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b), t: SIMD2<Double>(repeating: t))[0]
+    }
+
+    /// Evaluates `smoothstep(x, edge0, edge1)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func smoothstep(_ x: Double, edge0: Double, edge1: Double) -> Double {
+        smoothstep(
+            SIMD2<Double>(repeating: x), edge0: SIMD2<Double>(repeating: edge0), edge1: SIMD2<Double>(repeating: edge1)
+        )[0]
+    }
+
+    // MARK: Dual-Unary
+
+    /// Evaluates IEEE-754 `sincos(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func sincos(_ x: Double) -> (sin: Double, cos: Double) {
+        let pair = sincos(SIMD2<Double>(repeating: x))
+        return (sin: pair.sin[0], cos: pair.cos[0])
+    }
+
+    /// Evaluates IEEE-754 `sincospi(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func sincospi(_ x: Double) -> (sin: Double, cos: Double) {
+        let pair = sincospi(SIMD2<Double>(repeating: x))
+        return (sin: pair.sin[0], cos: pair.cos[0])
+    }
+}

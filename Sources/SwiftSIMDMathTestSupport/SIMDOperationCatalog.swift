@@ -352,3 +352,87 @@ public enum SIMDDualUnaryOperation: String, CaseIterable, Sendable {
         }
     }
 }
+
+// MARK: - Scalar Double Evaluators
+
+extension SIMDUnaryOperation {
+    @inline(__always)
+    public func evaluate(_ x: Double) -> Double {
+        switch self {
+        case .exp: SIMDMath.exp(x)
+        case .exp2: SIMDMath.exp2(x)
+        case .exp10: SIMDMath.exp10(x)
+        case .expm1: SIMDMath.expm1(x)
+        case .log: SIMDMath.log(x)
+        case .log2: SIMDMath.log2(x)
+        case .log10: SIMDMath.log10(x)
+        case .log1p: SIMDMath.log1p(x)
+        case .sin: SIMDMath.sin(x)
+        case .cos: SIMDMath.cos(x)
+        case .tan: SIMDMath.tan(x)
+        case .asin: SIMDMath.asin(x)
+        case .acos: SIMDMath.acos(x)
+        case .atan: SIMDMath.atan(x)
+        case .sinpi: SIMDMath.sinpi(x)
+        case .cospi: SIMDMath.cospi(x)
+        case .tanpi: SIMDMath.tanpi(x)
+        case .abs: SIMDMath.abs(x)
+        case .cbrt: SIMDMath.cbrt(x)
+        case .sign: SIMDMath.sign(x)
+        case .fract: SIMDMath.fract(x)
+        case .sinh: SIMDMath.sinh(x)
+        case .cosh: SIMDMath.cosh(x)
+        case .tanh: SIMDMath.tanh(x)
+        case .asinh: SIMDMath.asinh(x)
+        case .acosh: SIMDMath.acosh(x)
+        case .atanh: SIMDMath.atanh(x)
+        case .erf: SIMDMath.erf(x)
+        case .erfc: SIMDMath.erfc(x)
+        case .tgamma: SIMDMath.tgamma(x)
+        case .lgamma: SIMDMath.lgamma(x)
+        }
+    }
+}
+
+extension SIMDBinaryOperation {
+    @inline(__always)
+    public func evaluate(_ a: Double, _ b: Double) -> Double {
+        switch self {
+        case .pow: SIMDMath.pow(a, b)
+        case .atan2: SIMDMath.atan2(a, b)
+        case .hypot: SIMDMath.hypot(a, b)
+        case .min: SIMDMath.min(a, b)
+        case .max: SIMDMath.max(a, b)
+        case .minimum: SIMDMath.minimum(a, b)
+        case .maximum: SIMDMath.maximum(a, b)
+        case .step: SIMDMath.step(a, edge: b)
+        }
+    }
+}
+
+extension SIMDTernaryOperation {
+    @inline(__always)
+    public func evaluate(_ x: Double, _ lo: Double, _ hi: Double) -> Double {
+        switch self {
+        case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
+        case .clampPropagating: SIMDMath.clampPropagating(x, min: lo, max: hi)
+        case .mix: SIMDMath.mix(x, lo, t: hi)
+        case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        }
+    }
+}
+
+extension SIMDDualUnaryOperation {
+    @inline(__always)
+    public func evaluate(_ x: Double) -> (first: Double, second: Double) {
+        switch self {
+        case .sincos:
+            let pair = SIMDMath.sincos(x)
+            return (first: pair.sin, second: pair.cos)
+
+        case .sincospi:
+            let pair = SIMDMath.sincospi(x)
+            return (first: pair.sin, second: pair.cos)
+        }
+    }
+}

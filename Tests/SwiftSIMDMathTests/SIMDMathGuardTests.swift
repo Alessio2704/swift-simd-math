@@ -63,7 +63,7 @@ struct SIMDMathCatalogCoverageTests {
         var unknownWidths: Set<String> = []
     }
 
-    static let requiredSIMDWidths = Set(SIMDVectorWidth.allCases.map(\.swiftTypeName))
+    static let requiredSIMDWidths = Set(["Double"] + SIMDVectorWidth.allCases.map(\.swiftTypeName))
 
     @Test("Every public SIMDMath operation matches its catalog enum, category, and exact SIMDVectorWidth set")
     func verifyEveryPublicOperationIsCataloged() throws {
@@ -119,7 +119,9 @@ struct SIMDMathCatalogCoverageTests {
             "Catalog enum cases missing public static func definitions in Sources/SwiftSIMDMath: \(missingFromSources)"
         )
     }
+}
 
+extension SIMDMathCatalogCoverageTests {
     private static func catalogNames(for category: SIMDOperationCategory) -> Set<String> {
         switch category {
         case .unary: Set(SIMDUnaryOperation.allCases.map(\.rawValue))
@@ -190,7 +192,11 @@ struct SIMDMathCatalogCoverageTests {
                 }
                 let foundWidths = Self.extractSIMDWidths(in: ret, regex: widthRegex)
                 if foundWidths.isEmpty {
-                    entry.unknownWidths.insert(ret)
+                    if Self.isScalarDoubleReturn(ret) {
+                        entry.widths.insert("Double")
+                    } else {
+                        entry.unknownWidths.insert(ret)
+                    }
                 } else {
                     for width in foundWidths {
                         if Self.requiredSIMDWidths.contains(width) {
@@ -242,6 +248,53 @@ struct SIMDMathCatalogCoverageTests {
         let nsRet = returnType as NSString
         return regex.matches(in: returnType, range: NSRange(location: 0, length: nsRet.length)).map { match in
             nsRet.substring(with: match.range).replacingOccurrences(of: " ", with: "")
+        }
+    }
+
+    private static func isScalarDoubleReturn(_ returnType: String) -> Bool {
+        let trimmed = returnType.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "Double" { return true }
+        guard trimmed.hasPrefix("("), trimmed.hasSuffix(")") else { return false }
+        let inner = String(trimmed.dropFirst().dropLast())
+        let elements = inner.split(separator: ",").map { part in
+            let seg = part.split(separator: ":").last ?? part
+            return seg.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return !elements.isEmpty && elements.allSatisfy { $0 == "Double" }
+    }
+
+    @Test("All 45 scalar Double overloads match SIMD2<Double> lane 0 bit-for-bit")
+    func verifyScalarDoubleMatchesSIMD2BitForBit() {
+        let samples: [Double] = [
+            0.5, -0.5, 2.0, 0.0, -0.0, Double.leastNonzeroMagnitude * 4.0, .infinity, -.infinity, .nan
+        ]
+        for x in samples {
+            let x2 = SIMD2<Double>(repeating: x)
+            for op in SIMDUnaryOperation.allCases {
+                let s = op.evaluate(x)
+                let v = op.evaluate(x2)[0]
+                #expect((s.isNaN && v.isNaN) || s.bitPattern == v.bitPattern, "\(op) scalar mismatch at \(x)")
+            }
+            for op in SIMDDualUnaryOperation.allCases {
+                let s = op.evaluate(x)
+                let v = op.evaluate(x2)
+                #expect((s.first.isNaN && v.first[0].isNaN) || s.first.bitPattern == v.first[0].bitPattern)
+                #expect((s.second.isNaN && v.second[0].isNaN) || s.second.bitPattern == v.second[0].bitPattern)
+            }
+            let b = 1.25
+            let b2 = SIMD2<Double>(repeating: b)
+            for op in SIMDBinaryOperation.allCases {
+                let s = op.evaluate(x, b)
+                let v = op.evaluate(x2, b2)[0]
+                #expect((s.isNaN && v.isNaN) || s.bitPattern == v.bitPattern, "\(op) scalar mismatch at \(x), \(b)")
+            }
+            let c = 0.75
+            let c2 = SIMD2<Double>(repeating: c)
+            for op in SIMDTernaryOperation.allCases {
+                let s = op.evaluate(x, b, c)
+                let v = op.evaluate(x2, b2, c2)[0]
+                #expect((s.isNaN && v.isNaN) || s.bitPattern == v.bitPattern, "\(op) scalar mismatch")
+            }
         }
     }
 

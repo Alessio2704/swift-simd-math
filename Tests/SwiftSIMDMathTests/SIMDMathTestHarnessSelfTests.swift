@@ -84,6 +84,7 @@ struct SIMDMathTestHarnessSelfTests {
                public static func commentedBlock(_ x: SIMD2<Double>) -> SIMD2<Double> { x }
             */
             extension SIMDMath {
+                public static func myUnary(_ x: Double) -> Double { x }
                 public static func myUnary(_ x: SIMD2<Double>) -> SIMD2<Double> { x }
                 public static func myUnary(_ x: SIMD4<Double>) -> SIMD4<Double> { x }
                 public static func myUnary(_ x: SIMD8<Double>) -> SIMD8<Double> { x }
