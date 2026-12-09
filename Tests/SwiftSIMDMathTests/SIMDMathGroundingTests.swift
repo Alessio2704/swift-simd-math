@@ -193,8 +193,12 @@ extension SIMDMathGroundingTests {
     }
 
     func verifyUnaryHomogeneous(_ op: SIMDUnaryOperation, x: Double, expected: ExpectedIEEE754Result) {
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                let r = op.evaluate(x)
+                #expect(expected.matches(r), "\(op) Double(\(x)) -> \(r) exp \(expected)")
+
             case .lanes2:
                 let r = op.evaluate(SIMD2(repeating: x))
                 for i in 0..<2 { #expect(expected.matches(r[i]), "\(op) SIMD2(\(x)) -> \(r[i]) exp \(expected)") }
@@ -212,8 +216,14 @@ extension SIMDMathGroundingTests {
 
     func verifyUnaryPacked(_ op: SIMDUnaryOperation, inputs: [Double], expected: [ExpectedIEEE754Result]) {
         let count = inputs.count
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                for idx in 0..<count {
+                    let r = op.evaluate(inputs[idx])
+                    #expect(expected[idx].matches(r), "\(op) Double mixed x=\(inputs[idx]) -> \(r)")
+                }
+
             case .lanes2:
                 for base in stride(from: 0, to: count, by: 2) {
                     let v = SIMD2(inputs[base], inputs[(base + 1) % count])
@@ -248,8 +258,12 @@ extension SIMDMathGroundingTests {
     }
 
     func verifyBinaryHomogeneous(_ op: SIMDBinaryOperation, pair: BinaryInput, expected: ExpectedIEEE754Result) {
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                let r = op.evaluate(pair.a, pair.b)
+                #expect(expected.matches(r), "\(op) Double(\(pair.a),\(pair.b)) -> \(r)")
+
             case .lanes2:
                 let r = op.evaluate(SIMD2(repeating: pair.a), SIMD2(repeating: pair.b))
                 for i in 0..<2 { #expect(expected.matches(r[i]), "\(op) SIMD2(\(pair.a),\(pair.b)) -> \(r[i])") }
@@ -267,8 +281,14 @@ extension SIMDMathGroundingTests {
 
     func verifyBinaryPacked(_ op: SIMDBinaryOperation, pairs: [BinaryInput], expected: [ExpectedIEEE754Result]) {
         let count = pairs.count
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                for idx in 0..<count {
+                    let r = op.evaluate(pairs[idx].a, pairs[idx].b)
+                    #expect(expected[idx].matches(r), "\(op) Double mixed")
+                }
+
             case .lanes2:
                 for base in stride(from: 0, to: count, by: 2) {
                     let va = SIMD2(pairs[base].a, pairs[(base + 1) % count].a)
@@ -297,8 +317,11 @@ extension SIMDMathGroundingTests {
     }
 
     func verifyTernaryHomogeneous(_ op: SIMDTernaryOperation, triplet: TernaryInput, expected: ExpectedIEEE754Result) {
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                #expect(expected.matches(op.evaluate(triplet.x, triplet.lower, triplet.upper)))
+
             case .lanes2:
                 let r = op.evaluate(
                     SIMD2(repeating: triplet.x), SIMD2(repeating: triplet.lower), SIMD2(repeating: triplet.upper))
@@ -319,8 +342,14 @@ extension SIMDMathGroundingTests {
 
     func verifyTernaryPacked(_ op: SIMDTernaryOperation, triplets: [TernaryInput], expected: [ExpectedIEEE754Result]) {
         let count = triplets.count
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                for idx in 0..<count {
+                    let r = op.evaluate(triplets[idx].x, triplets[idx].lower, triplets[idx].upper)
+                    #expect(expected[idx].matches(r))
+                }
+
             case .lanes2:
                 for base in stride(from: 0, to: count, by: 2) {
                     let vx = SIMD2(triplets[base].x, triplets[(base + 1) % count].x)
@@ -352,8 +381,12 @@ extension SIMDMathGroundingTests {
     }
 
     func verifyDualHomogeneous(_ op: SIMDDualUnaryOperation, x: Double, expected: DualExpectedResult) {
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                let (first, second) = op.evaluate(x)
+                #expect(expected.first.matches(first) && expected.second.matches(second), "\(op) Double(\(x))")
+
             case .lanes2:
                 let (first, second) = op.evaluate(SIMD2(repeating: x))
                 for i in 0..<2 {
@@ -377,8 +410,14 @@ extension SIMDMathGroundingTests {
 
     func verifyDualPacked(_ op: SIMDDualUnaryOperation, inputs: [Double], expected: [DualExpectedResult]) {
         let count = inputs.count
-        for width in SIMDVectorWidth.allCases {
+        for width in SIMDEvaluationWidth.allCases {
             switch width {
+            case .scalar:
+                for idx in 0..<count {
+                    let (first, second) = op.evaluate(inputs[idx])
+                    #expect(expected[idx].first.matches(first) && expected[idx].second.matches(second))
+                }
+
             case .lanes2:
                 for base in stride(from: 0, to: count, by: 2) {
                     let v = SIMD2(inputs[base], inputs[(base + 1) % count])

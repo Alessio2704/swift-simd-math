@@ -10,9 +10,11 @@ struct SIMDMathMPFRGoldenTests {
 
         for vector in vectors {
             let x = vector.input
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 let actual: Double =
                     switch width {
+                    case .scalar: op.evaluate(x)
+
                     case .lanes2: op.evaluate(SIMD2<Double>(repeating: x))[0]
                     case .lanes4: op.evaluate(SIMD4<Double>(repeating: x))[0]
                     case .lanes8: op.evaluate(SIMD8<Double>(repeating: x))[0]
@@ -46,9 +48,10 @@ struct SIMDMathMPFRGoldenTests {
         for vector in vectors {
             let a = vector.firstInput
             let b = vector.secondInput
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 let actual: Double =
                     switch width {
+                    case .scalar: op.evaluate(a, b)
                     case .lanes2: op.evaluate(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
                     case .lanes4: op.evaluate(SIMD4<Double>(repeating: a), SIMD4<Double>(repeating: b))[0]
                     case .lanes8: op.evaluate(SIMD8<Double>(repeating: a), SIMD8<Double>(repeating: b))[0]
@@ -70,9 +73,11 @@ struct SIMDMathMPFRGoldenTests {
             let a = vector.firstInput
             let b = vector.secondInput
             let c = vector.thirdInput
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 let actual: Double =
                     switch width {
+                    case .scalar: op.evaluate(a, b, c)
+
                     case .lanes2:
                         op.evaluate(
                             SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b), SIMD2<Double>(repeating: c))[0]
@@ -97,9 +102,11 @@ struct SIMDMathMPFRGoldenTests {
 
         for vector in vectors {
             let x = vector.input
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 let pair: (first: Double, second: Double) =
                     switch width {
+                    case .scalar: op.evaluate(x)
+
                     case .lanes2:
                         {
                             let r = op.evaluate(SIMD2<Double>(repeating: x))

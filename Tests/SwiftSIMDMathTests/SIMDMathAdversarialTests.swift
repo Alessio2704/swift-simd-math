@@ -78,7 +78,7 @@ struct SIMDMathAdversarialTests {
         _ = runTernaryAdversarial(op)
     }
 
-    func runTernaryAdversarial(_ op: SIMDTernaryOperation) -> Set<SIMDVectorWidth> {
+    func runTernaryAdversarial(_ op: SIMDTernaryOperation) -> Set<SIMDEvaluationWidth> {
         let spec = op.spec
         let adv = op.adversarialSpec
         let triplets = adv.fuzzTriplets()
@@ -102,7 +102,7 @@ struct SIMDMathAdversarialTests {
         _ = runDualAdversarial(op)
     }
 
-    func runDualAdversarial(_ op: SIMDDualUnaryOperation) -> Set<SIMDVectorWidth> {
+    func runDualAdversarial(_ op: SIMDDualUnaryOperation) -> Set<SIMDEvaluationWidth> {
         let spec = op.spec
         let adv = op.adversarialSpec
         #expect(!adv.regimeAnchors.isEmpty, "\(op) must declare regimeAnchors")
@@ -133,14 +133,14 @@ struct SIMDMathAdversarialTests {
         #expect(verifiedOps == category.operationNames, "Category \(category.rawValue) adversarial coverage mismatch")
         let widthNames = coveredWidths.sorted { lhs, rhs in lhs.laneCount < rhs.laneCount }.map(\.swiftTypeName)
         #expect(
-            coveredWidths == Set(SIMDVectorWidth.allCases),
+            coveredWidths == Set(SIMDEvaluationWidth.allCases),
             "Category \(category.rawValue) Layer 4 Adversarial only verified \(widthNames)"
         )
     }
 
     private static func validatedAdversarialCoverage(
         for category: SIMDOperationCategory
-    ) -> (ops: [String], widths: Set<SIMDVectorWidth>) {
+    ) -> (ops: [String], widths: Set<SIMDEvaluationWidth>) {
         let suite = Self()
         switch category {
         case .unary:
@@ -159,7 +159,7 @@ struct SIMDMathAdversarialTests {
 
         case .binary:
             let ops = SIMDBinaryOperation.allCases.filter { !$0.adversarialSpec.fuzzPairs().isEmpty }.map(\.rawValue)
-            let widths: Set<SIMDVectorWidth> =
+            let widths: Set<SIMDEvaluationWidth> =
                 SIMDBinaryOperation.allCases.first.map { op in
                     let pairs = Array(op.adversarialSpec.fuzzPairs().prefix(8))
                     let exp = pairs.map { pair in
@@ -193,16 +193,24 @@ extension SIMDMathAdversarialTests {
         inputs: [Double],
         oracle: (Double) -> Double,
         maxULP: UInt64
-    ) -> Set<SIMDVectorWidth> {
+    ) -> Set<SIMDEvaluationWidth> {
         guard !inputs.isEmpty else { return [] }
-        var coveredWidths: Set<SIMDVectorWidth> = []
+        var coveredWidths: Set<SIMDEvaluationWidth> = []
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 8) {
             let v8 = SIMD8((0..<8).map { inputs[(base + $0) % count] })
             let r8 = op.evaluate(v8)
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 coveredWidths.insert(width)
                 switch width {
+                case .scalar:
+                    for lane in 0..<8 {
+                        let r1 = op.evaluate(v8[lane])
+                        #expect(
+                            Self.bitIdenticalOrBothNaN(r1, r8[lane]),
+                            "\(op) Double/SIMD8 mismatch at \(v8[lane])")
+                    }
+
                 case .lanes2:
                     let r2 = SIMD8<Double>(
                         lowHalf: SIMD4(
@@ -280,17 +288,23 @@ extension SIMDMathAdversarialTests {
         _ op: SIMDBinaryOperation,
         pairs: [BinaryInput],
         expected: [ExpectedIEEE754Result]
-    ) -> Set<SIMDVectorWidth> {
+    ) -> Set<SIMDEvaluationWidth> {
         guard !pairs.isEmpty else { return [] }
-        var coveredWidths: Set<SIMDVectorWidth> = []
+        var coveredWidths: Set<SIMDEvaluationWidth> = []
         let count = pairs.count
         for base in stride(from: 0, to: count, by: 8) {
             let va8 = SIMD8((0..<8).map { pairs[(base + $0) % count].a })
             let vb8 = SIMD8((0..<8).map { pairs[(base + $0) % count].b })
             let r8 = op.evaluate(va8, vb8)
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 coveredWidths.insert(width)
                 switch width {
+                case .scalar:
+                    for lane in 0..<8 {
+                        let r1 = op.evaluate(va8[lane], vb8[lane])
+                        #expect(Self.bitIdenticalOrBothNaN(r1, r8[lane]), "\(op) Double/SIMD8 mismatch")
+                    }
+
                 case .lanes2:
                     let r2 = SIMD8<Double>(
                         lowHalf: SIMD4(
@@ -332,18 +346,26 @@ extension SIMDMathAdversarialTests {
         oracle: (Double, Double, Double) -> Double,
         maxULP: UInt64,
         checkIdempotenceAndBounds: Bool
-    ) -> Set<SIMDVectorWidth> {
+    ) -> Set<SIMDEvaluationWidth> {
         guard !triplets.isEmpty else { return [] }
-        var coveredWidths: Set<SIMDVectorWidth> = []
+        var coveredWidths: Set<SIMDEvaluationWidth> = []
         let count = triplets.count
         for base in stride(from: 0, to: count, by: 8) {
             let vx8 = SIMD8((0..<8).map { triplets[(base + $0) % count].x })
             let vl8 = SIMD8((0..<8).map { triplets[(base + $0) % count].lower })
             let vu8 = SIMD8((0..<8).map { triplets[(base + $0) % count].upper })
             let out8 = op.evaluate(vx8, vl8, vu8)
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 coveredWidths.insert(width)
                 switch width {
+                case .scalar:
+                    for lane in 0..<8 {
+                        let r1 = op.evaluate(vx8[lane], vl8[lane], vu8[lane])
+                        #expect(
+                            Self.bitIdenticalOrBothNaN(r1, out8[lane]),
+                            "\(op) Double/SIMD8 mismatch at (\(vx8[lane]), \(vl8[lane]), \(vu8[lane]))")
+                    }
+
                 case .lanes2:
                     let r2 = SIMD8<Double>(
                         lowHalf: SIMD4(
@@ -396,16 +418,24 @@ extension SIMDMathAdversarialTests {
         maxULP: UInt64,
         checkPythagorean: Bool,
         checkParity: Bool
-    ) -> Set<SIMDVectorWidth> {
+    ) -> Set<SIMDEvaluationWidth> {
         guard !inputs.isEmpty else { return [] }
-        var coveredWidths: Set<SIMDVectorWidth> = []
+        var coveredWidths: Set<SIMDEvaluationWidth> = []
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 8) {
             let v8 = SIMD8((0..<8).map { inputs[(base + $0) % count] })
             let (first8, second8) = op.evaluate(v8)
-            for width in SIMDVectorWidth.allCases {
+            for width in SIMDEvaluationWidth.allCases {
                 coveredWidths.insert(width)
                 switch width {
+                case .scalar:
+                    for lane in 0..<8 {
+                        let r1 = op.evaluate(v8[lane])
+                        #expect(Self.bitIdenticalOrBothNaN(r1.first, first8[lane]), "\(op).first Double/SIMD8 mismatch")
+                        #expect(
+                            Self.bitIdenticalOrBothNaN(r1.second, second8[lane]), "\(op).second Double/SIMD8 mismatch")
+                    }
+
                 case .lanes2:
                     let (f2, s2) = Self.assembleDual2(op, v8: v8)
                     for lane in 0..<8 {

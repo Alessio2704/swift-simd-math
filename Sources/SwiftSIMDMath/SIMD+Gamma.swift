@@ -266,20 +266,16 @@ extension SIMDMath {
         if x.isNaN { return x + x }
         if x.isInfinite { return .infinity }
         if x >= 2.556348e305 { return .infinity }
-        if x >= 0.5 {
-            if x >= 6.0e299 {
-                let lnX = log(SIMD4<Double>(repeating: x))[0]
-                return x * (lnX - 1.0) - 0.5 * lnX + 9.18938533204672742e-01
-            }
+        if (x.bitPattern &- 0x0010_0000_0000_0000) < 0x7E20_0000_0000_0000 {
             return lgammaPositiveFast(SIMD2<Double>(repeating: x))[0]
+        }
+        if x >= 0.5 {
+            let lnX = log(SIMD4<Double>(repeating: x))[0]
+            return x * (lnX - 1.0) - 0.5 * lnX + 9.18938533204672742e-01
         }
         if x == 0.0 { return .infinity }
         if Swift.abs(x) < 1.0e-100 {
             return -log(SIMD2<Double>(repeating: Swift.abs(x)))[0]
-        }
-        if x > 0.0 {
-            let lgNext = lgammaPositiveFast(SIMD2<Double>(repeating: x + 1.0))[0]
-            return lgNext - log(SIMD2<Double>(repeating: x))[0]
         }
         let rounded = x.rounded(.toNearestOrAwayFromZero)
         if x == rounded { return .infinity }
@@ -287,6 +283,13 @@ extension SIMDMath {
         let frac = Swift.abs(x - rounded)
         let absX = -x
         if absX < 160.0 {
+            if frac >= 1.0e-100 {
+                return lgammaMixedReflection(
+                    SIMD2<Double>(repeating: x),
+                    isFastNeg: SIMDMask(repeating: true),
+                    frac: SIMD2<Double>(repeating: frac)
+                )[0]
+            }
             let (ratioHi, ratioLo) = gammaReflectionRatioHiLo(absX: absX, frac: frac)
             return log(SIMD2<Double>(repeating: ratioHi))[0] + ratioLo / ratioHi
         }

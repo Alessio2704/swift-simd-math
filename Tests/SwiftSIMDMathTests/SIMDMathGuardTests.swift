@@ -63,7 +63,7 @@ struct SIMDMathCatalogCoverageTests {
         var unknownWidths: Set<String> = []
     }
 
-    static let requiredSIMDWidths = Set(["Double"] + SIMDVectorWidth.allCases.map(\.swiftTypeName))
+    static let requiredWidths = Set(SIMDEvaluationWidth.allCases.map(\.swiftTypeName))
 
     @Test("Every public SIMDMath operation matches its catalog enum, category, and exact SIMDVectorWidth set")
     func verifyEveryPublicOperationIsCataloged() throws {
@@ -93,8 +93,8 @@ struct SIMDMathCatalogCoverageTests {
                 "Public operation '\(name)' declares uncataloged lane width(s) \(info.unknownWidths.sorted()) — add to `SIMDVectorWidth` and implement across all operations"
             )
             #expect(
-                info.widths == Self.requiredSIMDWidths,
-                "Public operation '\(name)' must expose \(Self.requiredSIMDWidths.sorted()) overloads (found: \(info.widths.sorted()))"
+                info.widths == Self.requiredWidths,
+                "Public operation '\(name)' must expose \(Self.requiredWidths.sorted()) overloads (found: \(info.widths.sorted()))"
             )
             if info.hasUnsupportedSignature {
                 Issue.record(
@@ -199,7 +199,7 @@ extension SIMDMathCatalogCoverageTests {
                     }
                 } else {
                     for width in foundWidths {
-                        if Self.requiredSIMDWidths.contains(width) {
+                        if Self.requiredWidths.contains(width) {
                             entry.widths.insert(width)
                         } else {
                             entry.unknownWidths.insert(width)
@@ -261,41 +261,6 @@ extension SIMDMathCatalogCoverageTests {
             return seg.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return !elements.isEmpty && elements.allSatisfy { $0 == "Double" }
-    }
-
-    @Test("All 45 scalar Double overloads match SIMD2<Double> lane 0 bit-for-bit")
-    func verifyScalarDoubleMatchesSIMD2BitForBit() {
-        let samples: [Double] = [
-            0.5, -0.5, 2.0, 0.0, -0.0, Double.leastNonzeroMagnitude * 4.0, .infinity, -.infinity, .nan
-        ]
-        for x in samples {
-            let x2 = SIMD2<Double>(repeating: x)
-            for op in SIMDUnaryOperation.allCases {
-                let s = op.evaluate(x)
-                let v = op.evaluate(x2)[0]
-                #expect((s.isNaN && v.isNaN) || s.bitPattern == v.bitPattern, "\(op) scalar mismatch at \(x)")
-            }
-            for op in SIMDDualUnaryOperation.allCases {
-                let s = op.evaluate(x)
-                let v = op.evaluate(x2)
-                #expect((s.first.isNaN && v.first[0].isNaN) || s.first.bitPattern == v.first[0].bitPattern)
-                #expect((s.second.isNaN && v.second[0].isNaN) || s.second.bitPattern == v.second[0].bitPattern)
-            }
-            let b = 1.25
-            let b2 = SIMD2<Double>(repeating: b)
-            for op in SIMDBinaryOperation.allCases {
-                let s = op.evaluate(x, b)
-                let v = op.evaluate(x2, b2)[0]
-                #expect((s.isNaN && v.isNaN) || s.bitPattern == v.bitPattern, "\(op) scalar mismatch at \(x), \(b)")
-            }
-            let c = 0.75
-            let c2 = SIMD2<Double>(repeating: c)
-            for op in SIMDTernaryOperation.allCases {
-                let s = op.evaluate(x, b, c)
-                let v = op.evaluate(x2, b2, c2)[0]
-                #expect((s.isNaN && v.isNaN) || s.bitPattern == v.bitPattern, "\(op) scalar mismatch")
-            }
-        }
     }
 
     private static func stripComments(from source: String) throws -> String {

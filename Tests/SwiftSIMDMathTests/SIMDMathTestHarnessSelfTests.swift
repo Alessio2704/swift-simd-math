@@ -98,8 +98,10 @@ struct SIMDMathTestHarnessSelfTests {
                     _ c: SIMD2<Double>
                 ) -> SIMD2<Double> { a + b + c }
 
+                public static func myDual(_ x: Double) -> (first: Double, second: Double) { (x, x) }
                 public static func myDual(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>) { (x, x) }
 
+                public static func myBadScalar(_ x: Float) -> Float { x }
                 public static func myWide(_ x: SIMD16<Double>) -> SIMD16<Double> { x }
                 public static func myFloat(_ x: SIMD4<Float>) -> SIMD4<Float> { x }
                 public static func myQuat(
@@ -123,22 +125,25 @@ struct SIMDMathTestHarnessSelfTests {
         // Complete unary op: 1 category, all 3 widths, 0 unknown widths
         let unary = try #require(discovered["myUnary"])
         #expect(unary.categories == [.unary])
-        #expect(unary.widths == SIMDMathCatalogCoverageTests.requiredSIMDWidths)
+        #expect(unary.widths == SIMDMathCatalogCoverageTests.requiredWidths)
         #expect(unary.unknownWidths.isEmpty && !unary.hasUnsupportedSignature)
 
         // Missing SIMD8 overload detected cleanly
         let binary = try #require(discovered["myBinary"])
         #expect(binary.categories == [.binary])
         #expect(binary.widths == ["SIMD2<Double>", "SIMD4<Double>"])
-        #expect(binary.widths != SIMDMathCatalogCoverageTests.requiredSIMDWidths)
+        #expect(binary.widths != SIMDMathCatalogCoverageTests.requiredWidths)
 
         // Multi-line ternary and tuple-return dual-unary classified accurately
         let ternary = try #require(discovered["myTernary"])
         #expect(ternary.categories == [.ternary] && ternary.widths == ["SIMD2<Double>"])
         let dual = try #require(discovered["myDual"])
-        #expect(dual.categories == [.dualUnary] && dual.widths == ["SIMD4<Double>"])
+        #expect(dual.categories == [.dualUnary] && dual.widths == ["Double", "SIMD4<Double>"])
+        #expect(dual.unknownWidths.isEmpty)
 
-        // Uncataloged lane width (SIMD16<Double>) and scalar element type (SIMD4<Float>) flagged in unknownWidths
+        // Uncataloged lane width (SIMD16<Double>) and scalar element types (SIMD4<Float>, Float) flagged in unknownWidths
+        let badScalar = try #require(discovered["myBadScalar"])
+        #expect(badScalar.unknownWidths == ["Float"])
         let wide = try #require(discovered["myWide"])
         #expect(wide.unknownWidths == ["SIMD16<Double>"])
         let floatOp = try #require(discovered["myFloat"])
@@ -165,6 +170,11 @@ struct SIMDMathTestHarnessSelfTests {
         for width in SIMDVectorWidth.allCases {
             #expect(width.laneCount > 0)
             #expect(width.swiftTypeName == "SIMD\(width.laneCount)<Double>")
+        }
+        #expect(SIMDEvaluationWidth.allCases.map(\.laneCount) == [1, 2, 4, 8])
+        for width in SIMDEvaluationWidth.allCases {
+            let expectedName = width == .scalar ? "Double" : "SIMD\(width.laneCount)<Double>"
+            #expect(width.swiftTypeName == expectedName)
         }
 
         // Verify IEEE-754 10-class representatives truly belong to their stated classes
