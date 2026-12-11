@@ -2,7 +2,84 @@ import CMPFRBridge
 import Foundation
 package import SwiftSIMDMathTestSupport
 
-// MARK: - Compile-Time Exhaustive Unary MPFR Certification Profiles
+package struct MPFRUnaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
+    package let referenceEvaluator: @Sendable (Double) -> Double
+    package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
+    package let goldenAnchors: [Double]
+
+    package init(
+        maxULP: UInt64,
+        nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
+        referenceEvaluator: @escaping @Sendable (Double) -> Double,
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [Double],
+        goldenAnchors: [Double]
+    ) {
+        self.maxULP = maxULP
+        self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
+}
+
+package struct MPFRBinaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let referenceEvaluator: @Sendable (Double, Double) -> Double
+    package let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double)]
+    package let goldenAnchors: [(Double, Double)]
+
+    package init(
+        maxULP: UInt64,
+        referenceEvaluator: @escaping @Sendable (Double, Double) -> Double,
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [(Double, Double)],
+        goldenAnchors: [(Double, Double)]
+    ) {
+        self.maxULP = maxULP
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
+}
+
+package struct MPFRTernaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let referenceEvaluator: @Sendable (Double, Double, Double) -> Double
+    package let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double, Double)]
+    package let goldenAnchors: [(Double, Double, Double)]
+
+    package init(
+        maxULP: UInt64,
+        referenceEvaluator: @escaping @Sendable (Double, Double, Double) -> Double,
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [(Double, Double, Double)],
+        goldenAnchors: [(Double, Double, Double)]
+    ) {
+        self.maxULP = maxULP
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
+}
+
+package struct MPFRDualUnaryAuditProfile: Sendable {
+    package let maxULP: UInt64
+    package let referenceEvaluator: @Sendable (Double) -> (first: Double, second: Double)
+    package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
+    package let goldenAnchors: [Double]
+
+    package init(
+        maxULP: UInt64,
+        referenceEvaluator: @escaping @Sendable (Double) -> (first: Double, second: Double),
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [Double],
+        goldenAnchors: [Double]
+    ) {
+        self.maxULP = maxULP
+        self.referenceEvaluator = referenceEvaluator
+        self.sampleGenerator = sampleGenerator
+        self.goldenAnchors = goldenAnchors
+    }
+}
 
 extension SIMDUnaryOperation {
     /// Exhaustive MPFR certification profile for every unary operation (zero `default:` branches).
@@ -460,10 +537,7 @@ extension SIMDUnaryOperation {
     )
 }
 
-// MARK: - Compile-Time Exhaustive Binary MPFR Audit Profiles (Zero default: Branches)
-
 extension SIMDBinaryOperation {
-    /// Exhaustive MPFR certification profile for every binary operation (zero `default:` branches).
     package var mpfrAuditProfile: MPFRBinaryAuditProfile {
         switch self {
         case .pow: Self.powProfile
@@ -645,10 +719,7 @@ extension SIMDBinaryOperation {
     )
 }
 
-// MARK: - Compile-Time Exhaustive Ternary & Dual-Unary MPFR Audit Profiles (Zero default: Branches)
-
 extension SIMDTernaryOperation {
-    /// Exhaustive certification profile for every ternary operation (zero `default:` branches).
     package var mpfrAuditProfile: MPFRTernaryAuditProfile {
         switch self {
         case .clamp:
@@ -700,7 +771,6 @@ extension SIMDTernaryOperation {
 }
 
 extension SIMDDualUnaryOperation {
-    /// Exhaustive MPFR certification profile for every dual-output unary operation (zero `default:` branches).
     package var mpfrAuditProfile: MPFRDualUnaryAuditProfile {
         switch self {
         case .sincos:
