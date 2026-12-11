@@ -313,4 +313,42 @@ struct SIMDMathInvariantHarnessSelfTests {
             }
         }
     }
+
+    @Test("DeterministicSplitMix64 is reproducible and stays within declared numeric bounds")
+    func verifySplitMix64ReproducibilityAndBounds() {
+        var rngA = DeterministicSplitMix64(seed: 0xDEAD_BEEF_1234_5678)
+        var rngB = DeterministicSplitMix64(seed: 0xDEAD_BEEF_1234_5678)
+
+        for _ in 0..<256 {
+            #expect(rngA.nextUInt64() == rngB.nextUInt64())
+            let unit = rngA.nextUnitDouble()
+            #expect(unit >= 0.0 && unit < 1.0)
+            let signedUnit = rngA.nextSignedUnitDouble()
+            #expect(signedUnit >= -1.0 && signedUnit < 1.0)
+            _ = rngB.nextUnitDouble()
+            _ = rngB.nextSignedUnitDouble()
+        }
+    }
+
+    @Test("denseULPWindow preserves center, produces symmetric finite neighbors, and handles non-finite inputs")
+    func verifyDenseULPWindow() {
+        let window = SIMDDomainSamplers.denseULPWindow(around: 1.0, radius: 4)
+        #expect(window.count == 9)
+        #expect(window.first == 1.0)
+        #expect(window.contains((1.0).nextUp))
+        #expect(window.contains((1.0).nextDown))
+
+        #expect(SIMDDomainSamplers.denseULPWindow(around: .infinity, radius: 4) == [.infinity])
+        #expect(SIMDDomainSamplers.denseULPWindow(around: .nan, radius: 4).first?.isNaN == true)
+
+        let narrow = SIMDDomainSamplers.anchorULPNeighborhood(
+            around: 1.0, denseRadius: 8, includePrimeStrides: false)
+        #expect(narrow.count == 17)
+
+        let wideZero = SIMDDomainSamplers.anchorULPNeighborhood(
+            around: 0.0, denseRadius: 8, includePrimeStrides: true)
+        #expect(wideZero.count > 800)
+        #expect(wideZero.allSatisfy { $0.isFinite })
+        #expect(wideZero.contains { $0 < 0.0 } && wideZero.contains { $0 > 0.0 })
+    }
 }
