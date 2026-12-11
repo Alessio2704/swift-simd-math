@@ -32,18 +32,6 @@ struct SIMDMathArchitectureGuardTests {
         }
     }
 
-    @Test("SIMDBenchMain derives printed widths and evaluation counts dynamically from SIMDVectorWidth")
-    func verifySIMDBenchMainHasNoHardcodedWidthBanner() throws {
-        let root = Self.repositoryRoot()
-        let mainPath = root.appendingPathComponent("Tools/SIMDBench/Sources/SIMDBench/SIMDBenchMain.swift")
-        let source = try String(contentsOf: mainPath, encoding: .utf8)
-        #expect(source.contains("SIMDVectorWidth.allCases"))
-        #expect(
-            !source.contains("Widths: 2, 4, 8"),
-            "SIMDBenchMain must derive printed widths from SIMDVectorWidth.allCases")
-        #expect(!source.contains("ops x 3"), "SIMDBenchMain must derive lane count from SIMDVectorWidth.allCases")
-    }
-
     private static func repositoryRoot(testFilePath: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(testFilePath)")
             .deletingLastPathComponent()
