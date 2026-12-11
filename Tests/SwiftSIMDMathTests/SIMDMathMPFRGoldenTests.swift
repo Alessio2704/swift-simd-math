@@ -57,7 +57,77 @@ struct SIMDMathMPFRGoldenTests {
         }
     }
 
-    // MARK: - Compile-Time Exhaustive Category Coverage Gate (Zero default: Branches)
+    // MARK: - Compile-Time Exhaustive Category Coverage & Drift Guards (Zero default: Branches)
+
+    @Test(
+        "Golden corpus stays in sync with shared criticalAnchors and contractMaxULP",
+        arguments: SIMDOperation.allCases
+    )
+    func verifyGoldenCorpusSyncWithContracts(op: SIMDOperation) {
+        let regenHint =
+            "Re-run `swift run -c release --package-path Tools/MPFRAudit MPFRAudit --exhaustive --emit-golden Tests/SwiftSIMDMathTests`"
+        switch op {
+        case .unary(let u):
+            let vectors = u.mpfrGoldenVectors
+            #expect(
+                vectors.allSatisfy { $0.maxULP == u.contractMaxULP },
+                "\(u) golden maxULP drifted from contractMaxULP (\(u.contractMaxULP)). \(regenHint)"
+            )
+            let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
+            let expectedAnchors = Set(u.criticalAnchors.map(\.bitPattern))
+            #expect(
+                emittedAnchors == expectedAnchors,
+                "\(u) golden anchors drifted from criticalAnchors. \(regenHint)"
+            )
+
+        case .binary(let b):
+            let vectors = b.mpfrGoldenVectors
+            #expect(
+                vectors.allSatisfy { $0.maxULP == b.contractMaxULP },
+                "\(b) golden maxULP drifted from contractMaxULP (\(b.contractMaxULP)). \(regenHint)"
+            )
+            let emittedAnchors = Set(
+                vectors.filter { $0.label.hasPrefix("anchor-") }.map { "\($0.firstInputBits):\($0.secondInputBits)" }
+            )
+            let expectedAnchors = Set(b.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern)" })
+            #expect(
+                emittedAnchors == expectedAnchors,
+                "\(b) golden anchors drifted from criticalAnchors. \(regenHint)"
+            )
+
+        case .ternary(let t):
+            let vectors = t.mpfrGoldenVectors
+            #expect(
+                vectors.allSatisfy { $0.maxULP == t.contractMaxULP },
+                "\(t) golden maxULP drifted from contractMaxULP (\(t.contractMaxULP)). \(regenHint)"
+            )
+            let emittedAnchors = Set(
+                vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
+                    "\(v.firstInputBits):\(v.secondInputBits):\(v.thirdInputBits)"
+                }
+            )
+            let expectedAnchors = Set(
+                t.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern):\($0.2.bitPattern)" }
+            )
+            #expect(
+                emittedAnchors == expectedAnchors,
+                "\(t) golden anchors drifted from criticalAnchors. \(regenHint)"
+            )
+
+        case .dualUnary(let d):
+            let vectors = d.mpfrGoldenVectors
+            #expect(
+                vectors.allSatisfy { $0.maxULP == d.contractMaxULP },
+                "\(d) golden maxULP drifted from contractMaxULP (\(d.contractMaxULP)). \(regenHint)"
+            )
+            let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
+            let expectedAnchors = Set(d.criticalAnchors.map(\.bitPattern))
+            #expect(
+                emittedAnchors == expectedAnchors,
+                "\(d) golden anchors drifted from criticalAnchors. \(regenHint)"
+            )
+        }
+    }
 
     @Test(
         "Every operation category declares non-empty Layer 5 MPFR golden vectors",
