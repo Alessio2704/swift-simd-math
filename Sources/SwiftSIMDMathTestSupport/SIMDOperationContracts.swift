@@ -178,9 +178,51 @@ public enum SIMDCodomain: Sendable {
     }
 }
 
+/// Optional absolute-error tolerance for negative arguments near a zero of the target function
+/// (for example `lgamma(x)` near negative roots where relative ULP blows up).
+public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
+    public let absThreshold: Double
+    public let absTolerance: Double
+
+    public init(absThreshold: Double, absTolerance: Double) {
+        self.absThreshold = absThreshold
+        self.absTolerance = absTolerance
+    }
+}
+
 // MARK: - Compile-Time Exhaustive Unary Operation Contracts (Zero default: Branches)
 
 extension SIMDUnaryOperation {
+    /// Negative-argument near-zero absolute tolerance (compile-time exhaustive, zero `default:` branches).
+    public var nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? {
+        switch self {
+        case .lgamma:
+            SIMDNearZeroNegativeAbsTolerance(absThreshold: 0.5, absTolerance: 4.0 * Double.ulpOfOne)
+
+        case .exp, .exp2, .exp10, .expm1, .log, .log2, .log10, .log1p,
+            .sin, .cos, .tan, .asin, .acos, .atan, .sinpi, .cospi, .tanpi,
+            .abs, .cbrt, .sign, .fract, .sinh, .cosh, .tanh, .asinh, .acosh, .atanh,
+            .erf, .erfc, .tgamma:
+            nil
+        }
+    }
+
+    /// Verifies `actual` against a golden vector using this operation's full accuracy contract
+    /// (exact special-value semantics, ULP bound, and any negative near-zero absolute tolerance).
+    public func matchesGoldenVector(_ vector: UnaryGoldenVector, actual: Double) -> Bool {
+        if ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP) {
+            return true
+        }
+        guard let nearZero = self.nearZeroNegativeAbsTolerance else {
+            return false
+        }
+        let expected = vector.expected
+        guard vector.input < 0.0, actual.isFinite, expected.isFinite, !(expected == 0.0 && actual == 0.0) else {
+            return false
+        }
+        return Swift.abs(expected) < nearZero.absThreshold
+            && Swift.abs(actual - expected) <= nearZero.absTolerance
+    }
     public var contractMaxULP: UInt64 {
         switch self {
         case .abs, .sign, .fract: 0

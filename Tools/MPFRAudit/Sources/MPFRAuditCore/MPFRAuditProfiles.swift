@@ -448,8 +448,7 @@ extension SIMDUnaryOperation {
 
     private static let lgammaProfile = MPFRUnaryAuditProfile(
         maxULP: Self.lgamma.contractMaxULP,
-        nearZeroAbsThreshold: 0.5,
-        nearZeroAbsTolerance: 4.0 * Double.ulpOfOne,
+        nearZeroNegativeAbsTolerance: Self.lgamma.nearZeroNegativeAbsTolerance,
         referenceEvaluator: { mpfr_ieee754_lgamma($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.gammaSamples(

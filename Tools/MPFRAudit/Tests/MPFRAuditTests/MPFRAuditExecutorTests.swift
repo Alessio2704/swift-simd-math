@@ -110,8 +110,10 @@ struct MPFRAuditScoringAndFaultInjectionTests {
         // 4. Near-zero absolute tolerance check (pass inside tolerance, fail outside)
         let absProfile = MPFRUnaryAuditProfile(
             maxULP: 1,
-            nearZeroAbsThreshold: 1.0e-3,
-            nearZeroAbsTolerance: 1.0e-12,
+            nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance(
+                absThreshold: 1.0e-3,
+                absTolerance: 1.0e-12
+            ),
             referenceEvaluator: { _ in 1.0e-15 },
             sampleGenerator: { _ in [] },
             goldenAnchors: []

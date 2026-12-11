@@ -1,26 +1,23 @@
-import SwiftSIMDMathTestSupport
+package import SwiftSIMDMathTestSupport
 
 // MARK: - MPFR Certification Data Types & Deterministic Generator
 
 package struct MPFRUnaryAuditProfile: Sendable {
     package let maxULP: UInt64
-    package let nearZeroAbsThreshold: Double?
-    package let nearZeroAbsTolerance: Double?
+    package let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
     package let referenceEvaluator: @Sendable (Double) -> Double
     package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
     package let goldenAnchors: [Double]
 
     package init(
         maxULP: UInt64,
-        nearZeroAbsThreshold: Double? = nil,
-        nearZeroAbsTolerance: Double? = nil,
+        nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
         referenceEvaluator: @escaping @Sendable (Double) -> Double,
         sampleGenerator: @escaping @Sendable (_ count: Int) -> [Double],
         goldenAnchors: [Double]
     ) {
         self.maxULP = maxULP
-        self.nearZeroAbsThreshold = nearZeroAbsThreshold
-        self.nearZeroAbsTolerance = nearZeroAbsTolerance
+        self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
         self.referenceEvaluator = referenceEvaluator
         self.sampleGenerator = sampleGenerator
         self.goldenAnchors = goldenAnchors

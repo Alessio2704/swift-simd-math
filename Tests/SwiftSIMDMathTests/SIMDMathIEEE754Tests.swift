@@ -74,7 +74,7 @@ struct SIMDMathIEEE754Tests {
                 adapter: MixedPoisonAdapter(
                     vectorInput: { $0.input },
                     evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
-                    matchesVector: { ieee754MatchesReference($1, expectedBits: $0.expectedBits, maxULP: $0.maxULP) },
+                    matchesVector: { u.matchesGoldenVector($0, actual: $1) },
                     matchesPoison: { $0.matches($1) },
                     bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
                 )

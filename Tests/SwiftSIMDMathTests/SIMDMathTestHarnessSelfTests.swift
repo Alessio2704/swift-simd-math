@@ -38,6 +38,50 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(!ieee754MatchesReference(.infinity, expectedBits: refBits, maxULP: 4))
     }
 
+    @Test("SIMDUnaryOperation.matchesGoldenVector enforces negative near-zero absolute tolerance only where contracted")
+    func verifyUnaryOperationGoldenVectorContract() {
+        let negNearZero = UnaryGoldenVector(
+            inputBits: (-2.7467848223885483).bitPattern,
+            expectedBits: (-0.00171104624200304).bitPattern,
+            maxULP: 4,
+            label: "lgamma-near-zero"
+        )
+        let withinAbsTol = negNearZero.expected + 4.0 * Double.ulpOfOne
+        let beyondAbsTol = negNearZero.expected + 5.0 * Double.ulpOfOne
+        #expect(SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: withinAbsTol))
+        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: beyondAbsTol))
+        #expect(!SIMDUnaryOperation.exp.matchesGoldenVector(negNearZero, actual: withinAbsTol))
+
+        // |expected| >= 0.5 or non-negative input must NOT waive > maxULP error
+        let negAboveThreshold = UnaryGoldenVector(
+            inputBits: (-2.5).bitPattern,
+            expectedBits: (0.5).bitPattern,
+            maxULP: 4,
+            label: "above-threshold"
+        )
+        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negAboveThreshold, actual: 0.5 + 4.0 * Double.ulpOfOne))
+
+        let posNearZero = UnaryGoldenVector(
+            inputBits: (1.0).bitPattern,
+            expectedBits: (0.001).bitPattern,
+            maxULP: 4,
+            label: "positive-input"
+        )
+        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(posNearZero, actual: 0.001 + 4.0 * Double.ulpOfOne))
+
+        // Signed zeros, NaNs, and infinities remain strictly enforced
+        let negZeroVec = UnaryGoldenVector(
+            inputBits: (-2.0).bitPattern,
+            expectedBits: (-0.0).bitPattern,
+            maxULP: 4,
+            label: "neg-zero"
+        )
+        #expect(SIMDUnaryOperation.lgamma.matchesGoldenVector(negZeroVec, actual: -0.0))
+        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negZeroVec, actual: 0.0))
+        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: .nan))
+        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: .infinity))
+    }
+
     @Test("ExpectedIEEE754Result.fromOracle and matches enforce all 8 semantic IEEE-754 result cases")
     func verifyExpectedIEEE754ResultMatcher() {
         #expect(ExpectedIEEE754Result.fromOracle(.nan, maxULP: 2).matches(.nan))

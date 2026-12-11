@@ -16,7 +16,7 @@ struct SIMDMathMPFRGoldenTests {
                 input: { $0.input },
                 evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
-                    ieee754MatchesReference(out, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+                    u.matchesGoldenVector(vector, actual: out)
                 }
             )
 

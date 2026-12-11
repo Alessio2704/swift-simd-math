@@ -104,11 +104,10 @@ public enum MPFRAuditExecutor: Sendable {
                         worstDesc = "SPECIAL x=\(x) (\(formatHexBits(x.bitPattern))) got=\(actual) exp=\(expected)"
                         worstBits = [x.bitPattern]
                     }
-                } else if let absThreshold = profile.nearZeroAbsThreshold,
-                    let absTol = profile.nearZeroAbsTolerance,
-                    x < 0.0, expected.isFinite, Swift.abs(expected) < absThreshold
+                } else if let nearZero = profile.nearZeroNegativeAbsTolerance,
+                    x < 0.0, expected.isFinite, Swift.abs(expected) < nearZero.absThreshold
                 {
-                    if Swift.abs(actual - expected) > absTol {
+                    if Swift.abs(actual - expected) > nearZero.absTolerance {
                         specialErrors += 1
                         worstDesc = "ABSERR x=\(x) absErr=\(Swift.abs(actual - expected))"
                         worstBits = [x.bitPattern]
