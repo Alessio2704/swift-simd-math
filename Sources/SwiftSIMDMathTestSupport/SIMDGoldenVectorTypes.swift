@@ -116,22 +116,30 @@ public func ieee754ULPDistance(_ lhs: Double, _ rhs: Double) -> UInt64 {
     return lhsBits > rhsBits ? lhsBits - rhsBits : rhsBits - lhsBits
 }
 
-/// Verifies an actual `Double` against an exact MPFR-certified IEEE-754 Binary64 reference bit pattern.
-public func ieee754MatchesReference(_ actual: Double, expectedBits: UInt64, maxULP: UInt64) -> Bool {
-    let expected = Double(bitPattern: expectedBits)
+/// Evaluates IEEE-754 special-value equivalence (`NaN`, signed `±Inf`, signed `±0.0`) and finite ULP distance.
+public func matchesIEEE754SpecialOrFinite(
+    actual: Double,
+    expected: Double
+) -> (isSpecialMismatch: Bool, ulp: UInt64) {
     if expected.isNaN {
-        return actual.isNaN
+        return (!actual.isNaN, 0)
     }
     if expected.isInfinite {
-        return actual.isInfinite && actual.sign == expected.sign
+        return (!(actual.isInfinite && actual.sign == expected.sign), 0)
     }
     if !actual.isFinite {
-        return false
+        return (true, 0)
     }
     if expected == 0.0, actual == 0.0 {
-        return actual.sign == expected.sign
+        return (actual.sign != expected.sign, 0)
     }
-    return ieee754ULPDistance(actual, expected) <= maxULP
+    return (false, ieee754ULPDistance(actual, expected))
+}
+
+/// Verifies an actual `Double` against an exact MPFR-certified IEEE-754 Binary64 reference bit pattern.
+public func ieee754MatchesReference(_ actual: Double, expectedBits: UInt64, maxULP: UInt64) -> Bool {
+    let check = matchesIEEE754SpecialOrFinite(actual: actual, expected: Double(bitPattern: expectedBits))
+    return !check.isSpecialMismatch && check.ulp <= maxULP
 }
 
 /// Canonical IEEE-754 Binary64 NaN bit patterns shared across contracts, specs, and self-tests.

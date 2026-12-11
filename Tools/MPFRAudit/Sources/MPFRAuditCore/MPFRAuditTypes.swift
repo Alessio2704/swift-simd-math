@@ -34,25 +34,6 @@ func formatHexBits(_ bits: UInt64) -> String {
     return "0x" + padded
 }
 
-package func matchesIEEE754SpecialOrFinite(
-    actual: Double,
-    expected: Double
-) -> (isSpecialMismatch: Bool, ulp: UInt64) {
-    if expected.isNaN {
-        return (!actual.isNaN, 0)
-    }
-    if expected.isInfinite {
-        return (!(actual.isInfinite && actual.sign == expected.sign), 0)
-    }
-    if !actual.isFinite {
-        return (true, 0)
-    }
-    if expected == 0.0, actual == 0.0 {
-        return (actual.sign != expected.sign, 0)
-    }
-    return (false, ieee754ULPDistance(actual, expected))
-}
-
 // MARK: - Lock-Free Top-K Distinct-Regime Worst-ULP Tracker for Multi-Million MPFR Sweeps
 
 /// Tracks up to `capacity` distinct IEEE-754 exponent/sign regimes with the highest observed ULP error.
