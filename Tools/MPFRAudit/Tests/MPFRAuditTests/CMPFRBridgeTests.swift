@@ -219,9 +219,10 @@ struct CMPFRBridgeConcurrencyTests {
                 "Worker \(workerIdx) returned \(fingerprint.count) entries, expected \(baseline.count)"
             )
             for idx in 0..<baseline.count {
-                let lhs = Double(bitPattern: fingerprint[idx])
-                let rhs = Double(bitPattern: baseline[idx])
-                let match = (lhs.isNaN && rhs.isNaN) || (fingerprint[idx] == baseline[idx])
+                let match = ieee754BitIdenticalOrBothNaN(
+                    Double(bitPattern: fingerprint[idx]),
+                    Double(bitPattern: baseline[idx])
+                )
                 #expect(
                     match,
                     "TLS race or determinism mismatch at worker \(workerIdx), slot \(idx): \(fingerprint[idx]) vs \(baseline[idx])"
@@ -233,21 +234,47 @@ struct CMPFRBridgeConcurrencyTests {
     private static func evaluateFullBridgeFingerprint(inputs: [Double]) -> [UInt64] {
         var bits: [UInt64] = []
         bits.reserveCapacity(inputs.count * (SIMDOperation.allCases.count + SIMDDualUnaryOperation.allCases.count))
-        for x in inputs {
+        for (idx, x) in inputs.enumerated() {
+            let y = inputs[inputs.count - 1 - idx]
+            let z = inputs[(idx + 2) % inputs.count]
             for op in SIMDOperation.allCases {
                 switch op {
                 case .unary(let u):
                     bits.append(u.mpfrAuditProfile.referenceEvaluator(x).bitPattern)
 
                 case .binary(let b):
-                    let second = b == .pow ? 1.5 : 1.25
-                    bits.append(b.mpfrAuditProfile.referenceEvaluator(x, second).bitPattern)
+                    bits.append(b.mpfrAuditProfile.referenceEvaluator(x, y).bitPattern)
 
                 case .ternary(let t):
-                    bits.append(t.mpfrAuditProfile.referenceEvaluator(x, -1.0, 1.0).bitPattern)
+                    bits.append(t.mpfrAuditProfile.referenceEvaluator(x, y, z).bitPattern)
 
                 case .dualUnary(let d):
                     let pair = d.mpfrAuditProfile.referenceEvaluator(x)
+                    bits.append(pair.first.bitPattern)
+                    bits.append(pair.second.bitPattern)
+                }
+            }
+        }
+        for op in SIMDOperation.allCases {
+            switch op {
+            case .unary(let u):
+                for anchor in u.criticalAnchors {
+                    bits.append(u.mpfrAuditProfile.referenceEvaluator(anchor).bitPattern)
+                }
+
+            case .binary(let b):
+                for (a, c) in b.criticalAnchors {
+                    bits.append(b.mpfrAuditProfile.referenceEvaluator(a, c).bitPattern)
+                }
+
+            case .ternary(let t):
+                for (a, lo, hi) in t.criticalAnchors {
+                    bits.append(t.mpfrAuditProfile.referenceEvaluator(a, lo, hi).bitPattern)
+                }
+
+            case .dualUnary(let d):
+                for anchor in d.criticalAnchors {
+                    let pair = d.mpfrAuditProfile.referenceEvaluator(anchor)
                     bits.append(pair.first.bitPattern)
                     bits.append(pair.second.bitPattern)
                 }
