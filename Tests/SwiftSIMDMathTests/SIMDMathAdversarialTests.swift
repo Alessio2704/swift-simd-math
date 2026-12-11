@@ -212,7 +212,7 @@ extension SIMDMathAdversarialTests {
                             "\(op) Double/SIMD8 mismatch at \(v8[lane])")
                     }
 
-                case .lanes2:
+                case .vector(.lanes2):
                     let r2 = SIMD8<Double>(
                         lowHalf: SIMD4(
                             lowHalf: op.evaluate(v8.lowHalf.lowHalf), highHalf: op.evaluate(v8.lowHalf.highHalf)),
@@ -223,13 +223,13 @@ extension SIMDMathAdversarialTests {
                         #expect(r2[lane].bitPattern == r8[lane].bitPattern, "\(op) SIMD2/SIMD8 mismatch at \(v8[lane])")
                     }
 
-                case .lanes4:
+                case .vector(.lanes4):
                     let r4 = SIMD8<Double>(lowHalf: op.evaluate(v8.lowHalf), highHalf: op.evaluate(v8.highHalf))
                     for lane in 0..<8 {
                         #expect(r4[lane].bitPattern == r8[lane].bitPattern, "\(op) SIMD4/SIMD8 mismatch at \(v8[lane])")
                     }
 
-                case .lanes8:
+                case .vector(.lanes8):
                     if let oracle {
                         for lane in 0..<8 {
                             let expected = ExpectedIEEE754Result.fromOracle(oracle(v8[lane]), maxULP: 0)
@@ -308,7 +308,7 @@ extension SIMDMathAdversarialTests {
                         #expect(Self.bitIdenticalOrBothNaN(r1, r8[lane]), "\(op) Double/SIMD8 mismatch")
                     }
 
-                case .lanes2:
+                case .vector(.lanes2):
                     let r2 = SIMD8<Double>(
                         lowHalf: SIMD4(
                             lowHalf: op.evaluate(va8.lowHalf.lowHalf, vb8.lowHalf.lowHalf),
@@ -321,7 +321,7 @@ extension SIMDMathAdversarialTests {
                         #expect(r2[lane].bitPattern == r8[lane].bitPattern, "\(op) SIMD2/SIMD8 mismatch")
                     }
 
-                case .lanes4:
+                case .vector(.lanes4):
                     let r4 = SIMD8<Double>(
                         lowHalf: op.evaluate(va8.lowHalf, vb8.lowHalf),
                         highHalf: op.evaluate(va8.highHalf, vb8.highHalf)
@@ -330,7 +330,7 @@ extension SIMDMathAdversarialTests {
                         #expect(r4[lane].bitPattern == r8[lane].bitPattern, "\(op) SIMD4/SIMD8 mismatch")
                     }
 
-                case .lanes8:
+                case .vector(.lanes8):
                     if !expected.isEmpty {
                         for lane in 0..<8 {
                             let idx = (base + lane) % count
@@ -371,7 +371,7 @@ extension SIMDMathAdversarialTests {
                             "\(op) Double/SIMD8 mismatch at (\(vx8[lane]), \(vl8[lane]), \(vu8[lane]))")
                     }
 
-                case .lanes2:
+                case .vector(.lanes2):
                     let r2 = SIMD8<Double>(
                         lowHalf: SIMD4(
                             lowHalf: op.evaluate(vx8.lowHalf.lowHalf, vl8.lowHalf.lowHalf, vu8.lowHalf.lowHalf),
@@ -386,7 +386,7 @@ extension SIMDMathAdversarialTests {
                             "\(op) SIMD2/SIMD8 mismatch at (\(vx8[lane]), \(vl8[lane]), \(vu8[lane]))")
                     }
 
-                case .lanes4:
+                case .vector(.lanes4):
                     let r4 = SIMD8<Double>(
                         lowHalf: op.evaluate(vx8.lowHalf, vl8.lowHalf, vu8.lowHalf),
                         highHalf: op.evaluate(vx8.highHalf, vl8.highHalf, vu8.highHalf)
@@ -397,7 +397,7 @@ extension SIMDMathAdversarialTests {
                             "\(op) SIMD4/SIMD8 mismatch at (\(vx8[lane]), \(vl8[lane]), \(vu8[lane]))")
                     }
 
-                case .lanes8:
+                case .vector(.lanes8):
                     let idem8 = checkIdempotenceAndBounds ? op.evaluate(out8, vl8, vu8) : out8
                     for lane in 0..<8 {
                         let ref = oracle(vx8[lane], vl8[lane], vu8[lane])
@@ -444,7 +444,7 @@ extension SIMDMathAdversarialTests {
                             Self.bitIdenticalOrBothNaN(r1.second, second8[lane]), "\(op).second Double/SIMD8 mismatch")
                     }
 
-                case .lanes2:
+                case .vector(.lanes2):
                     let (f2, s2) = Self.assembleDual2(op, v8: v8)
                     for lane in 0..<8 {
                         #expect(Self.bitIdenticalOrBothNaN(f2[lane], first8[lane]), "\(op).first SIMD2/SIMD8 mismatch")
@@ -452,7 +452,7 @@ extension SIMDMathAdversarialTests {
                             Self.bitIdenticalOrBothNaN(s2[lane], second8[lane]), "\(op).second SIMD2/SIMD8 mismatch")
                     }
 
-                case .lanes4:
+                case .vector(.lanes4):
                     let lo = op.evaluate(v8.lowHalf)
                     let hi = op.evaluate(v8.highHalf)
                     let f4 = SIMD8<Double>(lowHalf: lo.first, highHalf: hi.first)
@@ -463,7 +463,7 @@ extension SIMDMathAdversarialTests {
                             Self.bitIdenticalOrBothNaN(s4[lane], second8[lane]), "\(op).second SIMD4/SIMD8 mismatch")
                     }
 
-                case .lanes8:
+                case .vector(.lanes8):
                     let (negFirst8, negSecond8) = checkParity ? op.evaluate(-v8) : (first8, second8)
                     let sin8 = sinOp.evaluate(v8)
                     let cos8 = cosOp.evaluate(v8)

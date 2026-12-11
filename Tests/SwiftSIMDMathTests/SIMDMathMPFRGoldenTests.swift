@@ -15,9 +15,9 @@ struct SIMDMathMPFRGoldenTests {
                     switch width {
                     case .scalar: op.evaluate(x)
 
-                    case .lanes2: op.evaluate(SIMD2<Double>(repeating: x))[0]
-                    case .lanes4: op.evaluate(SIMD4<Double>(repeating: x))[0]
-                    case .lanes8: op.evaluate(SIMD8<Double>(repeating: x))[0]
+                    case .vector(.lanes2): op.evaluate(SIMD2<Double>(repeating: x))[0]
+                    case .vector(.lanes4): op.evaluate(SIMD4<Double>(repeating: x))[0]
+                    case .vector(.lanes8): op.evaluate(SIMD8<Double>(repeating: x))[0]
                     }
                 #expect(
                     ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP),
@@ -52,9 +52,9 @@ struct SIMDMathMPFRGoldenTests {
                 let actual: Double =
                     switch width {
                     case .scalar: op.evaluate(a, b)
-                    case .lanes2: op.evaluate(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
-                    case .lanes4: op.evaluate(SIMD4<Double>(repeating: a), SIMD4<Double>(repeating: b))[0]
-                    case .lanes8: op.evaluate(SIMD8<Double>(repeating: a), SIMD8<Double>(repeating: b))[0]
+                    case .vector(.lanes2): op.evaluate(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
+                    case .vector(.lanes4): op.evaluate(SIMD4<Double>(repeating: a), SIMD4<Double>(repeating: b))[0]
+                    case .vector(.lanes8): op.evaluate(SIMD8<Double>(repeating: a), SIMD8<Double>(repeating: b))[0]
                     }
                 #expect(
                     ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP),
@@ -78,15 +78,15 @@ struct SIMDMathMPFRGoldenTests {
                     switch width {
                     case .scalar: op.evaluate(a, b, c)
 
-                    case .lanes2:
+                    case .vector(.lanes2):
                         op.evaluate(
                             SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b), SIMD2<Double>(repeating: c))[0]
 
-                    case .lanes4:
+                    case .vector(.lanes4):
                         op.evaluate(
                             SIMD4<Double>(repeating: a), SIMD4<Double>(repeating: b), SIMD4<Double>(repeating: c))[0]
 
-                    case .lanes8:
+                    case .vector(.lanes8):
                         op.evaluate(
                             SIMD8<Double>(repeating: a), SIMD8<Double>(repeating: b), SIMD8<Double>(repeating: c))[0]
                     }
@@ -107,19 +107,19 @@ struct SIMDMathMPFRGoldenTests {
                     switch width {
                     case .scalar: op.evaluate(x)
 
-                    case .lanes2:
+                    case .vector(.lanes2):
                         {
                             let r = op.evaluate(SIMD2<Double>(repeating: x))
                             return (r.first[0], r.second[0])
                         }()
 
-                    case .lanes4:
+                    case .vector(.lanes4):
                         {
                             let r = op.evaluate(SIMD4<Double>(repeating: x))
                             return (r.first[0], r.second[0])
                         }()
 
-                    case .lanes8:
+                    case .vector(.lanes8):
                         {
                             let r = op.evaluate(SIMD8<Double>(repeating: x))
                             return (r.first[0], r.second[0])

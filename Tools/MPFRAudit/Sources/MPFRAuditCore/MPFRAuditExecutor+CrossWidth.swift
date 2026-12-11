@@ -61,7 +61,7 @@ extension MPFRAuditExecutor {
                     errors += 1
                 }
 
-            case .lanes2:
+            case .vector(.lanes2):
                 let r2 = SIMD8<Double>(
                     lowHalf: SIMD4(
                         lowHalf: evaluators.eval2(v8.lowHalf.lowHalf),
@@ -72,14 +72,14 @@ extension MPFRAuditExecutor {
                 )
                 for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
 
-            case .lanes4:
+            case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(v8.lowHalf),
                     highHalf: evaluators.eval4(v8.highHalf)
                 )
                 for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
 
-            case .lanes8:
+            case .vector(.lanes8):
                 break
             }
         }
@@ -102,7 +102,7 @@ extension MPFRAuditExecutor {
                     errors += 1
                 }
 
-            case .lanes2:
+            case .vector(.lanes2):
                 let r2 = SIMD8<Double>(
                     lowHalf: SIMD4(
                         lowHalf: evaluators.eval2(va8.lowHalf.lowHalf, vb8.lowHalf.lowHalf),
@@ -113,14 +113,14 @@ extension MPFRAuditExecutor {
                 )
                 for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
 
-            case .lanes4:
+            case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(va8.lowHalf, vb8.lowHalf),
                     highHalf: evaluators.eval4(va8.highHalf, vb8.highHalf)
                 )
                 for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
 
-            case .lanes8:
+            case .vector(.lanes8):
                 break
             }
         }
@@ -144,7 +144,7 @@ extension MPFRAuditExecutor {
                     errors += 1
                 }
 
-            case .lanes2:
+            case .vector(.lanes2):
                 let r2 = SIMD8<Double>(
                     lowHalf: SIMD4(
                         lowHalf: evaluators.eval2(vx8.lowHalf.lowHalf, vl8.lowHalf.lowHalf, vu8.lowHalf.lowHalf),
@@ -155,14 +155,14 @@ extension MPFRAuditExecutor {
                 )
                 for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
 
-            case .lanes4:
+            case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(vx8.lowHalf, vl8.lowHalf, vu8.lowHalf),
                     highHalf: evaluators.eval4(vx8.highHalf, vl8.highHalf, vu8.highHalf)
                 )
                 for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
 
-            case .lanes8:
+            case .vector(.lanes8):
                 break
             }
         }
@@ -188,7 +188,7 @@ extension MPFRAuditExecutor {
                     if !ok { errors += 1 }
                 }
 
-            case .lanes2:
+            case .vector(.lanes2):
                 let candidate = Self.assembleDualFromLanes2(v8, eval2: evaluators.eval2)
                 for lane in 0..<lanes {
                     let ok =
@@ -197,7 +197,7 @@ extension MPFRAuditExecutor {
                     if !ok { errors += 1 }
                 }
 
-            case .lanes4:
+            case .vector(.lanes4):
                 let candidate = Self.assembleDualFromLanes4(v8, eval4: evaluators.eval4)
                 for lane in 0..<lanes {
                     let ok =
@@ -206,7 +206,7 @@ extension MPFRAuditExecutor {
                     if !ok { errors += 1 }
                 }
 
-            case .lanes8:
+            case .vector(.lanes8):
                 break
             }
         }
