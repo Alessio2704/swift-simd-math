@@ -1,5 +1,7 @@
 import CMPFRBridge
 import Foundation
+import MPFRAuditCore
+import SwiftSIMDMathTestSupport
 import Testing
 
 @Suite("CMPFRBridge C Library: IEEE-754 Binary64 Rounding, Subnormals & Exact Identities")
@@ -139,6 +141,37 @@ struct CMPFRBridgeIEEE754Tests {
         #expect(mpfr_ieee754_hypot(3.0, 4.0) == 5.0)
         #expect(mpfr_ieee754_hypot(.infinity, .nan) == .infinity)
     }
+
+    @Test("Every mpfr_ieee754_* function declared in MPFRIEEE754Bridge.h is cataloged and tested")
+    func verifyAllHeaderCBridgeFunctionsAreCovered() throws {
+        let testFileURL = URL(fileURLWithPath: "\(#filePath)")
+        let testSource = try String(contentsOf: testFileURL, encoding: .utf8)
+        let headerURL =
+            testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/CMPFRBridge/include/MPFRIEEE754Bridge.h")
+        let headerSource = try String(contentsOf: headerURL, encoding: .utf8)
+
+        let regex = try NSRegularExpression(pattern: #"\b(mpfr_ieee754_([A-Za-z0-9_]+))\s*\("#)
+        let nsHeader = headerSource as NSString
+        let matches = regex.matches(in: headerSource, range: NSRange(location: 0, length: nsHeader.length))
+        #expect(!matches.isEmpty, "Expected mpfr_ieee754_* declarations in \(headerURL.path)")
+
+        let catalogNames = Set(SIMDOperation.allCases.map(\.rawValue))
+        var seenSymbols: Set<String> = []
+        for match in matches {
+            let symbol = nsHeader.substring(with: match.range(at: 1))
+            let opName = nsHeader.substring(with: match.range(at: 2))
+            seenSymbols.insert(symbol)
+            #expect(testSource.contains(symbol), "C bridge symbol '\(symbol)' is not tested in CMPFRBridgeTests.swift")
+            if opName != "version" {
+                #expect(catalogNames.contains(opName), "C bridge symbol '\(symbol)' is not in SIMDOperation catalog")
+            }
+        }
+        #expect(seenSymbols.count >= 34, "Expected at least 34 C bridge symbols, found \(seenSymbols.count)")
+    }
 }
 
 @Suite("CMPFRBridge C Library: Multi-Threaded Thread-Local Isolation & Determinism")
@@ -188,47 +221,26 @@ struct CMPFRBridgeConcurrencyTests {
 
     private static func evaluateFullBridgeFingerprint(inputs: [Double]) -> [UInt64] {
         var bits: [UInt64] = []
-        bits.reserveCapacity(inputs.count * 26)
+        bits.reserveCapacity(inputs.count * (SIMDOperation.allCases.count + SIMDDualUnaryOperation.allCases.count))
         for x in inputs {
-            bits.append(mpfr_ieee754_exp(x).bitPattern)
-            bits.append(mpfr_ieee754_exp2(x).bitPattern)
-            bits.append(mpfr_ieee754_exp10(x).bitPattern)
-            bits.append(mpfr_ieee754_expm1(x).bitPattern)
-            bits.append(mpfr_ieee754_log(x).bitPattern)
-            bits.append(mpfr_ieee754_log2(x).bitPattern)
-            bits.append(mpfr_ieee754_log10(x).bitPattern)
-            bits.append(mpfr_ieee754_log1p(x).bitPattern)
-            bits.append(mpfr_ieee754_sin(x).bitPattern)
-            bits.append(mpfr_ieee754_cos(x).bitPattern)
-            bits.append(mpfr_ieee754_tan(x).bitPattern)
-            bits.append(mpfr_ieee754_asin(x).bitPattern)
-            bits.append(mpfr_ieee754_acos(x).bitPattern)
-            bits.append(mpfr_ieee754_atan(x).bitPattern)
-            bits.append(mpfr_ieee754_sinpi(x).bitPattern)
-            bits.append(mpfr_ieee754_cospi(x).bitPattern)
-            bits.append(mpfr_ieee754_tanpi(x).bitPattern)
-            bits.append(mpfr_ieee754_cbrt(x).bitPattern)
-            bits.append(mpfr_ieee754_sinh(x).bitPattern)
-            bits.append(mpfr_ieee754_cosh(x).bitPattern)
-            bits.append(mpfr_ieee754_tanh(x).bitPattern)
-            bits.append(mpfr_ieee754_asinh(x).bitPattern)
-            bits.append(mpfr_ieee754_acosh(x).bitPattern)
-            bits.append(mpfr_ieee754_atanh(x).bitPattern)
-            bits.append(mpfr_ieee754_erf(x).bitPattern)
-            bits.append(mpfr_ieee754_erfc(x).bitPattern)
-            bits.append(mpfr_ieee754_tgamma(x).bitPattern)
-            bits.append(mpfr_ieee754_lgamma(x).bitPattern)
-            bits.append(mpfr_ieee754_pow(x, 1.5).bitPattern)
-            bits.append(mpfr_ieee754_atan2(x, 1.25).bitPattern)
-            bits.append(mpfr_ieee754_hypot(x, 1.25).bitPattern)
-            var s = 0.0
-            var c = 0.0
-            mpfr_ieee754_sincos(x, &s, &c)
-            bits.append(s.bitPattern)
-            bits.append(c.bitPattern)
-            mpfr_ieee754_sincospi(x, &s, &c)
-            bits.append(s.bitPattern)
-            bits.append(c.bitPattern)
+            for op in SIMDOperation.allCases {
+                switch op {
+                case .unary(let u):
+                    bits.append(u.mpfrAuditProfile.referenceEvaluator(x).bitPattern)
+
+                case .binary(let b):
+                    let second = b == .pow ? 1.5 : 1.25
+                    bits.append(b.mpfrAuditProfile.referenceEvaluator(x, second).bitPattern)
+
+                case .ternary(let t):
+                    bits.append(t.mpfrAuditProfile.referenceEvaluator(x, -1.0, 1.0).bitPattern)
+
+                case .dualUnary(let d):
+                    let pair = d.mpfrAuditProfile.referenceEvaluator(x)
+                    bits.append(pair.first.bitPattern)
+                    bits.append(pair.second.bitPattern)
+                }
+            }
         }
         return bits
     }

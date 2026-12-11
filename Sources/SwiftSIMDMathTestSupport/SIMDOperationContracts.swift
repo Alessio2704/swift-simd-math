@@ -415,8 +415,8 @@ extension SIMDBinaryOperation {
         case .pow:
             [
                 (2.0, 1023.0), (2.0, -1074.0), (1.0.nextUp, 1.0e18), (-2.0, -3.0),
-                (1.0, Double(bitPattern: 0x7FF0_0000_0000_0001)),
-                (Double(bitPattern: 0x7FF0_0000_0000_0001), 0.0),
+                (1.0, SIMDIEEE754Constants.canonicalSignalingNaN),
+                (SIMDIEEE754Constants.canonicalSignalingNaN, 0.0),
                 (1.0, Double(bitPattern: 0x7FF8_0000_0000_0042))
             ]
 
@@ -436,12 +436,12 @@ extension SIMDBinaryOperation {
             ]
 
         case .min, .max:
-            [(-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (Double(bitPattern: 0x7FF0_0000_0000_0001), 3.0)]
+            [(-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754Constants.canonicalSignalingNaN, 3.0)]
 
         case .minimum, .maximum:
             [
                 (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
-                (Double(bitPattern: 0x7FF0_0000_0000_0001), 3.0)
+                (SIMDIEEE754Constants.canonicalSignalingNaN, 3.0)
             ]
 
         case .step:

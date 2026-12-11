@@ -43,6 +43,31 @@ extension MPFRAuditExecutor {
         let eval8: (SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>)
     }
 
+    private static func countLaneMismatches(_ lhs: SIMD8<Double>, _ rhs: SIMD8<Double>, lanes: Int) -> Int {
+        var errors = 0
+        for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(lhs[lane], rhs[lane]) {
+            errors += 1
+        }
+        return errors
+    }
+
+    private static func countDualLaneMismatches(
+        f8: SIMD8<Double>,
+        s8: SIMD8<Double>,
+        candFirst: SIMD8<Double>,
+        candSecond: SIMD8<Double>,
+        lanes: Int
+    ) -> Int {
+        var errors = 0
+        for lane in 0..<lanes {
+            let ok =
+                ieee754BitIdenticalOrBothNaN(f8[lane], candFirst[lane])
+                && ieee754BitIdenticalOrBothNaN(s8[lane], candSecond[lane])
+            if !ok { errors += 1 }
+        }
+        return errors
+    }
+
     static func countUnaryCrossWidthErrors(
         v8: SIMD8<Double>,
         out8: SIMD8<Double>,
@@ -66,14 +91,14 @@ extension MPFRAuditExecutor {
                         lowHalf: evaluators.eval2(v8.highHalf.lowHalf),
                         highHalf: evaluators.eval2(v8.highHalf.highHalf))
                 )
-                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
+                errors += Self.countLaneMismatches(out8, r2, lanes: lanes)
 
             case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(v8.lowHalf),
                     highHalf: evaluators.eval4(v8.highHalf)
                 )
-                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
+                errors += Self.countLaneMismatches(out8, r4, lanes: lanes)
 
             case .vector(.lanes8):
                 break
@@ -107,14 +132,14 @@ extension MPFRAuditExecutor {
                         lowHalf: evaluators.eval2(va8.highHalf.lowHalf, vb8.highHalf.lowHalf),
                         highHalf: evaluators.eval2(va8.highHalf.highHalf, vb8.highHalf.highHalf))
                 )
-                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
+                errors += Self.countLaneMismatches(out8, r2, lanes: lanes)
 
             case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(va8.lowHalf, vb8.lowHalf),
                     highHalf: evaluators.eval4(va8.highHalf, vb8.highHalf)
                 )
-                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
+                errors += Self.countLaneMismatches(out8, r4, lanes: lanes)
 
             case .vector(.lanes8):
                 break
@@ -149,14 +174,14 @@ extension MPFRAuditExecutor {
                         lowHalf: evaluators.eval2(vx8.highHalf.lowHalf, vl8.highHalf.lowHalf, vu8.highHalf.lowHalf),
                         highHalf: evaluators.eval2(vx8.highHalf.highHalf, vl8.highHalf.highHalf, vu8.highHalf.highHalf))
                 )
-                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
+                errors += Self.countLaneMismatches(out8, r2, lanes: lanes)
 
             case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(vx8.lowHalf, vl8.lowHalf, vu8.lowHalf),
                     highHalf: evaluators.eval4(vx8.highHalf, vl8.highHalf, vu8.highHalf)
                 )
-                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
+                errors += Self.countLaneMismatches(out8, r4, lanes: lanes)
 
             case .vector(.lanes8):
                 break
@@ -186,21 +211,13 @@ extension MPFRAuditExecutor {
 
             case .vector(.lanes2):
                 let candidate = Self.assembleDualFromLanes2(v8, eval2: evaluators.eval2)
-                for lane in 0..<lanes {
-                    let ok =
-                        ieee754BitIdenticalOrBothNaN(f8[lane], candidate.first[lane])
-                        && ieee754BitIdenticalOrBothNaN(s8[lane], candidate.second[lane])
-                    if !ok { errors += 1 }
-                }
+                errors += Self.countDualLaneMismatches(
+                    f8: f8, s8: s8, candFirst: candidate.first, candSecond: candidate.second, lanes: lanes)
 
             case .vector(.lanes4):
                 let candidate = Self.assembleDualFromLanes4(v8, eval4: evaluators.eval4)
-                for lane in 0..<lanes {
-                    let ok =
-                        ieee754BitIdenticalOrBothNaN(f8[lane], candidate.first[lane])
-                        && ieee754BitIdenticalOrBothNaN(s8[lane], candidate.second[lane])
-                    if !ok { errors += 1 }
-                }
+                errors += Self.countDualLaneMismatches(
+                    f8: f8, s8: s8, candFirst: candidate.first, candSecond: candidate.second, lanes: lanes)
 
             case .vector(.lanes8):
                 break

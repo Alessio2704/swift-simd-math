@@ -134,6 +134,13 @@ public func ieee754MatchesReference(_ actual: Double, expectedBits: UInt64, maxU
     return ieee754ULPDistance(actual, expected) <= maxULP
 }
 
+/// Canonical IEEE-754 Binary64 NaN bit patterns shared across contracts, specs, and self-tests.
+public enum SIMDIEEE754Constants: Sendable {
+    public static let canonicalQuietNaNBits: UInt64 = 0x7FF8_0000_0000_0000
+    public static let canonicalSignalingNaNBits: UInt64 = 0x7FF0_0000_0000_0001
+    public static let canonicalSignalingNaN = Double(bitPattern: canonicalSignalingNaNBits)
+}
+
 /// Returns `true` when both values are `NaN` or have identical IEEE-754 Binary64 bit patterns.
 public func ieee754BitIdenticalOrBothNaN(_ lhs: Double, _ rhs: Double) -> Bool {
     (lhs.isNaN && rhs.isNaN) || lhs.bitPattern == rhs.bitPattern

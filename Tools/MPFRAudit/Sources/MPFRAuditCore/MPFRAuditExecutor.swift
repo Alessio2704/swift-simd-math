@@ -9,19 +9,25 @@ public enum MPFRAuditExecutor: Sendable {
 
     public static func auditUnary(_ operation: SIMDUnaryOperation, samplesPerOp: Int) -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        return Self.auditUnaryWithEvaluators(
+        return Self.runSyncAudit(
             operationName: operation.rawValue,
-            inputs: profile.goldenAnchors + samples,
-            profile: profile,
-            eval1: { operation.evaluate($0) },
-            eval2: { operation.evaluate($0) },
-            eval4: { operation.evaluate($0) },
-            eval8: { operation.evaluate($0) }
-        )
+            contractMaxULP: profile.maxULP,
+            arity: 1,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
+        ) { slice in
+            Self.auditUnarySlice(
+                inputs: slice,
+                profile: profile,
+                evaluators: UnaryEvaluators(
+                    eval1: { operation.evaluate($0) },
+                    eval2: { operation.evaluate($0) },
+                    eval4: { operation.evaluate($0) },
+                    eval8: { operation.evaluate($0) }
+                )
+            )
+        }
     }
 
     public static func auditUnaryAsync(
@@ -29,13 +35,13 @@ public enum MPFRAuditExecutor: Sendable {
         samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        let allInputs = profile.goldenAnchors + samples
-        return await Self.runChunked(
-            operationName: operation.rawValue, contractMaxULP: profile.maxULP, arity: 1, items: allInputs
+        return await Self.runAsyncAudit(
+            operationName: operation.rawValue,
+            contractMaxULP: profile.maxULP,
+            arity: 1,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditUnarySlice(
                 inputs: slice,
@@ -59,18 +65,18 @@ public enum MPFRAuditExecutor: Sendable {
         eval4: @escaping (SIMD4<Double>) -> SIMD4<Double>,
         eval8: @escaping (SIMD8<Double>) -> SIMD8<Double>
     ) -> MPFRAuditOperationScorecard {
-        guard !inputs.isEmpty else {
-            return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: profile.maxULP, chunks: [], arity: 1)
+        Self.runSingleChunkAudit(
+            operationName: operationName,
+            contractMaxULP: profile.maxULP,
+            arity: 1,
+            items: inputs
+        ) { slice in
+            Self.auditUnarySlice(
+                inputs: slice,
+                profile: profile,
+                evaluators: UnaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
+            )
         }
-        let chunk = Self.auditUnarySlice(
-            inputs: inputs[...],
-            profile: profile,
-            evaluators: UnaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-        )
-        return Self.buildScorecard(
-            operationName: operationName, contractMaxULP: profile.maxULP, chunks: [chunk], arity: 1
-        )
     }
 
     package static func auditUnarySlice(
@@ -162,60 +168,115 @@ extension MPFRAuditExecutor {
         _ category: SIMDOperationCategory,
         samplesPerOp: Int
     ) async -> [MPFRAuditOperationScorecard] {
-        let useIntraOpParallel = samplesPerOp > Self.parallelChunkSize
         switch category {
         case .unary:
-            if useIntraOpParallel {
-                var cards: [MPFRAuditOperationScorecard] = []
-                cards.reserveCapacity(SIMDUnaryOperation.allCases.count)
-                for op in SIMDUnaryOperation.allCases {
-                    cards.append(await Self.auditUnaryAsync(op, samplesPerOp: samplesPerOp))
-                }
-                return cards
-            }
-            return await Self.auditParallel(SIMDUnaryOperation.allCases) { op in
-                Self.auditUnary(op, samplesPerOp: samplesPerOp)
-            }
+            await Self.auditCategoryOperations(
+                SIMDUnaryOperation.allCases,
+                samplesPerOp: samplesPerOp,
+                sync: { Self.auditUnary($0, samplesPerOp: samplesPerOp) },
+                async: { await Self.auditUnaryAsync($0, samplesPerOp: samplesPerOp) }
+            )
 
         case .binary:
-            if useIntraOpParallel {
-                var cards: [MPFRAuditOperationScorecard] = []
-                cards.reserveCapacity(SIMDBinaryOperation.allCases.count)
-                for op in SIMDBinaryOperation.allCases {
-                    cards.append(await Self.auditBinaryAsync(op, samplesPerOp: samplesPerOp))
-                }
-                return cards
-            }
-            return await Self.auditParallel(SIMDBinaryOperation.allCases) { op in
-                Self.auditBinary(op, samplesPerOp: samplesPerOp)
-            }
+            await Self.auditCategoryOperations(
+                SIMDBinaryOperation.allCases,
+                samplesPerOp: samplesPerOp,
+                sync: { Self.auditBinary($0, samplesPerOp: samplesPerOp) },
+                async: { await Self.auditBinaryAsync($0, samplesPerOp: samplesPerOp) }
+            )
 
         case .ternary:
-            if useIntraOpParallel {
-                var cards: [MPFRAuditOperationScorecard] = []
-                cards.reserveCapacity(SIMDTernaryOperation.allCases.count)
-                for op in SIMDTernaryOperation.allCases {
-                    cards.append(await Self.auditTernaryAsync(op, samplesPerOp: samplesPerOp))
-                }
-                return cards
-            }
-            return await Self.auditParallel(SIMDTernaryOperation.allCases) { op in
-                Self.auditTernary(op, samplesPerOp: samplesPerOp)
-            }
+            await Self.auditCategoryOperations(
+                SIMDTernaryOperation.allCases,
+                samplesPerOp: samplesPerOp,
+                sync: { Self.auditTernary($0, samplesPerOp: samplesPerOp) },
+                async: { await Self.auditTernaryAsync($0, samplesPerOp: samplesPerOp) }
+            )
 
         case .dualUnary:
-            if useIntraOpParallel {
-                var cards: [MPFRAuditOperationScorecard] = []
-                cards.reserveCapacity(SIMDDualUnaryOperation.allCases.count)
-                for op in SIMDDualUnaryOperation.allCases {
-                    cards.append(await Self.auditDualUnaryAsync(op, samplesPerOp: samplesPerOp))
-                }
-                return cards
-            }
-            return await Self.auditParallel(SIMDDualUnaryOperation.allCases) { op in
-                Self.auditDualUnary(op, samplesPerOp: samplesPerOp)
-            }
+            await Self.auditCategoryOperations(
+                SIMDDualUnaryOperation.allCases,
+                samplesPerOp: samplesPerOp,
+                sync: { Self.auditDualUnary($0, samplesPerOp: samplesPerOp) },
+                async: { await Self.auditDualUnaryAsync($0, samplesPerOp: samplesPerOp) }
+            )
         }
+    }
+
+    private static func auditCategoryOperations<Op: Hashable & Sendable>(
+        _ operations: [Op],
+        samplesPerOp: Int,
+        sync: @escaping @Sendable (Op) -> MPFRAuditOperationScorecard,
+        async: (Op) async -> MPFRAuditOperationScorecard
+    ) async -> [MPFRAuditOperationScorecard] {
+        if samplesPerOp > Self.parallelChunkSize {
+            var cards: [MPFRAuditOperationScorecard] = []
+            cards.reserveCapacity(operations.count)
+            for op in operations {
+                cards.append(await async(op))
+            }
+            return cards
+        }
+        return await Self.auditParallel(operations, worker: sync)
+    }
+
+    private static func runSyncAudit<Element: Sendable>(
+        operationName: String,
+        contractMaxULP: UInt64,
+        arity: Int,
+        anchors: [Element],
+        samples: [Element],
+        samplesPerOp: Int,
+        runSlice: (ArraySlice<Element>) -> MPFRAuditChunkResult
+    ) -> MPFRAuditOperationScorecard {
+        guard !anchors.isEmpty, samples.count >= samplesPerOp else {
+            return Self.invalidProfileScorecard(operationName: operationName, contractMaxULP: contractMaxULP)
+        }
+        return Self.runSingleChunkAudit(
+            operationName: operationName,
+            contractMaxULP: contractMaxULP,
+            arity: arity,
+            items: anchors + samples,
+            runSlice: runSlice
+        )
+    }
+
+    private static func runAsyncAudit<Element: Sendable>(
+        operationName: String,
+        contractMaxULP: UInt64,
+        arity: Int,
+        anchors: [Element],
+        samples: [Element],
+        samplesPerOp: Int,
+        runSlice: @escaping @Sendable (ArraySlice<Element>) -> MPFRAuditChunkResult
+    ) async -> MPFRAuditOperationScorecard {
+        guard !anchors.isEmpty, samples.count >= samplesPerOp else {
+            return Self.invalidProfileScorecard(operationName: operationName, contractMaxULP: contractMaxULP)
+        }
+        return await Self.runChunked(
+            operationName: operationName,
+            contractMaxULP: contractMaxULP,
+            arity: arity,
+            items: anchors + samples,
+            evaluateChunk: runSlice
+        )
+    }
+
+    private static func runSingleChunkAudit<Element>(
+        operationName: String,
+        contractMaxULP: UInt64,
+        arity: Int,
+        items: [Element],
+        runSlice: (ArraySlice<Element>) -> MPFRAuditChunkResult
+    ) -> MPFRAuditOperationScorecard {
+        guard !items.isEmpty else {
+            return Self.buildScorecard(
+                operationName: operationName, contractMaxULP: contractMaxULP, chunks: [], arity: arity)
+        }
+        let chunk = runSlice(items[...])
+        return Self.buildScorecard(
+            operationName: operationName, contractMaxULP: contractMaxULP, chunks: [chunk], arity: arity
+        )
     }
 
     private static func auditParallel<Op: Hashable & Sendable>(
@@ -451,19 +512,25 @@ extension MPFRAuditExecutor {
 extension MPFRAuditExecutor {
     public static func auditBinary(_ operation: SIMDBinaryOperation, samplesPerOp: Int) -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        return Self.auditBinaryWithEvaluators(
+        return Self.runSyncAudit(
             operationName: operation.rawValue,
-            pairs: profile.goldenAnchors + samples,
-            profile: profile,
-            eval1: { operation.evaluate($0, $1) },
-            eval2: { operation.evaluate($0, $1) },
-            eval4: { operation.evaluate($0, $1) },
-            eval8: { operation.evaluate($0, $1) }
-        )
+            contractMaxULP: profile.maxULP,
+            arity: 2,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
+        ) { slice in
+            Self.auditBinarySlice(
+                pairs: slice,
+                profile: profile,
+                evaluators: BinaryEvaluators(
+                    eval1: { operation.evaluate($0, $1) },
+                    eval2: { operation.evaluate($0, $1) },
+                    eval4: { operation.evaluate($0, $1) },
+                    eval8: { operation.evaluate($0, $1) }
+                )
+            )
+        }
     }
 
     public static func auditBinaryAsync(
@@ -471,13 +538,13 @@ extension MPFRAuditExecutor {
         samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        let allPairs = profile.goldenAnchors + samples
-        return await Self.runChunked(
-            operationName: operation.rawValue, contractMaxULP: profile.maxULP, arity: 2, items: allPairs
+        return await Self.runAsyncAudit(
+            operationName: operation.rawValue,
+            contractMaxULP: profile.maxULP,
+            arity: 2,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditBinarySlice(
                 pairs: slice,
@@ -501,18 +568,18 @@ extension MPFRAuditExecutor {
         eval4: @escaping (SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
         eval8: @escaping (SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
     ) -> MPFRAuditOperationScorecard {
-        guard !pairs.isEmpty else {
-            return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: profile.maxULP, chunks: [], arity: 2)
+        Self.runSingleChunkAudit(
+            operationName: operationName,
+            contractMaxULP: profile.maxULP,
+            arity: 2,
+            items: pairs
+        ) { slice in
+            Self.auditBinarySlice(
+                pairs: slice,
+                profile: profile,
+                evaluators: BinaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
+            )
         }
-        let chunk = Self.auditBinarySlice(
-            pairs: pairs[...],
-            profile: profile,
-            evaluators: BinaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-        )
-        return Self.buildScorecard(
-            operationName: operationName, contractMaxULP: profile.maxULP, chunks: [chunk], arity: 2
-        )
     }
 
     private static func auditBinarySlice(
@@ -582,19 +649,25 @@ extension MPFRAuditExecutor {
         samplesPerOp: Int
     ) -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        return Self.auditDualUnaryWithEvaluators(
+        return Self.runSyncAudit(
             operationName: operation.rawValue,
-            inputs: profile.goldenAnchors + samples,
-            profile: profile,
-            eval1: { operation.evaluate($0) },
-            eval2: { operation.evaluate($0) },
-            eval4: { operation.evaluate($0) },
-            eval8: { operation.evaluate($0) }
-        )
+            contractMaxULP: profile.maxULP,
+            arity: 1,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
+        ) { slice in
+            Self.auditDualUnarySlice(
+                inputs: slice,
+                profile: profile,
+                evaluators: DualEvaluators(
+                    eval1: { operation.evaluate($0) },
+                    eval2: { operation.evaluate($0) },
+                    eval4: { operation.evaluate($0) },
+                    eval8: { operation.evaluate($0) }
+                )
+            )
+        }
     }
 
     public static func auditDualUnaryAsync(
@@ -602,13 +675,13 @@ extension MPFRAuditExecutor {
         samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        let allInputs = profile.goldenAnchors + samples
-        return await Self.runChunked(
-            operationName: operation.rawValue, contractMaxULP: profile.maxULP, arity: 1, items: allInputs
+        return await Self.runAsyncAudit(
+            operationName: operation.rawValue,
+            contractMaxULP: profile.maxULP,
+            arity: 1,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditDualUnarySlice(
                 inputs: slice,
@@ -632,18 +705,18 @@ extension MPFRAuditExecutor {
         eval4: @escaping (SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>),
         eval8: @escaping (SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>)
     ) -> MPFRAuditOperationScorecard {
-        guard !inputs.isEmpty else {
-            return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: profile.maxULP, chunks: [], arity: 1)
+        Self.runSingleChunkAudit(
+            operationName: operationName,
+            contractMaxULP: profile.maxULP,
+            arity: 1,
+            items: inputs
+        ) { slice in
+            Self.auditDualUnarySlice(
+                inputs: slice,
+                profile: profile,
+                evaluators: DualEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
+            )
         }
-        let chunk = Self.auditDualUnarySlice(
-            inputs: inputs[...],
-            profile: profile,
-            evaluators: DualEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-        )
-        return Self.buildScorecard(
-            operationName: operationName, contractMaxULP: profile.maxULP, chunks: [chunk], arity: 1
-        )
     }
 
     private static func auditDualUnarySlice(
@@ -711,19 +784,25 @@ extension MPFRAuditExecutor {
         samplesPerOp: Int
     ) -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        return Self.auditTernaryWithEvaluators(
+        return Self.runSyncAudit(
             operationName: operation.rawValue,
-            triplets: profile.goldenAnchors + samples,
-            profile: profile,
-            eval1: { operation.evaluate($0, $1, $2) },
-            eval2: { operation.evaluate($0, $1, $2) },
-            eval4: { operation.evaluate($0, $1, $2) },
-            eval8: { operation.evaluate($0, $1, $2) }
-        )
+            contractMaxULP: profile.maxULP,
+            arity: 3,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
+        ) { slice in
+            Self.auditTernarySlice(
+                triplets: slice,
+                profile: profile,
+                evaluators: TernaryEvaluators(
+                    eval1: { operation.evaluate($0, $1, $2) },
+                    eval2: { operation.evaluate($0, $1, $2) },
+                    eval4: { operation.evaluate($0, $1, $2) },
+                    eval8: { operation.evaluate($0, $1, $2) }
+                )
+            )
+        }
     }
 
     public static func auditTernaryAsync(
@@ -731,13 +810,13 @@ extension MPFRAuditExecutor {
         samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
-        let samples = profile.sampleGenerator(samplesPerOp)
-        guard !profile.goldenAnchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operation.rawValue, contractMaxULP: profile.maxULP)
-        }
-        let allTriplets = profile.goldenAnchors + samples
-        return await Self.runChunked(
-            operationName: operation.rawValue, contractMaxULP: profile.maxULP, arity: 3, items: allTriplets
+        return await Self.runAsyncAudit(
+            operationName: operation.rawValue,
+            contractMaxULP: profile.maxULP,
+            arity: 3,
+            anchors: profile.goldenAnchors,
+            samples: profile.sampleGenerator(samplesPerOp),
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditTernarySlice(
                 triplets: slice,
@@ -761,18 +840,18 @@ extension MPFRAuditExecutor {
         eval4: @escaping (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
         eval8: @escaping (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
     ) -> MPFRAuditOperationScorecard {
-        guard !triplets.isEmpty else {
-            return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: profile.maxULP, chunks: [], arity: 3)
+        Self.runSingleChunkAudit(
+            operationName: operationName,
+            contractMaxULP: profile.maxULP,
+            arity: 3,
+            items: triplets
+        ) { slice in
+            Self.auditTernarySlice(
+                triplets: slice,
+                profile: profile,
+                evaluators: TernaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
+            )
         }
-        let chunk = Self.auditTernarySlice(
-            triplets: triplets[...],
-            profile: profile,
-            evaluators: TernaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-        )
-        return Self.buildScorecard(
-            operationName: operationName, contractMaxULP: profile.maxULP, chunks: [chunk], arity: 3
-        )
     }
 
     private static func auditTernarySlice(

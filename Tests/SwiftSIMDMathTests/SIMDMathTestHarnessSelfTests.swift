@@ -27,8 +27,8 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(!ieee754MatchesReference(-0.0, expectedBits: (0.0).bitPattern, maxULP: 4))
 
         // NaN (quiet & signaling) and signed infinities
-        let qNaNBits: UInt64 = 0x7FF8_0000_0000_0000
-        let sNaN = Double(bitPattern: 0x7FF0_0000_0000_0001)
+        let qNaNBits = SIMDIEEE754Constants.canonicalQuietNaNBits
+        let sNaN = SIMDIEEE754Constants.canonicalSignalingNaN
         #expect(ieee754MatchesReference(.nan, expectedBits: qNaNBits, maxULP: 0))
         #expect(ieee754MatchesReference(sNaN, expectedBits: qNaNBits, maxULP: 0))
         #expect(!ieee754MatchesReference(1.0, expectedBits: qNaNBits, maxULP: 4))
@@ -287,7 +287,7 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(window.contains(-Double.leastNonzeroMagnitude))
         #expect(window.contains { $0 < 0.0 } && window.contains { $0 > 0.0 })
 
-        #expect(ieee754BitIdenticalOrBothNaN(.nan, Double(bitPattern: 0x7FF0_0000_0000_0001)))
+        #expect(ieee754BitIdenticalOrBothNaN(.nan, SIMDIEEE754Constants.canonicalSignalingNaN))
         #expect(!ieee754BitIdenticalOrBothNaN(0.0, -0.0))
         #expect(SIMDExactReferenceOracles.sign(-2.0) == -1.0 && SIMDExactReferenceOracles.sign(.nan) == 0.0)
         #expect(SIMDExactReferenceOracles.fract(-0.0).bitPattern == (0.0).bitPattern)

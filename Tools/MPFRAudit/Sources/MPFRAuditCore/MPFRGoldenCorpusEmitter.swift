@@ -147,22 +147,37 @@ public enum MPFRGoldenCorpusEmitter: Sendable {
         anchors: [Double],
         scorecard: MPFRAuditOperationScorecard?
     ) -> [(value: Double, label: String)] {
-        var seen: Set<UInt64> = []
-        var entries: [(value: Double, label: String)] = []
-        for (idx, val) in Self.deduplicateDoubles(anchors).enumerated() {
-            seen.insert(val.bitPattern)
+        Self.collectEntries(
+            anchors: Self.deduplicateDoubles(anchors),
+            keyOf: { "\($0.bitPattern)" },
+            arity: 1,
+            decodeBits: { Double(bitPattern: $0[0]) },
+            scorecard: scorecard
+        )
+    }
+
+    private static func collectEntries<Element, Key: Hashable>(
+        anchors: [Element],
+        keyOf: (Element) -> Key,
+        arity: Int,
+        decodeBits: ([UInt64]) -> Element,
+        scorecard: MPFRAuditOperationScorecard?
+    ) -> [(value: Element, label: String)] {
+        var seen: Set<Key> = []
+        var entries: [(value: Element, label: String)] = []
+        for (idx, val) in anchors.enumerated() where seen.insert(keyOf(val)).inserted {
             entries.append((val, "anchor-\(idx)"))
         }
         if let card = scorecard {
             let candidates =
                 card.topWorstInputBitPatterns.isEmpty
-                ? (card.worstInputBitPatterns.count == 1 ? [card.worstInputBitPatterns] : [])
+                ? (card.worstInputBitPatterns.count == arity ? [card.worstInputBitPatterns] : [])
                 : card.topWorstInputBitPatterns
             var worstIdx = 0
-            for tuple in candidates where tuple.count == 1 && worstIdx < Self.maxTopWorstPointsPerOp {
-                let bits = tuple[0]
-                if seen.insert(bits).inserted {
-                    entries.append((Double(bitPattern: bits), "worst-\(worstIdx)"))
+            for tuple in candidates where tuple.count == arity && worstIdx < Self.maxTopWorstPointsPerOp {
+                let candidate = decodeBits(tuple)
+                if seen.insert(keyOf(candidate)).inserted {
+                    entries.append((candidate, "worst-\(worstIdx)"))
                     worstIdx += 1
                 }
             }
@@ -191,28 +206,16 @@ extension MPFRGoldenCorpusEmitter {
         scorecard: MPFRAuditOperationScorecard?
     ) -> [String] {
         let profile = op.mpfrAuditProfile
-        var seen: Set<String> = []
-        var entries: [(a: Double, b: Double, label: String)] = []
-        for (idx, pair) in profile.goldenAnchors.enumerated() {
-            let key = "\(pair.0.bitPattern):\(pair.1.bitPattern)"
-            if seen.insert(key).inserted { entries.append((pair.0, pair.1, "anchor-\(idx)")) }
-        }
-        if let card = scorecard {
-            let candidates =
-                card.topWorstInputBitPatterns.isEmpty
-                ? (card.worstInputBitPatterns.count == 2 ? [card.worstInputBitPatterns] : [])
-                : card.topWorstInputBitPatterns
-            var worstIdx = 0
-            for tuple in candidates where tuple.count == 2 && worstIdx < Self.maxTopWorstPointsPerOp {
-                let key = "\(tuple[0]):\(tuple[1])"
-                if seen.insert(key).inserted {
-                    entries.append((Double(bitPattern: tuple[0]), Double(bitPattern: tuple[1]), "worst-\(worstIdx)"))
-                    worstIdx += 1
-                }
-            }
-        }
+        let entries = Self.collectEntries(
+            anchors: profile.goldenAnchors.map { (a: $0.0, b: $0.1) },
+            keyOf: { "\($0.a.bitPattern):\($0.b.bitPattern)" },
+            arity: 2,
+            decodeBits: { (a: Double(bitPattern: $0[0]), b: Double(bitPattern: $0[1])) },
+            scorecard: scorecard
+        )
         var lines: [String] = ["    private static let \(op.rawValue)GoldenVectors: [BinaryGoldenVector] = ["]
-        for (idx, item) in entries.enumerated() {
+        for (idx, entry) in entries.enumerated() {
+            let item = entry.value
             let ref = profile.referenceEvaluator(item.a, item.b)
             let comma = idx + 1 == entries.count ? "" : ","
             lines.append("        BinaryGoldenVector(")
@@ -222,18 +225,11 @@ extension MPFRGoldenCorpusEmitter {
             )
             lines.append(
                 "            expectedBits: \(Self.swiftHex(ref.bitPattern)), "
-                    + "maxULP: \(profile.maxULP), label: \"\(item.label)\")\(comma)"
+                    + "maxULP: \(profile.maxULP), label: \"\(entry.label)\")\(comma)"
             )
         }
         lines.append("    ]")
         return lines
-    }
-
-    private struct TernaryGoldenItem {
-        let first: Double
-        let second: Double
-        let third: Double
-        let label: String
     }
 
     private static func renderTernaryOperationBlock(
@@ -241,38 +237,22 @@ extension MPFRGoldenCorpusEmitter {
         scorecard: MPFRAuditOperationScorecard?
     ) -> [String] {
         let profile = op.mpfrAuditProfile
-        var seen: Set<String> = []
-        var entries: [TernaryGoldenItem] = []
-        for (idx, triplet) in profile.goldenAnchors.enumerated() {
-            let key = "\(triplet.0.bitPattern):\(triplet.1.bitPattern):\(triplet.2.bitPattern)"
-            if seen.insert(key).inserted {
-                entries.append(
-                    TernaryGoldenItem(first: triplet.0, second: triplet.1, third: triplet.2, label: "anchor-\(idx)"))
-            }
-        }
-        if let card = scorecard {
-            let candidates =
-                card.topWorstInputBitPatterns.isEmpty
-                ? (card.worstInputBitPatterns.count == 3 ? [card.worstInputBitPatterns] : [])
-                : card.topWorstInputBitPatterns
-            var worstIdx = 0
-            for tuple in candidates where tuple.count == 3 && worstIdx < Self.maxTopWorstPointsPerOp {
-                let key = "\(tuple[0]):\(tuple[1]):\(tuple[2])"
-                if seen.insert(key).inserted {
-                    entries.append(
-                        TernaryGoldenItem(
-                            first: Double(bitPattern: tuple[0]),
-                            second: Double(bitPattern: tuple[1]),
-                            third: Double(bitPattern: tuple[2]),
-                            label: "worst-\(worstIdx)"
-                        )
-                    )
-                    worstIdx += 1
-                }
-            }
-        }
+        let entries = Self.collectEntries(
+            anchors: profile.goldenAnchors.map { (first: $0.0, second: $0.1, third: $0.2) },
+            keyOf: { "\($0.first.bitPattern):\($0.second.bitPattern):\($0.third.bitPattern)" },
+            arity: 3,
+            decodeBits: { bits in
+                (
+                    first: Double(bitPattern: bits[0]),
+                    second: Double(bitPattern: bits[1]),
+                    third: Double(bitPattern: bits[2])
+                )
+            },
+            scorecard: scorecard
+        )
         var lines: [String] = ["    private static let \(op.rawValue)GoldenVectors: [TernaryGoldenVector] = ["]
-        for (idx, item) in entries.enumerated() {
+        for (idx, entry) in entries.enumerated() {
+            let item = entry.value
             let ref = profile.referenceEvaluator(item.first, item.second, item.third)
             let comma = idx + 1 == entries.count ? "" : ","
             lines.append("        TernaryGoldenVector(")
@@ -283,7 +263,7 @@ extension MPFRGoldenCorpusEmitter {
             lines.append(
                 "            thirdInputBits: \(Self.swiftHex(item.third.bitPattern)), "
                     + "expectedBits: \(Self.swiftHex(ref.bitPattern)), "
-                    + "maxULP: \(profile.maxULP), label: \"\(item.label)\")\(comma)"
+                    + "maxULP: \(profile.maxULP), label: \"\(entry.label)\")\(comma)"
             )
         }
         lines.append("    ]")

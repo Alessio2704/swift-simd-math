@@ -558,7 +558,7 @@ extension SIMDBinaryOperation {
             var pairs: [BinaryInput] = [
                 BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0),
                 BinaryInput(a: .nan, b: 3.0), BinaryInput(a: .infinity, b: .nan),
-                BinaryInput(a: Double(bitPattern: 0x7FF0_0000_0000_0001), b: 3.0)
+                BinaryInput(a: SIMDIEEE754Constants.canonicalSignalingNaN, b: 3.0)
             ]
             pairs.reserveCapacity(3505)
             for _ in 0..<2000 {
@@ -591,7 +591,7 @@ extension SIMDBinaryOperation {
         var pairs: [BinaryInput] = [
             BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0),
             BinaryInput(a: .nan, b: 3.0), BinaryInput(a: .infinity, b: .nan),
-            BinaryInput(a: Double(bitPattern: 0x7FF0_0000_0000_0001), b: 3.0)
+            BinaryInput(a: SIMDIEEE754Constants.canonicalSignalingNaN, b: 3.0)
         ]
         pairs.reserveCapacity(2005)
         for _ in 0..<2000 {

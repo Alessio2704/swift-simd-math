@@ -26,7 +26,7 @@ enum IEEE754Class: String, CaseIterable, Sendable {
         case .positiveNormal: 2.5
         case .positiveInfinity: .infinity
         case .quietNaN: Double(bitPattern: 0x7FF8_0000_0000_0042)
-        case .signalingNaN: Double(bitPattern: 0x7FF0_0000_0000_0001)
+        case .signalingNaN: SIMDIEEE754Constants.canonicalSignalingNaN
         }
     }
 }
@@ -540,7 +540,7 @@ extension SIMDBinaryOperation {
             case .positiveLarge: 1e200
             case .positiveInfinity: .infinity
             case .quietNaN: Double(bitPattern: 0x7FF8_0000_0000_0042)
-            case .signalingNaN: Double(bitPattern: 0x7FF0_0000_0000_0001)
+            case .signalingNaN: SIMDIEEE754Constants.canonicalSignalingNaN
             }
         }
     }
