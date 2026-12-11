@@ -40,7 +40,7 @@ swift build ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} \
     -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$INDEX_STORE"
 swift test ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} -c release --skip-build
 
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
     MPFR_TOOL="$REPO_ROOT/Tools/MPFRAudit"
     swift build ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} \
         -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$MPFR_TOOL"

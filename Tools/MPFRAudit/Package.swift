@@ -37,8 +37,7 @@ let package = Package(
         ),
         .target(
             name: "CMPFRBridge",
-            dependencies: ["CGMP", "CMPFR"],
-            linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
+            dependencies: ["CGMP", "CMPFR"]
         ),
         .target(
             name: "MPFRAuditCore",

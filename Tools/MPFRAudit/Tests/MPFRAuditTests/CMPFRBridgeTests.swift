@@ -6,13 +6,17 @@ import Testing
 
 @Suite("CMPFRBridge C Library: IEEE-754 Binary64 Rounding, Subnormals & Exact Identities")
 struct CMPFRBridgeIEEE754Tests {
-    @Test("C bridge links GNU MPFR >= 4.x and reports a valid version string")
+    @Test("C bridge links GNU MPFR >= 4.2 and reports a valid version string")
     func verifyMPFRVersion() {
         let version = String(cString: mpfr_ieee754_version())
         #expect(!version.isEmpty, "MPFR version string must be non-empty")
         let parts = version.split(separator: ".")
         let major = parts.first.flatMap { Int($0) } ?? 0
-        #expect(major >= 4, "Expected GNU MPFR major version >= 4, got \(version)")
+        let minor = parts.dropFirst().first.flatMap { Int($0) } ?? 0
+        #expect(
+            major > 4 || (major == 4 && minor >= 2),
+            "Expected GNU MPFR >= 4.2, got \(version)"
+        )
     }
 
     @Test("IEEE-754 emin=-1073, emax=1024, and mpfr_subnormalize round subnormals and ties-to-even accurately")
@@ -86,7 +90,7 @@ struct CMPFRBridgeIEEE754Tests {
         #expect(mpfr_ieee754_acos(-2.0).isNaN)
         #expect(mpfr_ieee754_atan(-0.0).bitPattern == (-0.0).bitPattern)
 
-        // Exact pi-trig identities (both MPFR >= 4.2 native path and fallback semantics)
+        // Exact native MPFR >= 4.2 pi-trig identities
         #expect(mpfr_ieee754_sinpi(0.5) == 1.0)
         #expect(mpfr_ieee754_sinpi(-0.5) == -1.0)
         #expect(mpfr_ieee754_sinpi(1.0).bitPattern == (0.0).bitPattern)

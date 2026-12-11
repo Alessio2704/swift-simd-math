@@ -1,6 +1,9 @@
 #include "MPFRIEEE754Bridge.h"
-#include <math.h>
 #include <mpfr.h>
+
+#if MPFR_VERSION < MPFR_VERSION_NUM(4, 2, 0)
+#error "GNU MPFR >= 4.2.0 is required"
+#endif
 
 static _Thread_local int tls_ready = 0;
 static _Thread_local mpfr_t tls_x;
@@ -29,6 +32,21 @@ static inline double finish_ieee754(int ternary) {
         mpfr_set_d(tls_x, x, MPFR_RNDN);                  \
         int t = MPFR_FN(tls_r, tls_x, MPFR_RNDN);         \
         return finish_ieee754(t);                         \
+    }
+
+#define DEFINE_MPFR_BINARY(NAME, MPFR_FN)                 \
+    double mpfr_ieee754_##NAME(double a, double b) {      \
+        ensure_ieee754_tls();                             \
+        mpfr_set_d(tls_x, a, MPFR_RNDN);                  \
+        mpfr_set_d(tls_y, b, MPFR_RNDN);                  \
+        int t = MPFR_FN(tls_r, tls_x, tls_y, MPFR_RNDN);  \
+        return finish_ieee754(t);                         \
+    }
+
+#define DEFINE_MPFR_DUAL_UNARY(NAME, FIRST_FN, SECOND_FN)             \
+    void mpfr_ieee754_##NAME(double x, double *out_1, double *out_2) { \
+        *out_1 = FIRST_FN(x);                                         \
+        *out_2 = SECOND_FN(x);                                        \
     }
 
 const char *mpfr_ieee754_version(void) {
@@ -70,88 +88,13 @@ double mpfr_ieee754_lgamma(double x) {
     return finish_ieee754(t);
 }
 
-#if MPFR_VERSION >= MPFR_VERSION_NUM(4, 2, 0)
 DEFINE_MPFR_UNARY(sinpi, mpfr_sinpi)
 DEFINE_MPFR_UNARY(cospi, mpfr_cospi)
 DEFINE_MPFR_UNARY(tanpi, mpfr_tanpi)
-#else
-static double eval_pi_trig_fallback(double x, int kind) {
-    ensure_ieee754_tls();
-    if (!isfinite(x)) return NAN;
-    double rem = remainder(x, 2.0);
-    if (rem == 0.0) {
-        if (kind == 1) return 1.0;
-        return copysign(0.0, x);
-    }
-    if (fabs(rem) == 1.0) {
-        if (kind == 1) return -1.0;
-        if (kind == 0) return copysign(0.0, x);
-        return copysign(0.0, -x);
-    }
-    if (fabs(rem) == 0.5) {
-        if (kind == 0) return rem > 0.0 ? 1.0 : -1.0;
-        if (kind == 1) return 0.0;
-        return rem > 0.0 ? INFINITY : -INFINITY;
-    }
-    mpfr_exp_t saved_emin = mpfr_get_emin();
-    mpfr_exp_t saved_emax = mpfr_get_emax();
-    mpfr_set_emin(mpfr_get_emin_min());
-    mpfr_set_emax(mpfr_get_emax_max());
-    mpfr_t hi_x, hi_pi, hi_arg, hi_out;
-    mpfr_inits2(256, hi_x, hi_pi, hi_arg, hi_out, (mpfr_ptr)0);
-    mpfr_set_d(hi_x, rem, MPFR_RNDN);
-    mpfr_const_pi(hi_pi, MPFR_RNDN);
-    mpfr_mul(hi_arg, hi_x, hi_pi, MPFR_RNDN);
-    if (kind == 0) {
-        mpfr_sin(hi_out, hi_arg, MPFR_RNDN);
-    } else if (kind == 1) {
-        mpfr_cos(hi_out, hi_arg, MPFR_RNDN);
-    } else {
-        mpfr_tan(hi_out, hi_arg, MPFR_RNDN);
-    }
-    mpfr_set_emin(saved_emin);
-    mpfr_set_emax(saved_emax);
-    int t = mpfr_set(tls_r, hi_out, MPFR_RNDN);
-    double out = finish_ieee754(t);
-    mpfr_clears(hi_x, hi_pi, hi_arg, hi_out, (mpfr_ptr)0);
-    return out;
-}
 
-double mpfr_ieee754_sinpi(double x) { return eval_pi_trig_fallback(x, 0); }
-double mpfr_ieee754_cospi(double x) { return eval_pi_trig_fallback(x, 1); }
-double mpfr_ieee754_tanpi(double x) { return eval_pi_trig_fallback(x, 2); }
-#endif
+DEFINE_MPFR_BINARY(pow, mpfr_pow)
+DEFINE_MPFR_BINARY(atan2, mpfr_atan2)
+DEFINE_MPFR_BINARY(hypot, mpfr_hypot)
 
-double mpfr_ieee754_pow(double x, double y) {
-    ensure_ieee754_tls();
-    mpfr_set_d(tls_x, x, MPFR_RNDN);
-    mpfr_set_d(tls_y, y, MPFR_RNDN);
-    int t = mpfr_pow(tls_r, tls_x, tls_y, MPFR_RNDN);
-    return finish_ieee754(t);
-}
-
-double mpfr_ieee754_atan2(double y, double x) {
-    ensure_ieee754_tls();
-    mpfr_set_d(tls_y, y, MPFR_RNDN);
-    mpfr_set_d(tls_x, x, MPFR_RNDN);
-    int t = mpfr_atan2(tls_r, tls_y, tls_x, MPFR_RNDN);
-    return finish_ieee754(t);
-}
-
-double mpfr_ieee754_hypot(double x, double y) {
-    ensure_ieee754_tls();
-    mpfr_set_d(tls_x, x, MPFR_RNDN);
-    mpfr_set_d(tls_y, y, MPFR_RNDN);
-    int t = mpfr_hypot(tls_r, tls_x, tls_y, MPFR_RNDN);
-    return finish_ieee754(t);
-}
-
-void mpfr_ieee754_sincos(double x, double *out_sin, double *out_cos) {
-    *out_sin = mpfr_ieee754_sin(x);
-    *out_cos = mpfr_ieee754_cos(x);
-}
-
-void mpfr_ieee754_sincospi(double x, double *out_sin, double *out_cos) {
-    *out_sin = mpfr_ieee754_sinpi(x);
-    *out_cos = mpfr_ieee754_cospi(x);
-}
+DEFINE_MPFR_DUAL_UNARY(sincos, mpfr_ieee754_sin, mpfr_ieee754_cos)
+DEFINE_MPFR_DUAL_UNARY(sincospi, mpfr_ieee754_sinpi, mpfr_ieee754_cospi)

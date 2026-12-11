@@ -40,7 +40,7 @@ install_macos() {
     if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gmp); then
         brew list --formula gmp >/dev/null 2>&1 || missing+=("gmp")
     fi
-    if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr); then
+    if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr && pkg-config --atleast-version=4.2.0 mpfr); then
         brew list --formula mpfr >/dev/null 2>&1 || missing+=("mpfr")
     fi
     command -v swiftlint >/dev/null 2>&1 || missing+=("swiftlint")
@@ -113,7 +113,7 @@ install_linux() {
         sudo_cmd="sudo"
     fi
 
-    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
+    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
         echo "✓ System GMP and MPFR development libraries already installed"
     else
         if command -v apt-get >/dev/null 2>&1; then
@@ -163,11 +163,11 @@ else
     exit 1
 fi
 
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
     echo "✓ GMP:        $(pkg-config --modversion gmp)"
     echo "✓ MPFR:       $(pkg-config --modversion mpfr)"
 else
-    echo "✗ GMP/MPFR:   pkg-config could not locate mpfr/gmp" >&2
+    echo "✗ GMP/MPFR:   GMP and GNU MPFR >= 4.2.0 via pkg-config are required" >&2
     exit 1
 fi
 

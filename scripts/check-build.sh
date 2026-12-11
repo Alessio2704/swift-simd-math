@@ -79,12 +79,12 @@ elif [ "$OS" = "Darwin" ]; then
     exit 1
 fi
 
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
     echo "Compile-checking Tools/MPFRAudit..."
     swift build ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} \
         -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/MPFRAudit"
 else
-    echo "error: GMP/MPFR via pkg-config is required (run ./scripts/setup.sh)" >&2
+    echo "error: GMP and GNU MPFR >= 4.2.0 via pkg-config are required (run ./scripts/setup.sh)" >&2
     exit 1
 fi
 
