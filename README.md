@@ -37,7 +37,7 @@ let (s, c) = SIMDMath.sincos(x)
 
 ## Accuracy & Benchmarks
 
-- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **452,500,499** evaluations (45 ops + 5 reference oracles) in `100.07 s`. Every 8-lane sample batch evaluates and cross-checks **all three vector widths (`SIMD2<Double>`, `SIMD4<Double>`, `SIMD8<Double>`)**, passing with `wErr: 0` (bit-exact cross-width identity) and `spErr: 0` (IEEE-754 special-value errors).
+- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **452,500,499** evaluations (45 ops) in `100.07 s`. Every 8-lane sample batch evaluates and cross-checks **all three vector widths (`SIMD2<Double>`, `SIMD4<Double>`, `SIMD8<Double>`)**, passing with `wErr: 0` (bit-exact cross-width identity) and `spErr: 0` (IEEE-754 special-value errors).
 - **macOS ARM64 Throughput vs Apple `<simd/simd.h>` (`135/135` across `SIMD2`, `SIMD4`, `SIMD8`):** **1.25x** geometric mean speedup in coherent sweeps (`min 0.94x`, `max 4.44x`) and **1.23x** in divergent multi-regime workloads (`min 0.91x`, `max 3.60x`), with every width passing the `>= 0.90x` gate on all 45 operations.
 - **Linux ARM64 Throughput vs Header-Inlined SLEEF `3.9.0` (`sleefinline_advsimd.h`, `-O3`) / NEON (`135/135` across `SIMD2`, `SIMD4`, `SIMD8`):** **1.82x** geometric mean speedup in coherent sweeps (**2.11x** across the 36 SLEEF-backed operations; `min 0.79x`, `max 10.01x`) and **1.96x** in divergent multi-regime workloads (**2.30x** across the 36 SLEEF-backed operations; `min 0.72x`, `max 6.49x`), with every width passing the `>= 0.70x` gate on all 45 operations. *(Against Ubuntu's default dynamically linked `libsleef.so`, the geometric mean speedup is `~2.5x`.)*
 

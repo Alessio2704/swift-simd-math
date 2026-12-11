@@ -145,10 +145,13 @@ extension SIMDUnaryOperation {
         referenceEvaluator: { mpfr_ieee754_log1p($0) },
         sampleGenerator: { count in
             let half = (count + 1) / 2
-            return MPFRDomainSamplers.stratifiedExponents(
-                seed: 0xE00A, count: half, minExp: -1074, maxExp: 1023, signed: false,
-                anchors: [0.4142135623730951]
-            )
+            var negRng = DeterministicSplitMix64(seed: 0xE10A)
+            let negExps = (-1074...(-1)).map { -negRng.nextFiniteDouble(exponent: $0) }
+            return negExps
+                + MPFRDomainSamplers.stratifiedExponents(
+                    seed: 0xE00A, count: half, minExp: -1074, maxExp: 1023, signed: false,
+                    anchors: [0.4142135623730951]
+                )
                 + MPFRDomainSamplers.uniformInterval(
                     seed: 0xE00B, count: half, low: -0.9999999999999999, high: 1.0,
                     anchors: [-0.9999999999999999, -0.2928932188134525, 0.0]

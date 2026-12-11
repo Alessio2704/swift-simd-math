@@ -1,0 +1,311 @@
+public import SwiftSIMDMathTestSupport
+
+extension SIMDBenchRunner {
+    // MARK: - Unary Benchmarks
+
+    public static func runUnaryBenchmark(
+        _ op: SIMDUnaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthUnaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
+    }
+
+    public static func runDivergentUnaryBenchmark(
+        _ op: SIMDUnaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthUnaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
+    }
+
+    public static func runWidthUnaryBenchmark(
+        _ op: SIMDUnaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        switch width {
+        case .lanes2: Self.dispatchUnary(op, mode: mode, isQuick: isQuick, as: SIMD2<Double>.self)
+        case .lanes4: Self.dispatchUnary(op, mode: mode, isQuick: isQuick, as: SIMD4<Double>.self)
+        case .lanes8: Self.dispatchUnary(op, mode: mode, isQuick: isQuick, as: SIMD8<Double>.self)
+        }
+    }
+
+    @inline(never)
+    private static func dispatchUnary<V: SIMDBenchDoubleVector>(
+        _ op: SIMDUnaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
+    ) -> SIMDBenchmarkOutcome {
+        let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
+        let expT = SIMDBenchDivergentTables.expTable
+        let logT = SIMDBenchDivergentTables.logTable
+        let unitT = SIMDBenchDivergentTables.unitSignedTable
+        let trigT = SIMDBenchDivergentTables.trigTable
+        let acoshT = SIMDBenchDivergentTables.acoshTable
+        let erfT = SIMDBenchDivergentTables.erfTable
+        let gammaT = SIMDBenchDivergentTables.gammaTable
+        func run<S: SIMDBenchUnaryKernel>(
+            _ v: SIMD8<Double>, _ t: [SIMD8<Double>], _ s: S.Type
+        ) -> SIMDBenchmarkOutcome {
+            Self.runUnaryOp(op, spec: spec, initV: v, table: t, as: V.self, swift: s)
+        }
+        return switch op {
+        case .exp: run(Self.expInput, expT, SwiftBenchExp.self)
+        case .exp2: run(Self.expInput, expT, SwiftBenchExp2.self)
+        case .exp10: run(Self.expInput, expT, SwiftBenchExp10.self)
+        case .expm1: run(Self.expInput, expT, SwiftBenchExpm1.self)
+        case .log: run(Self.logInput, logT, SwiftBenchLog.self)
+        case .log2: run(Self.logInput, logT, SwiftBenchLog2.self)
+        case .log10: run(Self.logInput, logT, SwiftBenchLog10.self)
+        case .log1p: run(Self.unitSigned, unitT, SwiftBenchLog1p.self)
+        case .sin: run(Self.trigInput, trigT, SwiftBenchSin.self)
+        case .cos: run(Self.trigInput, trigT, SwiftBenchCos.self)
+        case .tan: run(Self.trigInput, trigT, SwiftBenchTan.self)
+        case .asin: run(Self.unitSigned, unitT, SwiftBenchAsin.self)
+        case .acos: run(Self.unitSigned, unitT, SwiftBenchAcos.self)
+        case .atan: run(Self.expInput, expT, SwiftBenchAtan.self)
+        case .sinpi: run(Self.trigInput, trigT, SwiftBenchSinpi.self)
+        case .cospi: run(Self.trigInput, trigT, SwiftBenchCospi.self)
+        case .tanpi: run(Self.trigInput, trigT, SwiftBenchTanpi.self)
+        case .abs: run(Self.expInput, expT, SwiftBenchAbs.self)
+        case .cbrt: run(Self.expInput, expT, SwiftBenchCbrt.self)
+        case .sign: run(Self.expInput, expT, SwiftBenchSign.self)
+        case .fract: run(Self.expInput, expT, SwiftBenchFract.self)
+        case .sinh: run(Self.expInput, expT, SwiftBenchSinh.self)
+        case .cosh: run(Self.expInput, expT, SwiftBenchCosh.self)
+        case .tanh: run(Self.expInput, expT, SwiftBenchTanh.self)
+        case .asinh: run(Self.expInput, expT, SwiftBenchAsinh.self)
+        case .acosh: run(Self.acoshInput, acoshT, SwiftBenchAcosh.self)
+        case .atanh: run(Self.unitSigned, unitT, SwiftBenchAtanh.self)
+        case .erf: run(Self.erfInput, erfT, SwiftBenchErf.self)
+        case .erfc: run(Self.erfInput, erfT, SwiftBenchErfc.self)
+        case .tgamma: run(Self.gammaInput, gammaT, SwiftBenchTgamma.self)
+        case .lgamma: run(Self.gammaInput, gammaT, SwiftBenchLgamma.self)
+        }
+    }
+
+    @inline(never)
+    private static func runUnaryOp<V: SIMDBenchDoubleVector, S: SIMDBenchUnaryKernel>(
+        _ op: SIMDUnaryOperation,
+        spec: WidthBenchSpec,
+        initV: SIMD8<Double>,
+        table: [SIMD8<Double>],
+        as _: V.Type,
+        swift _: S.Type
+    ) -> SIMDBenchmarkOutcome {
+        let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: initV)
+        let buf = V.tableFrom8(srcTable)
+        let ref = Self.makeUnaryRefPlan(op, table: buf)
+        return Self.runTrials(spec, swiftInit: V.applyUnary(S.self, buf[0]), ref: ref) { iters in
+            Self.measureUnaryBuf(S.self, iters: iters, table: buf)
+        }
+    }
+
+    // MARK: - Binary Benchmarks
+
+    public static func runBinaryBenchmark(
+        _ op: SIMDBinaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthBinaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
+    }
+
+    public static func runDivergentBinaryBenchmark(
+        _ op: SIMDBinaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthBinaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
+    }
+
+    public static func runWidthBinaryBenchmark(
+        _ op: SIMDBinaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        switch width {
+        case .lanes2: Self.dispatchBinary(op, mode: mode, isQuick: isQuick, as: SIMD2<Double>.self)
+        case .lanes4: Self.dispatchBinary(op, mode: mode, isQuick: isQuick, as: SIMD4<Double>.self)
+        case .lanes8: Self.dispatchBinary(op, mode: mode, isQuick: isQuick, as: SIMD8<Double>.self)
+        }
+    }
+
+    @inline(never)
+    private static func dispatchBinary<V: SIMDBenchDoubleVector>(
+        _ op: SIMDBinaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
+    ) -> SIMDBenchmarkOutcome {
+        let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
+        let expT = SIMDBenchDivergentTables.expTable
+        let bT = SIMDBenchDivergentTables.binaryBTable
+        func run<S: SIMDBenchBinaryKernel>(
+            a: SIMD8<Double> = Self.expInput, b: SIMD8<Double> = Self.minMaxB,
+            aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
+            _ s: S.Type
+        ) -> SIMDBenchmarkOutcome {
+            Self.runBinaryOp(op, spec: spec, aInit: a, bInit: b, aTable: aT, bTable: bT, as: V.self, swift: s)
+        }
+        return switch op {
+        case .pow:
+            run(
+                a: Self.powBase, b: Self.powExp,
+                aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
+                SwiftBenchPow.self
+            )
+
+        case .atan2:
+            run(a: Self.trigInput, aT: SIMDBenchDivergentTables.trigTable, SwiftBenchAtan2.self)
+
+        case .hypot: run(SwiftBenchHypot.self)
+        case .min: run(SwiftBenchMin.self)
+        case .max: run(SwiftBenchMax.self)
+        case .minimum: run(SwiftBenchMinimum.self)
+        case .maximum: run(SwiftBenchMaximum.self)
+        case .step: run(SwiftBenchStep.self)
+        }
+    }
+
+    @inline(never)
+    private static func runBinaryOp<V: SIMDBenchDoubleVector, S: SIMDBenchBinaryKernel>(
+        _ op: SIMDBinaryOperation,
+        spec: WidthBenchSpec,
+        aInit: SIMD8<Double>,
+        bInit: SIMD8<Double>,
+        aTable: [SIMD8<Double>],
+        bTable: [SIMD8<Double>],
+        as _: V.Type,
+        swift _: S.Type
+    ) -> SIMDBenchmarkOutcome {
+        let srcA = spec.mode == .divergent ? aTable : SIMDBenchDivergentTables.coherentTable(from: aInit)
+        let srcB = spec.mode == .divergent ? bTable : SIMDBenchDivergentTables.constantTable(from: bInit)
+        let aBuf = V.tableFrom8(srcA)
+        let bBuf = V.tableFrom8(srcB)
+        let ref = Self.makeBinaryRefPlan(op, aTable: aBuf, bTable: bBuf)
+        return Self.runTrials(spec, swiftInit: V.applyBinary(S.self, aBuf[0], bBuf[0]), ref: ref) { iters in
+            Self.measureBinaryBuf(S.self, iters: iters, aTable: aBuf, bTable: bBuf)
+        }
+    }
+
+    // MARK: - Dual-Unary Benchmarks
+
+    public static func runDualUnaryBenchmark(
+        _ op: SIMDDualUnaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthDualUnaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
+    }
+
+    public static func runDivergentDualUnaryBenchmark(
+        _ op: SIMDDualUnaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthDualUnaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
+    }
+
+    public static func runWidthDualUnaryBenchmark(
+        _ op: SIMDDualUnaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        switch width {
+        case .lanes2: Self.dispatchDual(op, mode: mode, isQuick: isQuick, as: SIMD2<Double>.self)
+        case .lanes4: Self.dispatchDual(op, mode: mode, isQuick: isQuick, as: SIMD4<Double>.self)
+        case .lanes8: Self.dispatchDual(op, mode: mode, isQuick: isQuick, as: SIMD8<Double>.self)
+        }
+    }
+
+    @inline(never)
+    private static func dispatchDual<V: SIMDBenchDoubleVector>(
+        _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
+    ) -> SIMDBenchmarkOutcome {
+        let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
+        let trigT = SIMDBenchDivergentTables.trigTable
+        return switch op {
+        case .sincos: Self.runDualOp(op, spec: spec, table: trigT, as: V.self, swift: SwiftBenchSincos.self)
+        case .sincospi: Self.runDualOp(op, spec: spec, table: trigT, as: V.self, swift: SwiftBenchSincospi.self)
+        }
+    }
+
+    @inline(never)
+    private static func runDualOp<V: SIMDBenchDoubleVector, S: SIMDBenchUnaryKernel>(
+        _ op: SIMDDualUnaryOperation,
+        spec: WidthBenchSpec,
+        table: [SIMD8<Double>],
+        as _: V.Type,
+        swift _: S.Type
+    ) -> SIMDBenchmarkOutcome {
+        let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: Self.trigInput)
+        let buf = V.tableFrom8(srcTable)
+        let ref = Self.makeDualRefPlan(op, table: buf)
+        return Self.runTrials(spec, swiftInit: V.applyUnary(S.self, buf[0]), ref: ref) { iters in
+            Self.measureUnaryBuf(S.self, iters: iters, table: buf)
+        }
+    }
+
+    // MARK: - Ternary Benchmarks
+
+    public static func runTernaryBenchmark(
+        _ op: SIMDTernaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthTernaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
+    }
+
+    public static func runDivergentTernaryBenchmark(
+        _ op: SIMDTernaryOperation, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        Self.runWidthTernaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
+    }
+
+    public static func runWidthTernaryBenchmark(
+        _ op: SIMDTernaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
+    ) -> SIMDBenchmarkOutcome {
+        switch width {
+        case .lanes2: Self.dispatchTernary(op, mode: mode, isQuick: isQuick, as: SIMD2<Double>.self)
+        case .lanes4: Self.dispatchTernary(op, mode: mode, isQuick: isQuick, as: SIMD4<Double>.self)
+        case .lanes8: Self.dispatchTernary(op, mode: mode, isQuick: isQuick, as: SIMD8<Double>.self)
+        }
+    }
+
+    @inline(never)
+    private static func dispatchTernary<V: SIMDBenchDoubleVector>(
+        _ op: SIMDTernaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
+    ) -> SIMDBenchmarkOutcome {
+        let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
+        let lo = SIMD8<Double>(repeating: -3.0)
+        let hi = SIMD8<Double>(repeating: 4.0)
+        let expT = SIMDBenchDivergentTables.expTable
+        let loT = SIMDBenchDivergentTables.ternaryLoTable
+        let hiT = SIMDBenchDivergentTables.ternaryHiTable
+        let tT = SIMDBenchDivergentTables.ternaryTTable
+        func run<S: SIMDBenchTernaryKernel>(
+            b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
+            bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
+            _ s: S.Type
+        ) -> SIMDBenchmarkOutcome {
+            Self.runTernaryOp(
+                op, spec: spec, inputs: (Self.expInput, b, c), tables: (expT, bT, cT), as: V.self, swift: s
+            )
+        }
+        return switch op {
+        case .clamp: run(SwiftBenchClamp.self)
+        case .clampPropagating: run(SwiftBenchClampPropagating.self)
+
+        case .mix:
+            run(
+                b: Self.minMaxB, c: Self.unitTurns, bT: SIMDBenchDivergentTables.binaryBTable, cT: tT,
+                SwiftBenchMix.self
+            )
+
+        case .smoothstep: run(SwiftBenchSmoothstep.self)
+        }
+    }
+
+    @inline(never)
+    private static func runTernaryOp<V: SIMDBenchDoubleVector, S: SIMDBenchTernaryKernel>(
+        _ op: SIMDTernaryOperation,
+        spec: WidthBenchSpec,
+        inputs: (aInit: SIMD8<Double>, bInit: SIMD8<Double>, cInit: SIMD8<Double>),
+        tables: (aTable: [SIMD8<Double>], bTable: [SIMD8<Double>], cTable: [SIMD8<Double>]),
+        as _: V.Type,
+        swift _: S.Type
+    ) -> SIMDBenchmarkOutcome {
+        let srcA =
+            spec.mode == .divergent ? tables.aTable : SIMDBenchDivergentTables.coherentTable(from: inputs.aInit)
+        let srcB =
+            spec.mode == .divergent ? tables.bTable : SIMDBenchDivergentTables.constantTable(from: inputs.bInit)
+        let srcC =
+            spec.mode == .divergent ? tables.cTable : SIMDBenchDivergentTables.constantTable(from: inputs.cInit)
+        let aBuf = V.tableFrom8(srcA)
+        let bBuf = V.tableFrom8(srcB)
+        let cBuf = V.tableFrom8(srcC)
+        let ref = Self.makeTernaryRefPlan(op, aTable: aBuf, bTable: bBuf, cTable: cBuf)
+        return Self.runTrials(
+            spec, swiftInit: V.applyTernary(S.self, aBuf[0], bBuf[0], cBuf[0]), ref: ref
+        ) { iters in
+            Self.measureTernaryBuf(S.self, iters: iters, aTable: aBuf, bTable: bBuf, cTable: cBuf)
+        }
+    }
+}

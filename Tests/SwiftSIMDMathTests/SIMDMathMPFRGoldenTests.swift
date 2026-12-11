@@ -3,134 +3,57 @@ import Testing
 
 @Suite("SIMDMath Layer 5: GNU MPFR-Certified Exact Bit-Pattern Golden Corpus")
 struct SIMDMathMPFRGoldenTests {
-    @Test("Unary MPFR-certified exact bit-pattern golden vectors", arguments: SIMDUnaryOperation.allCases)
-    func verifyUnaryMPFRGoldenVectors(op: SIMDUnaryOperation) {
-        let vectors = op.mpfrGoldenVectors
-        #expect(!vectors.isEmpty, "Operation \(op.rawValue) must declare MPFR-certified golden vectors")
+    @Test(
+        "MPFR-certified exact bit-pattern golden vectors across all widths and packed batches",
+        arguments: SIMDOperation.allCases
+    )
+    func verifyMPFRGoldenVectors(op: SIMDOperation) {
+        switch op {
+        case .unary(let u):
+            Self.verifyGoldenVectors(
+                name: u.rawValue,
+                vectors: u.mpfrGoldenVectors,
+                input: { $0.input },
+                evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
+                matches: { vector, out in
+                    ieee754MatchesReference(out, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+                }
+            )
 
-        for vector in vectors {
-            let x = vector.input
-            for width in SIMDEvaluationWidth.allCases {
-                let actual: Double =
-                    switch width {
-                    case .scalar: op.evaluate(x)
+        case .binary(let b):
+            Self.verifyGoldenVectors(
+                name: b.rawValue,
+                vectors: b.mpfrGoldenVectors,
+                input: { BinaryInput(a: $0.firstInput, b: $0.secondInput) },
+                evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
+                matches: { vector, out in
+                    ieee754MatchesReference(out, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+                }
+            )
 
-                    case .vector(.lanes2): op.evaluate(SIMD2<Double>(repeating: x))[0]
-                    case .vector(.lanes4): op.evaluate(SIMD4<Double>(repeating: x))[0]
-                    case .vector(.lanes8): op.evaluate(SIMD8<Double>(repeating: x))[0]
-                    }
-                #expect(
-                    ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP),
-                    "\(op.rawValue) \(width.swiftTypeName) failed golden \(vector.label) at x=\(x): got \(actual) exp \(vector.expected)"
-                )
-            }
-        }
+        case .ternary(let t):
+            Self.verifyGoldenVectors(
+                name: t.rawValue,
+                vectors: t.mpfrGoldenVectors,
+                input: { TernaryInput(x: $0.firstInput, lower: $0.secondInput, upper: $0.thirdInput) },
+                evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
+                matches: { vector, out in
+                    ieee754MatchesReference(out, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+                }
+            )
 
-        for base in stride(from: 0, to: vectors.count, by: 8) {
-            let v8 = SIMD8((0..<8).map { vectors[(base + $0) % vectors.count].input })
-            let out8 = op.evaluate(v8)
-            let out4Lo = op.evaluate(v8.lowHalf)
-            let out4Hi = op.evaluate(v8.highHalf)
-            for lane in 0..<Swift.min(8, vectors.count - base) {
-                let vector = vectors[base + lane]
-                let lane4 = lane < 4 ? out4Lo[lane] : out4Hi[lane - 4]
-                #expect(ieee754MatchesReference(out8[lane], expectedBits: vector.expectedBits, maxULP: vector.maxULP))
-                #expect(ieee754MatchesReference(lane4, expectedBits: vector.expectedBits, maxULP: vector.maxULP))
-            }
-        }
-    }
-
-    @Test("Binary MPFR-certified exact bit-pattern golden vectors", arguments: SIMDBinaryOperation.allCases)
-    func verifyBinaryMPFRGoldenVectors(op: SIMDBinaryOperation) {
-        let vectors = op.mpfrGoldenVectors
-        #expect(!vectors.isEmpty, "Operation \(op.rawValue) must declare MPFR-certified golden vectors")
-
-        for vector in vectors {
-            let a = vector.firstInput
-            let b = vector.secondInput
-            for width in SIMDEvaluationWidth.allCases {
-                let actual: Double =
-                    switch width {
-                    case .scalar: op.evaluate(a, b)
-                    case .vector(.lanes2): op.evaluate(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
-                    case .vector(.lanes4): op.evaluate(SIMD4<Double>(repeating: a), SIMD4<Double>(repeating: b))[0]
-                    case .vector(.lanes8): op.evaluate(SIMD8<Double>(repeating: a), SIMD8<Double>(repeating: b))[0]
-                    }
-                #expect(
-                    ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP),
-                    "\(op.rawValue) \(width.swiftTypeName) failed golden \(vector.label): got \(actual) exp \(vector.expected)"
-                )
-            }
-        }
-    }
-
-    @Test("Ternary exact bit-pattern golden vectors", arguments: SIMDTernaryOperation.allCases)
-    func verifyTernaryMPFRGoldenVectors(op: SIMDTernaryOperation) {
-        let vectors = op.mpfrGoldenVectors
-        #expect(!vectors.isEmpty, "Operation \(op.rawValue) must declare exact golden vectors")
-
-        for vector in vectors {
-            let a = vector.firstInput
-            let b = vector.secondInput
-            let c = vector.thirdInput
-            for width in SIMDEvaluationWidth.allCases {
-                let actual: Double =
-                    switch width {
-                    case .scalar: op.evaluate(a, b, c)
-
-                    case .vector(.lanes2):
-                        op.evaluate(
-                            SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b), SIMD2<Double>(repeating: c))[0]
-
-                    case .vector(.lanes4):
-                        op.evaluate(
-                            SIMD4<Double>(repeating: a), SIMD4<Double>(repeating: b), SIMD4<Double>(repeating: c))[0]
-
-                    case .vector(.lanes8):
-                        op.evaluate(
-                            SIMD8<Double>(repeating: a), SIMD8<Double>(repeating: b), SIMD8<Double>(repeating: c))[0]
-                    }
-                #expect(ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP))
-            }
-        }
-    }
-
-    @Test("Dual-unary MPFR-certified exact bit-pattern golden vectors", arguments: SIMDDualUnaryOperation.allCases)
-    func verifyDualUnaryMPFRGoldenVectors(op: SIMDDualUnaryOperation) {
-        let vectors = op.mpfrGoldenVectors
-        #expect(!vectors.isEmpty, "Operation \(op.rawValue) must declare MPFR-certified golden vectors")
-
-        for vector in vectors {
-            let x = vector.input
-            for width in SIMDEvaluationWidth.allCases {
-                let pair: (first: Double, second: Double) =
-                    switch width {
-                    case .scalar: op.evaluate(x)
-
-                    case .vector(.lanes2):
-                        {
-                            let r = op.evaluate(SIMD2<Double>(repeating: x))
-                            return (r.first[0], r.second[0])
-                        }()
-
-                    case .vector(.lanes4):
-                        {
-                            let r = op.evaluate(SIMD4<Double>(repeating: x))
-                            return (r.first[0], r.second[0])
-                        }()
-
-                    case .vector(.lanes8):
-                        {
-                            let r = op.evaluate(SIMD8<Double>(repeating: x))
-                            return (r.first[0], r.second[0])
-                        }()
-                    }
-                #expect(
-                    ieee754MatchesReference(pair.first, expectedBits: vector.expectedFirstBits, maxULP: vector.maxULP))
-                #expect(
-                    ieee754MatchesReference(pair.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
-                )
-            }
+        case .dualUnary(let d):
+            Self.verifyGoldenVectors(
+                name: d.rawValue,
+                vectors: d.mpfrGoldenVectors,
+                input: { $0.input },
+                evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
+                matches: { vector, out in
+                    ieee754MatchesReference(out.first, expectedBits: vector.expectedFirstBits, maxULP: vector.maxULP)
+                        && ieee754MatchesReference(
+                            out.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
+                }
+            )
         }
     }
 
@@ -150,6 +73,43 @@ struct SIMDMathMPFRGoldenTests {
         case .binary: SIMDBinaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
         case .ternary: SIMDTernaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
         case .dualUnary: SIMDDualUnaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
+        }
+    }
+}
+
+// MARK: - Arity-Generic Golden Corpus Verification Helper
+
+extension SIMDMathMPFRGoldenTests {
+    private static func verifyGoldenVectors<Input, Output, Vector>(
+        name: String,
+        vectors: [Vector],
+        input: (Vector) -> Input,
+        evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Output],
+        matches: (Vector, Output) -> Bool
+    ) {
+        #expect(!vectors.isEmpty, "Operation \(name) must declare MPFR-certified golden vectors")
+
+        for vector in vectors {
+            let x = input(vector)
+            for width in SIMDEvaluationWidth.allCases {
+                let out = evaluateLanes(width, Array(repeating: x, count: width.laneCount))
+                #expect(matches(vector, out[0]), "\(name) \(width.swiftTypeName) failed golden vector")
+            }
+        }
+
+        let inputs = vectors.map(input)
+        let count = inputs.count
+        for vectorWidth in SIMDVectorWidth.allCases {
+            let width = SIMDEvaluationWidth.vector(vectorWidth)
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: count, by: lanes) {
+                let batch = (0..<lanes).map { inputs[(base + $0) % count] }
+                let out = evaluateLanes(width, batch)
+                for lane in 0..<lanes {
+                    let idx = (base + lane) % count
+                    #expect(matches(vectors[idx], out[lane]), "\(name) \(width.swiftTypeName) packed golden mismatch")
+                }
+            }
         }
     }
 }

@@ -1,5 +1,3 @@
-import Foundation
-import SwiftSIMDMath
 public import SwiftSIMDMathTestSupport
 
 #if canImport(Darwin)
@@ -41,73 +39,12 @@ public enum SIMDBenchRunner: Sendable {
             return DispatchTime.now().uptimeNanoseconds
         #endif
     }
+}
 
-    #if os(Linux)
-        @inline(__always)
-        static func runLinuxUnary<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            baseline: SIMDBaselineKind = .sleef,
-            initV: SIMD8<Double>,
-            table: [SIMD8<Double>],
-            swift: (V) -> V,
-            cBufLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> SIMDBenchmarkOutcome {
-            let lanes = V.benchWidth.laneCount
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: initV)
-            let buf = V.tableFrom8(srcTable)
-            let flat = V.flatten(buf)
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
-            let swiftInit = swift(buf[0])
-            var iters = probe
-            var baseInit = V.zero
-            var swiftAcc = V.zero
-            var swiftSamples: [Double] = []
-            swiftSamples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthUnaryBuf(iters: iters, table: buf, body: swift)
-                if trial == 0 {
-                    let (bi, rp) = probeCLoopBuf(
-                        lanes: lanes, probe: probe, mask: mask, flat: flat, cLoop: cBufLoop, as: V.self)
-                    baseInit = bi
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rp),
-                        probeChecksum: sa.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    swiftSamples.append(ss)
-                }
-            }
-            let (baseAcc, baseSamples) = runCLoopBufTrials(
-                lanes: lanes, iters: iters, trials: trials, mask: mask, flat: flat, cLoop: cBufLoop, as: V.self
-            )
-            return finalizeLinuxOutcome(
-                spec, baseline: baseline, iters: iters,
-                swift: (swiftInit, swiftAcc, swiftSamples), base: (baseInit, baseAcc, baseSamples)
-            )
-        }
-
-        @inline(never)
-        static func finalizeLinuxOutcome<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            baseline: SIMDBaselineKind,
-            iters: Int,
-            swift: (initial: V, acc: V, samples: [Double]),
-            base: (initial: V, acc: V, samples: [Double])
-        ) -> SIMDBenchmarkOutcome {
-            SIMDBenchParity.buildOutcome(
-                label: spec.label, baseline: baseline, iters: iters,
-                vectors: SIMDBenchParity.ParityVectors(
-                    swiftInit: swift.initial.toPadded8(), refInit: base.initial.toPadded8(),
-                    swiftAcc: swift.acc.toPadded8(), refAcc: base.acc.toPadded8()
-                ),
-                timings: medianTimingPair(Array(zip(swift.samples, base.samples))),
-                maxInitULP: 16, maxInitAbsTol: spec.maxInitAbsTol, laneCount: V.benchWidth.laneCount
-            )
-        }
-    #endif
+struct SIMDBenchRefPlan<V: SIMDBenchDoubleVector> {
+    let baseline: SIMDBaselineKind
+    let refInit: V
+    let measureRef: (Int) -> (V, Double)
 }
 protocol SIMDBenchDoubleVector: SIMD where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { get }
@@ -118,6 +55,9 @@ protocol SIMDBenchDoubleVector: SIMD where Scalar == Double {
     func toPadded8() -> SIMD8<Double>
     static func + (lhs: Self, rhs: Self) -> Self
     static func += (lhs: inout Self, rhs: Self)
+    static func applyUnary<K: SIMDBenchUnaryKernel>(_: K.Type, _ x: Self) -> Self
+    static func applyBinary<K: SIMDBenchBinaryKernel>(_: K.Type, _ a: Self, _ b: Self) -> Self
+    static func applyTernary<K: SIMDBenchTernaryKernel>(_: K.Type, _ a: Self, _ b: Self, _ c: Self) -> Self
 }
 struct WidthBenchSpec {
     let label: String
@@ -238,220 +178,101 @@ extension SIMDBenchRunner {
         return Swift.min(Swift.max(scaled, minCalibratedIters), maxCalibratedIters)
     }
 
-    #if canImport(simd)
-        @inline(__always)
-        static func runWidthUnary<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            initV: SIMD8<Double>,
-            table: [SIMD8<Double>],
-            swift: (V) -> V,
-            apple: (V) -> V
-        ) -> SIMDBenchmarkOutcome {
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: initV)
-            let buf = V.tableFrom8(srcTable)
-            let swiftInit = swift(buf[0])
-            let refInit = apple(buf[0])
-            var iters = probe
-            var swiftAcc = V.zero
-            var refAcc = V.zero
-            var samples: [(Double, Double)] = []
-            samples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthUnaryBuf(iters: iters, table: buf, body: swift)
-                let (ra, rs) = measureWidthUnaryBuf(iters: iters, table: buf, body: apple)
-                if trial == 0 {
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rs),
-                        probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    refAcc += ra
-                    samples.append((ss, rs))
-                }
+    @inline(never)
+    static func runTrials<V: SIMDBenchDoubleVector>(
+        _ spec: WidthBenchSpec,
+        swiftInit: V,
+        ref: SIMDBenchRefPlan<V>,
+        measureSwift: (Int) -> (V, Double)
+    ) -> SIMDBenchmarkOutcome {
+        let probe = spec.isQuick ? 5000 : Self.calibrationProbeIters
+        let trials = spec.isQuick ? 1 : 5
+        var iters = probe
+        var swiftAcc = V.zero
+        var refAcc = V.zero
+        var samples: [(Double, Double)] = []
+        samples.reserveCapacity(trials)
+        for trial in 0...trials {
+            let (sa, ss) = measureSwift(iters)
+            let (ra, rs) = ref.measureRef(iters)
+            if trial == 0 {
+                iters = Self.calibrateIterations(
+                    probeIters: probe, probeSec: Swift.max(ss, rs),
+                    probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
+                )
+            } else {
+                swiftAcc += sa
+                refAcc += ra
+                samples.append((ss, rs))
             }
-            return finalizeWidthOutcome(
-                spec, iters: iters,
-                swiftInit: swiftInit, refInit: refInit, swiftAcc: swiftAcc, refAcc: refAcc, samples: samples
-            )
         }
-
-        @inline(never)
-        private static func finalizeWidthOutcome<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            iters: Int,
-            swiftInit: V,
-            refInit: V,
-            swiftAcc: V,
-            refAcc: V,
-            samples: [(Double, Double)]
-        ) -> SIMDBenchmarkOutcome {
-            SIMDBenchParity.buildOutcome(
-                label: spec.label, baseline: .appleSIMD, iters: iters,
-                vectors: SIMDBenchParity.ParityVectors(
-                    swiftInit: swiftInit.toPadded8(), refInit: refInit.toPadded8(),
-                    swiftAcc: swiftAcc.toPadded8(), refAcc: refAcc.toPadded8()
-                ),
-                timings: medianTimingPair(samples), maxInitULP: 16,
-                maxInitAbsTol: spec.maxInitAbsTol, laneCount: V.benchWidth.laneCount
-            )
-        }
-    #endif
+        return SIMDBenchParity.buildOutcome(
+            label: spec.label, baseline: ref.baseline, iters: iters,
+            vectors: SIMDBenchParity.ParityVectors(
+                swiftInit: swiftInit.toPadded8(), refInit: ref.refInit.toPadded8(),
+                swiftAcc: swiftAcc.toPadded8(), refAcc: refAcc.toPadded8()
+            ),
+            timings: Self.medianTimingPair(samples), maxInitULP: 16,
+            maxInitAbsTol: spec.maxInitAbsTol, laneCount: V.benchWidth.laneCount
+        )
+    }
 
     private static let widthMeasureMask = SIMDBenchDivergentTables.tableMask
 
-    @inline(__always)
-    private static func measureWidthUnaryBuf<V: SIMDBenchDoubleVector>(
-        iters: Int, table: [V], body: (V) -> V
+    @inline(never)
+    static func measureUnaryBuf<V: SIMDBenchDoubleVector, K: SIMDBenchUnaryKernel>(
+        _: K.Type, iters: Int, table: [V]
     ) -> (V, Double) {
-        var accum = V.zero
-        let elapsed: Double = table.withUnsafeBufferPointer { buf in
-            guard let base = buf.baseAddress else { return 1.0e-9 }
-            let start = threadCPUTimeNanoseconds()
-            for idx in 0..<iters { accum += body(base[idx & widthMeasureMask]) }
-            let end = threadCPUTimeNanoseconds()
-            return end > start ? Double(end - start) / 1.0e9 : 1.0e-9
+        table.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else { return (.zero, 1.0e-9) }
+            var accum = V.zero
+            let start = Self.threadCPUTimeNanoseconds()
+            for idx in 0..<iters { accum += V.applyUnary(K.self, base[idx & Self.widthMeasureMask]) }
+            let end = Self.threadCPUTimeNanoseconds()
+            return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
         }
-        return (accum, elapsed)
     }
 
-    @inline(__always)
-    static func measureWidthBinaryBuf<V: SIMDBenchDoubleVector>(
-        iters: Int, aTable: [V], bTable: [V], body: (V, V) -> V
+    @inline(never)
+    static func measureBinaryBuf<V: SIMDBenchDoubleVector, K: SIMDBenchBinaryKernel>(
+        _: K.Type, iters: Int, aTable: [V], bTable: [V]
     ) -> (V, Double) {
-        var accum = V.zero
-        let elapsed: Double = aTable.withUnsafeBufferPointer { aBuf in
+        aTable.withUnsafeBufferPointer { aBuf in
             bTable.withUnsafeBufferPointer { bBuf in
-                guard let aBase = aBuf.baseAddress, let bBase = bBuf.baseAddress else { return 1.0e-9 }
-                let start = threadCPUTimeNanoseconds()
+                guard let aBase = aBuf.baseAddress, let bBase = bBuf.baseAddress else { return (.zero, 1.0e-9) }
+                var accum = V.zero
+                let start = Self.threadCPUTimeNanoseconds()
                 for idx in 0..<iters {
-                    let slot = idx & widthMeasureMask
-                    accum += body(aBase[slot], bBase[slot])
+                    let slot = idx & Self.widthMeasureMask
+                    accum += V.applyBinary(K.self, aBase[slot], bBase[slot])
                 }
-                let end = threadCPUTimeNanoseconds()
-                return end > start ? Double(end - start) / 1.0e9 : 1.0e-9
+                let end = Self.threadCPUTimeNanoseconds()
+                return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
             }
         }
-        return (accum, elapsed)
     }
 
-    @inline(__always)
-    static func measureWidthTernaryBuf<V: SIMDBenchDoubleVector>(
-        iters: Int, aTable: [V], bTable: [V], cTable: [V], body: (V, V, V) -> V
+    @inline(never)
+    static func measureTernaryBuf<V: SIMDBenchDoubleVector, K: SIMDBenchTernaryKernel>(
+        _: K.Type, iters: Int, aTable: [V], bTable: [V], cTable: [V]
     ) -> (V, Double) {
-        var accum = V.zero
-        let elapsed: Double = aTable.withUnsafeBufferPointer { aBuf in
+        aTable.withUnsafeBufferPointer { aBuf in
             bTable.withUnsafeBufferPointer { bBuf in
                 cTable.withUnsafeBufferPointer { cBuf in
                     guard let aBase = aBuf.baseAddress, let bBase = bBuf.baseAddress, let cBase = cBuf.baseAddress
-                    else { return 1.0e-9 }
-                    let start = threadCPUTimeNanoseconds()
+                    else { return (.zero, 1.0e-9) }
+                    var accum = V.zero
+                    let start = Self.threadCPUTimeNanoseconds()
                     for idx in 0..<iters {
-                        let slot = idx & widthMeasureMask
-                        accum += body(aBase[slot], bBase[slot], cBase[slot])
+                        let slot = idx & Self.widthMeasureMask
+                        accum += V.applyTernary(K.self, aBase[slot], bBase[slot], cBase[slot])
                     }
-                    let end = threadCPUTimeNanoseconds()
-                    return end > start ? Double(end - start) / 1.0e9 : 1.0e-9
+                    let end = Self.threadCPUTimeNanoseconds()
+                    return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
                 }
             }
         }
-        return (accum, elapsed)
     }
-
-    #if canImport(simd)
-        @inline(__always)
-        static func runWidthBinary<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            aInit: SIMD8<Double>,
-            bInit: SIMD8<Double>,
-            aTable: [SIMD8<Double>],
-            bTable: [SIMD8<Double>],
-            swift: (V, V) -> V,
-            apple: (V, V) -> V
-        ) -> SIMDBenchmarkOutcome {
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let srcA = spec.mode == .divergent ? aTable : SIMDBenchDivergentTables.coherentTable(from: aInit)
-            let srcB = spec.mode == .divergent ? bTable : SIMDBenchDivergentTables.constantTable(from: bInit)
-            let aBuf = V.tableFrom8(srcA)
-            let bBuf = V.tableFrom8(srcB)
-            let swiftInit = swift(aBuf[0], bBuf[0])
-            let refInit = apple(aBuf[0], bBuf[0])
-            var iters = probe
-            var swiftAcc = V.zero
-            var refAcc = V.zero
-            var samples: [(Double, Double)] = []
-            samples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthBinaryBuf(iters: iters, aTable: aBuf, bTable: bBuf, body: swift)
-                let (ra, rs) = measureWidthBinaryBuf(iters: iters, aTable: aBuf, bTable: bBuf, body: apple)
-                if trial == 0 {
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rs),
-                        probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    refAcc += ra
-                    samples.append((ss, rs))
-                }
-            }
-            return finalizeWidthOutcome(
-                spec, iters: iters,
-                swiftInit: swiftInit, refInit: refInit, swiftAcc: swiftAcc, refAcc: refAcc, samples: samples
-            )
-        }
-
-        @inline(__always)
-        static func runWidthTernary<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            inputs: (aInit: SIMD8<Double>, bInit: SIMD8<Double>, cInit: SIMD8<Double>),
-            tables: (aTable: [SIMD8<Double>], bTable: [SIMD8<Double>], cTable: [SIMD8<Double>]),
-            swift: (V, V, V) -> V,
-            apple: (V, V, V) -> V
-        ) -> SIMDBenchmarkOutcome {
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let srcA =
-                spec.mode == .divergent ? tables.aTable : SIMDBenchDivergentTables.coherentTable(from: inputs.aInit)
-            let srcB =
-                spec.mode == .divergent ? tables.bTable : SIMDBenchDivergentTables.constantTable(from: inputs.bInit)
-            let srcC =
-                spec.mode == .divergent ? tables.cTable : SIMDBenchDivergentTables.constantTable(from: inputs.cInit)
-            let aBuf = V.tableFrom8(srcA)
-            let bBuf = V.tableFrom8(srcB)
-            let cBuf = V.tableFrom8(srcC)
-            let swiftInit = swift(aBuf[0], bBuf[0], cBuf[0])
-            let refInit = apple(aBuf[0], bBuf[0], cBuf[0])
-            var iters = probe
-            var swiftAcc = V.zero
-            var refAcc = V.zero
-            var samples: [(Double, Double)] = []
-            samples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthTernaryBuf(
-                    iters: iters, aTable: aBuf, bTable: bBuf, cTable: cBuf, body: swift)
-                let (ra, rs) = measureWidthTernaryBuf(
-                    iters: iters, aTable: aBuf, bTable: bBuf, cTable: cBuf, body: apple)
-                if trial == 0 {
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rs),
-                        probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    refAcc += ra
-                    samples.append((ss, rs))
-                }
-            }
-            return finalizeWidthOutcome(
-                spec, iters: iters,
-                swiftInit: swiftInit, refInit: refInit, swiftAcc: swiftAcc, refAcc: refAcc, samples: samples
-            )
-        }
-    #endif
 }
 
 extension SIMDBenchDoubleVector {
@@ -478,12 +299,26 @@ extension SIMD2: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes2 }
     static func from8(_ v: SIMD8<Double>) -> Self { v.lowHalf.lowHalf }
     func toPadded8() -> SIMD8<Double> { SIMD8(lowHalf: SIMD4(lowHalf: self, highHalf: .zero), highHalf: .zero) }
+    @inline(__always) static func applyUnary<K: SIMDBenchUnaryKernel>(_: K.Type, _ x: Self) -> Self { K.apply(x) }
+    @inline(__always)
+    static func applyBinary<K: SIMDBenchBinaryKernel>(_: K.Type, _ a: Self, _ b: Self) -> Self { K.apply(a, b) }
+    @inline(__always)
+    static func applyTernary<K: SIMDBenchTernaryKernel>(
+        _: K.Type, _ a: Self, _ b: Self, _ c: Self
+    ) -> Self { K.apply(a, b, c) }
 }
 
 extension SIMD4: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes4 }
     static func from8(_ v: SIMD8<Double>) -> Self { v.lowHalf }
     func toPadded8() -> SIMD8<Double> { SIMD8(lowHalf: self, highHalf: .zero) }
+    @inline(__always) static func applyUnary<K: SIMDBenchUnaryKernel>(_: K.Type, _ x: Self) -> Self { K.apply(x) }
+    @inline(__always)
+    static func applyBinary<K: SIMDBenchBinaryKernel>(_: K.Type, _ a: Self, _ b: Self) -> Self { K.apply(a, b) }
+    @inline(__always)
+    static func applyTernary<K: SIMDBenchTernaryKernel>(
+        _: K.Type, _ a: Self, _ b: Self, _ c: Self
+    ) -> Self { K.apply(a, b, c) }
 }
 
 extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
@@ -491,4 +326,11 @@ extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
     static func from8(_ v: SIMD8<Double>) -> Self { v }
     static func tableFrom8(_ t: [SIMD8<Double>]) -> [Self] { t }
     func toPadded8() -> SIMD8<Double> { self }
+    @inline(__always) static func applyUnary<K: SIMDBenchUnaryKernel>(_: K.Type, _ x: Self) -> Self { K.apply(x) }
+    @inline(__always)
+    static func applyBinary<K: SIMDBenchBinaryKernel>(_: K.Type, _ a: Self, _ b: Self) -> Self { K.apply(a, b) }
+    @inline(__always)
+    static func applyTernary<K: SIMDBenchTernaryKernel>(
+        _: K.Type, _ a: Self, _ b: Self, _ c: Self
+    ) -> Self { K.apply(a, b, c) }
 }

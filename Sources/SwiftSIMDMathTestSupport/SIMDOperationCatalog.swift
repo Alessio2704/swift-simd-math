@@ -89,6 +89,35 @@ public enum SIMDOperationCategory: String, CaseIterable, Sendable {
     }
 }
 
+/// Exhaustive catalog of every public operation exported by `SIMDMath`,
+/// composing all four arity catalogs into a single compile-time exhaustive enum.
+public enum SIMDOperation: CaseIterable, Hashable, Sendable, CustomStringConvertible {
+    case unary(SIMDUnaryOperation)
+    case binary(SIMDBinaryOperation)
+    case ternary(SIMDTernaryOperation)
+    case dualUnary(SIMDDualUnaryOperation)
+
+    public static let allCases: [Self] = SIMDOperationCategory.allCases.flatMap { category in
+        switch category {
+        case .unary: SIMDUnaryOperation.allCases.map(Self.unary)
+        case .binary: SIMDBinaryOperation.allCases.map(Self.binary)
+        case .ternary: SIMDTernaryOperation.allCases.map(Self.ternary)
+        case .dualUnary: SIMDDualUnaryOperation.allCases.map(Self.dualUnary)
+        }
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .unary(let op): op.rawValue
+        case .binary(let op): op.rawValue
+        case .ternary(let op): op.rawValue
+        case .dualUnary(let op): op.rawValue
+        }
+    }
+
+    public var description: String { rawValue }
+}
+
 // MARK: - Single-Source-of-Truth Compile-Time Exhaustive SIMD Unary Operation Catalog
 
 /// Exhaustive catalog of every unary operation exported by `SIMDMath`.

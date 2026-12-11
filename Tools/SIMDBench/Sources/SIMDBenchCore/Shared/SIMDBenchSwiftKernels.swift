@@ -1,0 +1,384 @@
+import SwiftSIMDMath
+
+protocol SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double>
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double>
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double>
+}
+
+protocol SIMDBenchBinaryKernel {
+    @inline(__always) static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double>
+    @inline(__always) static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double>
+    @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double>
+}
+
+protocol SIMDBenchTernaryKernel {
+    @inline(__always) static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>) -> SIMD2<Double>
+    @inline(__always) static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ c: SIMD4<Double>) -> SIMD4<Double>
+    @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double>
+}
+
+// MARK: - Unary SwiftSIMDMath Kernels
+
+enum SwiftBenchExp: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.exp(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.exp(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.exp(x) }
+}
+
+enum SwiftBenchExp2: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.exp2(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.exp2(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.exp2(x) }
+}
+
+enum SwiftBenchExp10: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.exp10(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.exp10(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.exp10(x) }
+}
+
+enum SwiftBenchExpm1: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.expm1(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.expm1(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.expm1(x) }
+}
+
+enum SwiftBenchLog: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.log(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.log(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.log(x) }
+}
+
+enum SwiftBenchLog2: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.log2(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.log2(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.log2(x) }
+}
+
+enum SwiftBenchLog10: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.log10(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.log10(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.log10(x) }
+}
+
+enum SwiftBenchLog1p: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.log1p(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.log1p(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.log1p(x) }
+}
+
+enum SwiftBenchSin: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.sin(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.sin(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.sin(x) }
+}
+
+enum SwiftBenchCos: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.cos(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.cos(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.cos(x) }
+}
+
+enum SwiftBenchTan: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.tan(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.tan(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.tan(x) }
+}
+
+enum SwiftBenchAsin: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.asin(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.asin(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.asin(x) }
+}
+
+enum SwiftBenchAcos: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.acos(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.acos(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.acos(x) }
+}
+
+enum SwiftBenchAtan: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.atan(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.atan(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.atan(x) }
+}
+
+enum SwiftBenchSinpi: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.sinpi(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.sinpi(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.sinpi(x) }
+}
+
+enum SwiftBenchCospi: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.cospi(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.cospi(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.cospi(x) }
+}
+
+enum SwiftBenchTanpi: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.tanpi(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.tanpi(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.tanpi(x) }
+}
+
+enum SwiftBenchAbs: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.abs(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.abs(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.abs(x) }
+}
+
+enum SwiftBenchCbrt: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.cbrt(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.cbrt(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.cbrt(x) }
+}
+
+enum SwiftBenchSign: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.sign(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.sign(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.sign(x) }
+}
+
+enum SwiftBenchFract: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.fract(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.fract(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.fract(x) }
+}
+
+enum SwiftBenchSinh: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.sinh(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.sinh(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.sinh(x) }
+}
+
+enum SwiftBenchCosh: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.cosh(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.cosh(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.cosh(x) }
+}
+
+enum SwiftBenchTanh: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.tanh(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.tanh(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.tanh(x) }
+}
+
+enum SwiftBenchAsinh: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.asinh(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.asinh(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.asinh(x) }
+}
+
+enum SwiftBenchAcosh: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.acosh(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.acosh(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.acosh(x) }
+}
+
+enum SwiftBenchAtanh: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.atanh(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.atanh(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.atanh(x) }
+}
+
+enum SwiftBenchErf: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.erf(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.erf(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.erf(x) }
+}
+
+enum SwiftBenchErfc: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.erfc(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.erfc(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.erfc(x) }
+}
+
+enum SwiftBenchTgamma: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.tgamma(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.tgamma(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.tgamma(x) }
+}
+
+enum SwiftBenchLgamma: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.lgamma(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.lgamma(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.lgamma(x) }
+}
+
+// MARK: - Dual-Unary SwiftSIMDMath Kernels
+
+enum SwiftBenchSincos: SIMDBenchUnaryKernel {
+    @inline(__always)
+    static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let (s, c) = SIMDMath.sincos(x)
+        return s + c
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        let (s, c) = SIMDMath.sincos(x)
+        return s + c
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        let (s, c) = SIMDMath.sincos(x)
+        return s + c
+    }
+}
+
+enum SwiftBenchSincospi: SIMDBenchUnaryKernel {
+    @inline(__always)
+    static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let (s, c) = SIMDMath.sincospi(x)
+        return s + c
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        let (s, c) = SIMDMath.sincospi(x)
+        return s + c
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        let (s, c) = SIMDMath.sincospi(x)
+        return s + c
+    }
+}
+
+// MARK: - Binary SwiftSIMDMath Kernels
+
+enum SwiftBenchPow: SIMDBenchBinaryKernel {
+    @inline(__always) static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.pow(a, b) }
+    @inline(__always) static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.pow(a, b) }
+    @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.pow(a, b) }
+}
+
+enum SwiftBenchAtan2: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.atan2(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.atan2(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.atan2(a, b) }
+}
+
+enum SwiftBenchHypot: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.hypot(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.hypot(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.hypot(a, b) }
+}
+
+enum SwiftBenchMin: SIMDBenchBinaryKernel {
+    @inline(__always) static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.min(a, b) }
+    @inline(__always) static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.min(a, b) }
+    @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.min(a, b) }
+}
+
+enum SwiftBenchMax: SIMDBenchBinaryKernel {
+    @inline(__always) static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.max(a, b) }
+    @inline(__always) static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.max(a, b) }
+    @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.max(a, b) }
+}
+
+enum SwiftBenchMinimum: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.minimum(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.minimum(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.minimum(a, b) }
+}
+
+enum SwiftBenchMaximum: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.maximum(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.maximum(a, b) }
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.maximum(a, b) }
+}
+
+enum SwiftBenchStep: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.step(a, edge: b) }
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.step(a, edge: b) }
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.step(a, edge: b) }
+}
+
+// MARK: - Ternary SwiftSIMDMath Kernels
+
+enum SwiftBenchClamp: SIMDBenchTernaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.clamp(a, min: b, max: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ c: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.clamp(a, min: b, max: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.clamp(a, min: b, max: c)
+    }
+}
+
+enum SwiftBenchClampPropagating: SIMDBenchTernaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.clampPropagating(a, min: b, max: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ c: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.clampPropagating(a, min: b, max: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.clampPropagating(a, min: b, max: c)
+    }
+}
+
+enum SwiftBenchMix: SIMDBenchTernaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.mix(a, b, t: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ c: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.mix(a, b, t: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.mix(a, b, t: c)
+    }
+}
+
+enum SwiftBenchSmoothstep: SIMDBenchTernaryKernel {
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.smoothstep(a, edge0: b, edge1: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ c: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.smoothstep(a, edge0: b, edge1: c)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.smoothstep(a, edge0: b, edge1: c)
+    }
+}

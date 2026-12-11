@@ -139,12 +139,24 @@ package struct DeterministicSplitMix64: Sendable {
     mutating func nextExponentDouble(minExp: Int, maxExp: Int, signed: Bool) -> Double {
         let span = UInt64(maxExp - minExp + 1)
         let exp = minExp + Int(nextUInt64() % span)
-        let mantissa = 1.0 + nextUnitDouble()
-        let magnitude = Double(sign: .plus, exponent: exp, significand: mantissa)
+        let magnitude = nextFiniteDouble(exponent: exp)
         if signed, (nextUInt64() & 1) != 0 {
             return -magnitude
         }
         return magnitude
+    }
+
+    package mutating func nextSignificand() -> Double {
+        1.0 + Double(nextUInt64() >> 12) * 0x1.0p-52
+    }
+
+    package mutating func nextFiniteDouble(exponent exp: Int) -> Double {
+        if exp < -1022 {
+            let subBit = Swift.max(0, Swift.min(51, exp + 1074))
+            let lead = UInt64(1) << subBit
+            return Double(bitPattern: lead | (nextUInt64() & (lead - 1)))
+        }
+        return Double(sign: .plus, exponent: exp, significand: nextSignificand())
     }
 }
 

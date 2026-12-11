@@ -170,6 +170,9 @@ struct SIMDMathTestHarnessSelfTests {
             #expect(category.operationNames.count == category.operationCount)
             #expect(Set(category.operationNames).count == category.operationCount)
         }
+        #expect(SIMDOperation.allCases.count == SIMDOperationCategory.totalOperationCount)
+        #expect(SIMDOperation.allCases.map(\.rawValue) == SIMDOperationCategory.allCases.flatMap(\.operationNames))
+        #expect(SIMDOperation.allCases.allSatisfy { $0.description == $0.rawValue })
 
         let laneCounts = SIMDVectorWidth.allCases.map(\.laneCount)
         #expect(Set(laneCounts).count == SIMDVectorWidth.allCases.count)

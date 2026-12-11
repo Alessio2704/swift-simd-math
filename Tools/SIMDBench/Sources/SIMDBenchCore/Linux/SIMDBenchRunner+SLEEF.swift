@@ -1,689 +1,246 @@
 #if os(Linux)
     import CSLEEFBridge
-    import Foundation
-    import SwiftSIMDMath
-    public import SwiftSIMDMathTestSupport
+    import SwiftSIMDMathTestSupport
 
     extension SIMDBenchRunner {
-        public static func runUnaryBenchmark(
-            _ op: SIMDUnaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthUnaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
-        }
-
-        public static func runDivergentUnaryBenchmark(
-            _ op: SIMDUnaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthUnaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
-        }
-
-        public static func runWidthUnaryBenchmark(
-            _ op: SIMDUnaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            switch width {
-            case .lanes2: return runSLEEFUnary2(op, mode: mode, isQuick: isQuick)
-            case .lanes4: return runSLEEFUnary4(op, mode: mode, isQuick: isQuick)
-            case .lanes8: return runSLEEFUnary8(op, mode: mode, isQuick: isQuick)
-            }
-        }
-
-        @inline(__always)
-        private static func runSLEEFUnary2(
-            _ op: SIMDUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let expT = SIMDBenchDivergentTables.expTable
-            let logT = SIMDBenchDivergentTables.logTable
-            let unitT = SIMDBenchDivergentTables.unitSignedTable
-            let trigT = SIMDBenchDivergentTables.trigTable
-            let acoshT = SIMDBenchDivergentTables.acoshTable
-            let erfT = SIMDBenchDivergentTables.erfTable
-            let gammaT = SIMDBenchDivergentTables.gammaTable
-            @inline(__always)
-            func run(
-                _ v: SIMD8<Double>, _ t: [SIMD8<Double>], baseline: SIMDBaselineKind = .sleef,
-                _ s: (SIMD2<Double>) -> SIMD2<Double>,
-                _ cb: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxUnary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    baseline: baseline, initV: v, table: t, swift: s, cBufLoop: cb
-                )
-            }
-            return switch op {
-            case .exp: run(expInput, expT, { SIMDMath.exp($0) }, sleef_bench_buf_exp)
-            case .exp2: run(expInput, expT, { SIMDMath.exp2($0) }, sleef_bench_buf_exp2)
-            case .exp10: run(expInput, expT, { SIMDMath.exp10($0) }, sleef_bench_buf_exp10)
-            case .expm1: run(expInput, expT, { SIMDMath.expm1($0) }, sleef_bench_buf_expm1)
-            case .log: run(logInput, logT, { SIMDMath.log($0) }, sleef_bench_buf_log)
-            case .log2: run(logInput, logT, { SIMDMath.log2($0) }, sleef_bench_buf_log2)
-            case .log10: run(logInput, logT, { SIMDMath.log10($0) }, sleef_bench_buf_log10)
-            case .log1p: run(unitSigned, unitT, { SIMDMath.log1p($0) }, sleef_bench_buf_log1p)
-            case .sin: run(trigInput, trigT, { SIMDMath.sin($0) }, sleef_bench_buf_sin)
-            case .cos: run(trigInput, trigT, { SIMDMath.cos($0) }, sleef_bench_buf_cos)
-            case .tan: run(trigInput, trigT, { SIMDMath.tan($0) }, sleef_bench_buf_tan)
-            case .asin: run(unitSigned, unitT, { SIMDMath.asin($0) }, sleef_bench_buf_asin)
-            case .acos: run(unitSigned, unitT, { SIMDMath.acos($0) }, sleef_bench_buf_acos)
-            case .atan: run(expInput, expT, { SIMDMath.atan($0) }, sleef_bench_buf_atan)
-            case .sinpi: run(trigInput, trigT, { SIMDMath.sinpi($0) }, sleef_bench_buf_sinpi)
-            case .cospi: run(trigInput, trigT, { SIMDMath.cospi($0) }, sleef_bench_buf_cospi)
-            case .tanpi: run(trigInput, trigT, { SIMDMath.tanpi($0) }, sleef_bench_buf_tanpi)
-            case .abs: run(expInput, expT, { SIMDMath.abs($0) }, sleef_bench_buf_abs)
-            case .cbrt: run(expInput, expT, { SIMDMath.cbrt($0) }, sleef_bench_buf_cbrt)
-
-            case .sign:
-                run(
-                    expInput, expT, baseline: .neon, { SIMDMath.sign($0) }, sleef_bench_buf_sign)
-
-            case .fract:
-                run(
-                    expInput, expT, baseline: .neon, { SIMDMath.fract($0) }, sleef_bench_buf_fract)
-
-            case .sinh: run(expInput, expT, { SIMDMath.sinh($0) }, sleef_bench_buf_sinh)
-            case .cosh: run(expInput, expT, { SIMDMath.cosh($0) }, sleef_bench_buf_cosh)
-            case .tanh: run(expInput, expT, { SIMDMath.tanh($0) }, sleef_bench_buf_tanh)
-            case .asinh: run(expInput, expT, { SIMDMath.asinh($0) }, sleef_bench_buf_asinh)
-            case .acosh: run(acoshInput, acoshT, { SIMDMath.acosh($0) }, sleef_bench_buf_acosh)
-            case .atanh: run(unitSigned, unitT, { SIMDMath.atanh($0) }, sleef_bench_buf_atanh)
-            case .erf: run(erfInput, erfT, { SIMDMath.erf($0) }, sleef_bench_buf_erf)
-            case .erfc: run(erfInput, erfT, { SIMDMath.erfc($0) }, sleef_bench_buf_erfc)
-
-            case .tgamma:
-                run(
-                    gammaInput, gammaT, { SIMDMath.tgamma($0) }, sleef_bench_buf_tgamma)
-
-            case .lgamma:
-                run(
-                    gammaInput, gammaT, { SIMDMath.lgamma($0) }, sleef_bench_buf_lgamma)
-            }
-        }
-
-        @inline(__always)
-        private static func runSLEEFUnary4(
-            _ op: SIMDUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let expT = SIMDBenchDivergentTables.expTable
-            let logT = SIMDBenchDivergentTables.logTable
-            let unitT = SIMDBenchDivergentTables.unitSignedTable
-            let trigT = SIMDBenchDivergentTables.trigTable
-            let acoshT = SIMDBenchDivergentTables.acoshTable
-            let erfT = SIMDBenchDivergentTables.erfTable
-            let gammaT = SIMDBenchDivergentTables.gammaTable
-            @inline(__always)
-            func run(
-                _ v: SIMD8<Double>, _ t: [SIMD8<Double>], baseline: SIMDBaselineKind = .sleef,
-                _ s: (SIMD4<Double>) -> SIMD4<Double>,
-                _ cb: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxUnary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    baseline: baseline, initV: v, table: t, swift: s, cBufLoop: cb
-                )
-            }
-            return switch op {
-            case .exp: run(expInput, expT, { SIMDMath.exp($0) }, sleef_bench_buf_exp)
-            case .exp2: run(expInput, expT, { SIMDMath.exp2($0) }, sleef_bench_buf_exp2)
-            case .exp10: run(expInput, expT, { SIMDMath.exp10($0) }, sleef_bench_buf_exp10)
-            case .expm1: run(expInput, expT, { SIMDMath.expm1($0) }, sleef_bench_buf_expm1)
-            case .log: run(logInput, logT, { SIMDMath.log($0) }, sleef_bench_buf_log)
-            case .log2: run(logInput, logT, { SIMDMath.log2($0) }, sleef_bench_buf_log2)
-            case .log10: run(logInput, logT, { SIMDMath.log10($0) }, sleef_bench_buf_log10)
-            case .log1p: run(unitSigned, unitT, { SIMDMath.log1p($0) }, sleef_bench_buf_log1p)
-            case .sin: run(trigInput, trigT, { SIMDMath.sin($0) }, sleef_bench_buf_sin)
-            case .cos: run(trigInput, trigT, { SIMDMath.cos($0) }, sleef_bench_buf_cos)
-            case .tan: run(trigInput, trigT, { SIMDMath.tan($0) }, sleef_bench_buf_tan)
-            case .asin: run(unitSigned, unitT, { SIMDMath.asin($0) }, sleef_bench_buf_asin)
-            case .acos: run(unitSigned, unitT, { SIMDMath.acos($0) }, sleef_bench_buf_acos)
-            case .atan: run(expInput, expT, { SIMDMath.atan($0) }, sleef_bench_buf_atan)
-            case .sinpi: run(trigInput, trigT, { SIMDMath.sinpi($0) }, sleef_bench_buf_sinpi)
-            case .cospi: run(trigInput, trigT, { SIMDMath.cospi($0) }, sleef_bench_buf_cospi)
-            case .tanpi: run(trigInput, trigT, { SIMDMath.tanpi($0) }, sleef_bench_buf_tanpi)
-            case .abs: run(expInput, expT, { SIMDMath.abs($0) }, sleef_bench_buf_abs)
-            case .cbrt: run(expInput, expT, { SIMDMath.cbrt($0) }, sleef_bench_buf_cbrt)
-
-            case .sign:
-                run(
-                    expInput, expT, baseline: .neon, { SIMDMath.sign($0) }, sleef_bench_buf_sign)
-
-            case .fract:
-                run(
-                    expInput, expT, baseline: .neon, { SIMDMath.fract($0) }, sleef_bench_buf_fract)
-
-            case .sinh: run(expInput, expT, { SIMDMath.sinh($0) }, sleef_bench_buf_sinh)
-            case .cosh: run(expInput, expT, { SIMDMath.cosh($0) }, sleef_bench_buf_cosh)
-            case .tanh: run(expInput, expT, { SIMDMath.tanh($0) }, sleef_bench_buf_tanh)
-            case .asinh: run(expInput, expT, { SIMDMath.asinh($0) }, sleef_bench_buf_asinh)
-            case .acosh: run(acoshInput, acoshT, { SIMDMath.acosh($0) }, sleef_bench_buf_acosh)
-            case .atanh: run(unitSigned, unitT, { SIMDMath.atanh($0) }, sleef_bench_buf_atanh)
-            case .erf: run(erfInput, erfT, { SIMDMath.erf($0) }, sleef_bench_buf_erf)
-            case .erfc: run(erfInput, erfT, { SIMDMath.erfc($0) }, sleef_bench_buf_erfc)
-
-            case .tgamma:
-                run(
-                    gammaInput, gammaT, { SIMDMath.tgamma($0) }, sleef_bench_buf_tgamma)
-
-            case .lgamma:
-                run(
-                    gammaInput, gammaT, { SIMDMath.lgamma($0) }, sleef_bench_buf_lgamma)
-            }
-        }
-
-        @inline(__always)
-        private static func runSLEEFUnary8(
-            _ op: SIMDUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let expT = SIMDBenchDivergentTables.expTable
-            let logT = SIMDBenchDivergentTables.logTable
-            let unitT = SIMDBenchDivergentTables.unitSignedTable
-            let trigT = SIMDBenchDivergentTables.trigTable
-            let acoshT = SIMDBenchDivergentTables.acoshTable
-            let erfT = SIMDBenchDivergentTables.erfTable
-            let gammaT = SIMDBenchDivergentTables.gammaTable
-            @inline(__always)
-            func run(
-                _ v: SIMD8<Double>, _ t: [SIMD8<Double>], baseline: SIMDBaselineKind = .sleef,
-                _ s: (SIMD8<Double>) -> SIMD8<Double>,
-                _ cb: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxUnary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    baseline: baseline, initV: v, table: t, swift: s, cBufLoop: cb
-                )
-            }
-            return switch op {
-            case .exp: run(expInput, expT, { SIMDMath.exp($0) }, sleef_bench_buf_exp)
-            case .exp2: run(expInput, expT, { SIMDMath.exp2($0) }, sleef_bench_buf_exp2)
-            case .exp10: run(expInput, expT, { SIMDMath.exp10($0) }, sleef_bench_buf_exp10)
-            case .expm1: run(expInput, expT, { SIMDMath.expm1($0) }, sleef_bench_buf_expm1)
-            case .log: run(logInput, logT, { SIMDMath.log($0) }, sleef_bench_buf_log)
-            case .log2: run(logInput, logT, { SIMDMath.log2($0) }, sleef_bench_buf_log2)
-            case .log10: run(logInput, logT, { SIMDMath.log10($0) }, sleef_bench_buf_log10)
-            case .log1p: run(unitSigned, unitT, { SIMDMath.log1p($0) }, sleef_bench_buf_log1p)
-            case .sin: run(trigInput, trigT, { SIMDMath.sin($0) }, sleef_bench_buf_sin)
-            case .cos: run(trigInput, trigT, { SIMDMath.cos($0) }, sleef_bench_buf_cos)
-            case .tan: run(trigInput, trigT, { SIMDMath.tan($0) }, sleef_bench_buf_tan)
-            case .asin: run(unitSigned, unitT, { SIMDMath.asin($0) }, sleef_bench_buf_asin)
-            case .acos: run(unitSigned, unitT, { SIMDMath.acos($0) }, sleef_bench_buf_acos)
-            case .atan: run(expInput, expT, { SIMDMath.atan($0) }, sleef_bench_buf_atan)
-            case .sinpi: run(trigInput, trigT, { SIMDMath.sinpi($0) }, sleef_bench_buf_sinpi)
-            case .cospi: run(trigInput, trigT, { SIMDMath.cospi($0) }, sleef_bench_buf_cospi)
-            case .tanpi: run(trigInput, trigT, { SIMDMath.tanpi($0) }, sleef_bench_buf_tanpi)
-            case .abs: run(expInput, expT, { SIMDMath.abs($0) }, sleef_bench_buf_abs)
-            case .cbrt: run(expInput, expT, { SIMDMath.cbrt($0) }, sleef_bench_buf_cbrt)
-
-            case .sign:
-                run(
-                    expInput, expT, baseline: .neon, { SIMDMath.sign($0) }, sleef_bench_buf_sign
-                )
-
-            case .fract:
-                run(
-                    expInput, expT, baseline: .neon, { SIMDMath.fract($0) }, sleef_bench_buf_fract
-                )
-
-            case .sinh: run(expInput, expT, { SIMDMath.sinh($0) }, sleef_bench_buf_sinh)
-            case .cosh: run(expInput, expT, { SIMDMath.cosh($0) }, sleef_bench_buf_cosh)
-            case .tanh: run(expInput, expT, { SIMDMath.tanh($0) }, sleef_bench_buf_tanh)
-            case .asinh: run(expInput, expT, { SIMDMath.asinh($0) }, sleef_bench_buf_asinh)
-            case .acosh: run(acoshInput, acoshT, { SIMDMath.acosh($0) }, sleef_bench_buf_acosh)
-            case .atanh: run(unitSigned, unitT, { SIMDMath.atanh($0) }, sleef_bench_buf_atanh)
-            case .erf: run(erfInput, erfT, { SIMDMath.erf($0) }, sleef_bench_buf_erf)
-            case .erfc: run(erfInput, erfT, { SIMDMath.erfc($0) }, sleef_bench_buf_erfc)
-
-            case .tgamma:
-                run(
-                    gammaInput, gammaT, { SIMDMath.tgamma($0) }, sleef_bench_buf_tgamma)
-
-            case .lgamma:
-                run(
-                    gammaInput, gammaT, { SIMDMath.lgamma($0) }, sleef_bench_buf_lgamma)
-            }
-        }
-
-        public static func runBinaryBenchmark(
-            _ op: SIMDBinaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthBinaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
-        }
-
-        public static func runDivergentBinaryBenchmark(
-            _ op: SIMDBinaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthBinaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
-        }
-
-        public static func runWidthBinaryBenchmark(
-            _ op: SIMDBinaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            switch width {
-            case .lanes2: return runSLEEFBinary2(op, mode: mode, isQuick: isQuick)
-            case .lanes4: return runSLEEFBinary4(op, mode: mode, isQuick: isQuick)
-            case .lanes8: return runSLEEFBinary8(op, mode: mode, isQuick: isQuick)
-            }
-        }
-
-        private static func runSLEEFBinary2(
-            _ op: SIMDBinaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let expT = SIMDBenchDivergentTables.expTable
-            let bT = SIMDBenchDivergentTables.binaryBTable
-            @inline(__always)
-            func run(
+        static func makeUnaryRefPlan<V: SIMDBenchDoubleVector>(
+            _ op: SIMDUnaryOperation, table: [V]
+        ) -> SIMDBenchRefPlan<V> {
+            let flat = V.flatten(table)
+            func ref(
                 baseline: SIMDBaselineKind = .sleef,
-                a: SIMD8<Double> = expInput, b: SIMD8<Double> = minMaxB,
-                aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
-                _ s: (SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>,
-                _ cb: (
-                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
-                ) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxBinary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    baseline: baseline, aInit: a, bInit: b, aTable: aT, bTable: bT,
-                    swift: s, cBufLoop: cb
-                )
+                _ cb: @escaping (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
+            ) -> SIMDBenchRefPlan<V> {
+                Self.sleefUnaryRefPlan(baseline: baseline, flat: flat, cLoop: cb, as: V.self)
             }
             return switch op {
-            case .pow:
-                run(
-                    a: powBase, b: powExp,
-                    aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
-                    { SIMDMath.pow($0, $1) }, sleef_bench_buf_pow
-                )
-
-            case .atan2:
-                run(
-                    a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
-                    { SIMDMath.atan2($0, $1) }, sleef_bench_buf_atan2
-                )
-
-            case .hypot: run({ SIMDMath.hypot($0, $1) }, sleef_bench_buf_hypot)
-            case .min: run({ SIMDMath.min($0, $1) }, sleef_bench_buf_min)
-            case .max: run({ SIMDMath.max($0, $1) }, sleef_bench_buf_max)
-
-            case .minimum:
-                run(baseline: .neon, { SIMDMath.minimum($0, $1) }, sleef_bench_buf_minimum)
-
-            case .maximum:
-                run(baseline: .neon, { SIMDMath.maximum($0, $1) }, sleef_bench_buf_maximum)
-
-            case .step: run(baseline: .neon, { SIMDMath.step($0, edge: $1) }, sleef_bench_buf_step)
+            case .exp: ref(sleef_bench_buf_exp)
+            case .exp2: ref(sleef_bench_buf_exp2)
+            case .exp10: ref(sleef_bench_buf_exp10)
+            case .expm1: ref(sleef_bench_buf_expm1)
+            case .log: ref(sleef_bench_buf_log)
+            case .log2: ref(sleef_bench_buf_log2)
+            case .log10: ref(sleef_bench_buf_log10)
+            case .log1p: ref(sleef_bench_buf_log1p)
+            case .sin: ref(sleef_bench_buf_sin)
+            case .cos: ref(sleef_bench_buf_cos)
+            case .tan: ref(sleef_bench_buf_tan)
+            case .asin: ref(sleef_bench_buf_asin)
+            case .acos: ref(sleef_bench_buf_acos)
+            case .atan: ref(sleef_bench_buf_atan)
+            case .sinpi: ref(sleef_bench_buf_sinpi)
+            case .cospi: ref(sleef_bench_buf_cospi)
+            case .tanpi: ref(sleef_bench_buf_tanpi)
+            case .abs: ref(sleef_bench_buf_abs)
+            case .cbrt: ref(sleef_bench_buf_cbrt)
+            case .sign: ref(baseline: .neon, sleef_bench_buf_sign)
+            case .fract: ref(baseline: .neon, sleef_bench_buf_fract)
+            case .sinh: ref(sleef_bench_buf_sinh)
+            case .cosh: ref(sleef_bench_buf_cosh)
+            case .tanh: ref(sleef_bench_buf_tanh)
+            case .asinh: ref(sleef_bench_buf_asinh)
+            case .acosh: ref(sleef_bench_buf_acosh)
+            case .atanh: ref(sleef_bench_buf_atanh)
+            case .erf: ref(sleef_bench_buf_erf)
+            case .erfc: ref(sleef_bench_buf_erfc)
+            case .tgamma: ref(sleef_bench_buf_tgamma)
+            case .lgamma: ref(sleef_bench_buf_lgamma)
             }
         }
 
-        private static func runSLEEFBinary4(
-            _ op: SIMDBinaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let expT = SIMDBenchDivergentTables.expTable
-            let bT = SIMDBenchDivergentTables.binaryBTable
-            @inline(__always)
-            func run(
-                baseline: SIMDBaselineKind = .sleef,
-                a: SIMD8<Double> = expInput, b: SIMD8<Double> = minMaxB,
-                aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
-                _ s: (SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
-                _ cb: (
-                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
-                ) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxBinary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    baseline: baseline, aInit: a, bInit: b, aTable: aT, bTable: bT,
-                    swift: s, cBufLoop: cb
-                )
-            }
-            return switch op {
-            case .pow:
-                run(
-                    a: powBase, b: powExp,
-                    aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
-                    { SIMDMath.pow($0, $1) }, sleef_bench_buf_pow
-                )
-
-            case .atan2:
-                run(
-                    a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
-                    { SIMDMath.atan2($0, $1) }, sleef_bench_buf_atan2
-                )
-
-            case .hypot: run({ SIMDMath.hypot($0, $1) }, sleef_bench_buf_hypot)
-            case .min: run({ SIMDMath.min($0, $1) }, sleef_bench_buf_min)
-            case .max: run({ SIMDMath.max($0, $1) }, sleef_bench_buf_max)
-
-            case .minimum:
-                run(baseline: .neon, { SIMDMath.minimum($0, $1) }, sleef_bench_buf_minimum)
-
-            case .maximum:
-                run(baseline: .neon, { SIMDMath.maximum($0, $1) }, sleef_bench_buf_maximum)
-
-            case .step: run(baseline: .neon, { SIMDMath.step($0, edge: $1) }, sleef_bench_buf_step)
-            }
-        }
-
-        private static func runSLEEFBinary8(
-            _ op: SIMDBinaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let expT = SIMDBenchDivergentTables.expTable
-            let bT = SIMDBenchDivergentTables.binaryBTable
-            @inline(__always)
-            func run(
-                baseline: SIMDBaselineKind = .sleef,
-                a: SIMD8<Double> = expInput, b: SIMD8<Double> = minMaxB,
-                aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
-                _ s: (SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>,
-                _ cb: (
-                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
-                ) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxBinary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    baseline: baseline, aInit: a, bInit: b, aTable: aT, bTable: bT,
-                    swift: s, cBufLoop: cb
-                )
-            }
-            return switch op {
-            case .pow:
-                run(
-                    a: powBase, b: powExp,
-                    aT: SIMDBenchDivergentTables.powBaseTable, bT: SIMDBenchDivergentTables.powExpTable,
-                    { SIMDMath.pow($0, $1) }, sleef_bench_buf_pow
-                )
-
-            case .atan2:
-                run(
-                    a: trigInput, aT: SIMDBenchDivergentTables.trigTable,
-                    { SIMDMath.atan2($0, $1) }, sleef_bench_buf_atan2
-                )
-
-            case .hypot: run({ SIMDMath.hypot($0, $1) }, sleef_bench_buf_hypot)
-            case .min: run({ SIMDMath.min($0, $1) }, sleef_bench_buf_min)
-            case .max: run({ SIMDMath.max($0, $1) }, sleef_bench_buf_max)
-
-            case .minimum:
-                run(baseline: .neon, { SIMDMath.minimum($0, $1) }, sleef_bench_buf_minimum)
-
-            case .maximum:
-                run(baseline: .neon, { SIMDMath.maximum($0, $1) }, sleef_bench_buf_maximum)
-
-            case .step: run(baseline: .neon, { SIMDMath.step($0, edge: $1) }, sleef_bench_buf_step)
-            }
-        }
-
-        public static func runDualUnaryBenchmark(
-            _ op: SIMDDualUnaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthDualUnaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
-        }
-
-        public static func runDivergentDualUnaryBenchmark(
-            _ op: SIMDDualUnaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthDualUnaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
-        }
-
-        public static func runWidthDualUnaryBenchmark(
-            _ op: SIMDDualUnaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            switch width {
-            case .lanes2: return runSLEEFDual2(op, mode: mode, isQuick: isQuick)
-            case .lanes4: return runSLEEFDual4(op, mode: mode, isQuick: isQuick)
-            case .lanes8: return runSLEEFDual8(op, mode: mode, isQuick: isQuick)
-            }
-        }
-
-        private static func runSLEEFDual2(
-            _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
-            let trigT = SIMDBenchDivergentTables.trigTable
+        static func makeDualRefPlan<V: SIMDBenchDoubleVector>(
+            _ op: SIMDDualUnaryOperation, table: [V]
+        ) -> SIMDBenchRefPlan<V> {
+            let flat = V.flatten(table)
             return switch op {
             case .sincos:
-                runLinuxUnary(
-                    spec, initV: trigInput, table: trigT,
-                    swift: { (x: SIMD2<Double>) in
-                        let (s, c) = SIMDMath.sincos(x)
-                        return s + c
-                    },
-                    cBufLoop: sleef_bench_buf_sincos
-                )
+                Self.sleefUnaryRefPlan(baseline: .sleef, flat: flat, cLoop: sleef_bench_buf_sincos, as: V.self)
 
             case .sincospi:
-                runLinuxUnary(
-                    spec, initV: trigInput, table: trigT,
-                    swift: { (x: SIMD2<Double>) in
-                        let (s, c) = SIMDMath.sincospi(x)
-                        return s + c
-                    },
-                    cBufLoop: sleef_bench_buf_sincospi
-                )
+                Self.sleefUnaryRefPlan(baseline: .sleef, flat: flat, cLoop: sleef_bench_buf_sincospi, as: V.self)
             }
         }
 
-        private static func runSLEEFDual4(
-            _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
-            let trigT = SIMDBenchDivergentTables.trigTable
+        static func makeBinaryRefPlan<V: SIMDBenchDoubleVector>(
+            _ op: SIMDBinaryOperation, aTable: [V], bTable: [V]
+        ) -> SIMDBenchRefPlan<V> {
+            let aFlat = V.flatten(aTable)
+            let bFlat = V.flatten(bTable)
+            func ref(
+                baseline: SIMDBaselineKind = .sleef,
+                _ cb:
+                    @escaping (
+                        Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
+                    ) -> Void
+            ) -> SIMDBenchRefPlan<V> {
+                Self.sleefBinaryRefPlan(baseline: baseline, aFlat: aFlat, bFlat: bFlat, cLoop: cb, as: V.self)
+            }
             return switch op {
-            case .sincos:
-                runLinuxUnary(
-                    spec, initV: trigInput, table: trigT,
-                    swift: { (x: SIMD4<Double>) in
-                        let (s, c) = SIMDMath.sincos(x)
-                        return s + c
-                    },
-                    cBufLoop: sleef_bench_buf_sincos
-                )
-
-            case .sincospi:
-                runLinuxUnary(
-                    spec, initV: trigInput, table: trigT,
-                    swift: { (x: SIMD4<Double>) in
-                        let (s, c) = SIMDMath.sincospi(x)
-                        return s + c
-                    },
-                    cBufLoop: sleef_bench_buf_sincospi
-                )
+            case .pow: ref(sleef_bench_buf_pow)
+            case .atan2: ref(sleef_bench_buf_atan2)
+            case .hypot: ref(sleef_bench_buf_hypot)
+            case .min: ref(sleef_bench_buf_min)
+            case .max: ref(sleef_bench_buf_max)
+            case .minimum: ref(baseline: .neon, sleef_bench_buf_minimum)
+            case .maximum: ref(baseline: .neon, sleef_bench_buf_maximum)
+            case .step: ref(baseline: .neon, sleef_bench_buf_step)
             }
         }
 
-        private static func runSLEEFDual8(
-            _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
-            let trigT = SIMDBenchDivergentTables.trigTable
+        static func makeTernaryRefPlan<V: SIMDBenchDoubleVector>(
+            _ op: SIMDTernaryOperation, aTable: [V], bTable: [V], cTable: [V]
+        ) -> SIMDBenchRefPlan<V> {
+            let aFlat = V.flatten(aTable)
+            let bFlat = V.flatten(bTable)
+            let cFlat = V.flatten(cTable)
+            func ref(
+                _ cb:
+                    @escaping (
+                        Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafePointer<Double>,
+                        UnsafeMutablePointer<Double>
+                    ) -> Void
+            ) -> SIMDBenchRefPlan<V> {
+                Self.sleefTernaryRefPlan(aFlat: aFlat, bFlat: bFlat, cFlat: cFlat, cLoop: cb, as: V.self)
+            }
             return switch op {
-            case .sincos:
-                runLinuxUnary(
-                    spec, initV: trigInput, table: trigT,
-                    swift: { (x: SIMD8<Double>) in
-                        let (s, c) = SIMDMath.sincos(x)
-                        return s + c
-                    },
-                    cBufLoop: sleef_bench_buf_sincos
-                )
+            case .clamp: ref(sleef_bench_buf_clamp)
+            case .clampPropagating: ref(sleef_bench_buf_clampPropagating)
+            case .mix: ref(sleef_bench_buf_mix)
+            case .smoothstep: ref(sleef_bench_buf_smoothstep)
+            }
+        }
 
-            case .sincospi:
-                runLinuxUnary(
-                    spec, initV: trigInput, table: trigT,
-                    swift: { (x: SIMD8<Double>) in
-                        let (s, c) = SIMDMath.sincospi(x)
-                        return s + c
-                    },
-                    cBufLoop: sleef_bench_buf_sincospi
+        private static func sleefUnaryRefPlan<V: SIMDBenchDoubleVector>(
+            baseline: SIMDBaselineKind,
+            flat: [Double],
+            cLoop: @escaping (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
+            as _: V.Type
+        ) -> SIMDBenchRefPlan<V> {
+            let lanes = V.benchWidth.laneCount
+            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let refInit = Self.measureCBuf(lanes: lanes, iters: 1, mask: mask, flat: flat, cLoop: cLoop, as: V.self).0
+            return SIMDBenchRefPlan(
+                baseline: baseline,
+                refInit: refInit
+            ) { iters in
+                Self.measureCBuf(lanes: lanes, iters: iters, mask: mask, flat: flat, cLoop: cLoop, as: V.self)
+            }
+        }
+
+        private static func sleefBinaryRefPlan<V: SIMDBenchDoubleVector>(
+            baseline: SIMDBaselineKind,
+            aFlat: [Double],
+            bFlat: [Double],
+            cLoop:
+                @escaping (
+                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
+                ) -> Void,
+            as _: V.Type
+        ) -> SIMDBenchRefPlan<V> {
+            let lanes = V.benchWidth.laneCount
+            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let refInit = Self.measureCBufBinary(
+                lanes: lanes, iters: 1, mask: mask, aFlat: aFlat, bFlat: bFlat, cLoop: cLoop, as: V.self
+            ).0
+            return SIMDBenchRefPlan(
+                baseline: baseline,
+                refInit: refInit
+            ) { iters in
+                Self.measureCBufBinary(
+                    lanes: lanes, iters: iters, mask: mask, aFlat: aFlat, bFlat: bFlat, cLoop: cLoop, as: V.self
                 )
             }
         }
 
-        public static func runTernaryBenchmark(
-            _ op: SIMDTernaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthTernaryBenchmark(op, width: .lanes8, mode: .coherent, isQuick: isQuick)
-        }
-
-        public static func runDivergentTernaryBenchmark(
-            _ op: SIMDTernaryOperation, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            runWidthTernaryBenchmark(op, width: .lanes8, mode: .divergent, isQuick: isQuick)
-        }
-
-        public static func runWidthTernaryBenchmark(
-            _ op: SIMDTernaryOperation, width: SIMDVectorWidth, mode: SIMDBenchMode, isQuick: Bool = false
-        ) -> SIMDBenchmarkOutcome {
-            switch width {
-            case .lanes2: return runSLEEFTernary2(op, mode: mode, isQuick: isQuick)
-            case .lanes4: return runSLEEFTernary4(op, mode: mode, isQuick: isQuick)
-            case .lanes8: return runSLEEFTernary8(op, mode: mode, isQuick: isQuick)
-            }
-        }
-
-        private static func runSLEEFTernary2(
-            _ op: SIMDTernaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let lo = SIMD8<Double>(repeating: -3.0)
-            let hi = SIMD8<Double>(repeating: 4.0)
-            let expT = SIMDBenchDivergentTables.expTable
-            let loT = SIMDBenchDivergentTables.ternaryLoTable
-            let hiT = SIMDBenchDivergentTables.ternaryHiTable
-            let tT = SIMDBenchDivergentTables.ternaryTTable
-            @inline(__always)
-            func run(
-                b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
-                bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
-                _ s: (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>,
-                _ cb: (
+        private static func sleefTernaryRefPlan<V: SIMDBenchDoubleVector>(
+            aFlat: [Double],
+            bFlat: [Double],
+            cFlat: [Double],
+            cLoop:
+                @escaping (
                     Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafePointer<Double>,
                     UnsafeMutablePointer<Double>
-                ) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxTernary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    inputs: (expInput, b, c), tables: (expT, bT, cT), swift: s, cBufLoop: cb
-                )
-            }
-            return switch op {
-            case .clamp: run({ SIMDMath.clamp($0, min: $1, max: $2) }, sleef_bench_buf_clamp)
-
-            case .clampPropagating:
-                run(
-                    { SIMDMath.clampPropagating($0, min: $1, max: $2) },
-                    sleef_bench_buf_clampPropagating
-                )
-
-            case .mix:
-                run(
-                    b: minMaxB, c: unitTurns, bT: SIMDBenchDivergentTables.binaryBTable, cT: tT,
-                    { SIMDMath.mix($0, $1, t: $2) }, sleef_bench_buf_mix
-                )
-
-            case .smoothstep:
-                run(
-                    { SIMDMath.smoothstep($0, edge0: $1, edge1: $2) },
-                    sleef_bench_buf_smoothstep
+                ) -> Void,
+            as _: V.Type
+        ) -> SIMDBenchRefPlan<V> {
+            let lanes = V.benchWidth.laneCount
+            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let refInit = Self.measureCBufTernary(
+                lanes: lanes, iters: 1, mask: mask, aFlat: aFlat, bFlat: bFlat, cFlat: cFlat, cLoop: cLoop, as: V.self
+            ).0
+            return SIMDBenchRefPlan(
+                baseline: .neon,
+                refInit: refInit
+            ) { iters in
+                Self.measureCBufTernary(
+                    lanes: lanes, iters: iters, mask: mask,
+                    aFlat: aFlat, bFlat: bFlat, cFlat: cFlat, cLoop: cLoop, as: V.self
                 )
             }
         }
 
-        private static func runSLEEFTernary4(
-            _ op: SIMDTernaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let lo = SIMD8<Double>(repeating: -3.0)
-            let hi = SIMD8<Double>(repeating: 4.0)
-            let expT = SIMDBenchDivergentTables.expTable
-            let loT = SIMDBenchDivergentTables.ternaryLoTable
-            let hiT = SIMDBenchDivergentTables.ternaryHiTable
-            let tT = SIMDBenchDivergentTables.ternaryTTable
-            @inline(__always)
-            func run(
-                b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
-                bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
-                _ s: (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
-                _ cb: (
-                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafePointer<Double>,
-                    UnsafeMutablePointer<Double>
-                ) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxTernary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    inputs: (expInput, b, c), tables: (expT, bT, cT), swift: s, cBufLoop: cb
-                )
+        private static func measureCBuf<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, mask: Int64, flat: [Double],
+            cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
+            as _: V.Type
+        ) -> (V, Double) {
+            var outArr = [Double](repeating: 0.0, count: lanes)
+            let start = Self.threadCPUTimeNanoseconds()
+            flat.withUnsafeBufferPointer { ptr in
+                outArr.withUnsafeMutableBufferPointer { outPtr in
+                    guard let base = ptr.baseAddress, let outBase = outPtr.baseAddress else { return }
+                    cLoop(Int64(lanes), Int64(iters), mask, base, outBase)
+                }
             }
-            return switch op {
-            case .clamp: run({ SIMDMath.clamp($0, min: $1, max: $2) }, sleef_bench_buf_clamp)
-
-            case .clampPropagating:
-                run(
-                    { SIMDMath.clampPropagating($0, min: $1, max: $2) },
-                    sleef_bench_buf_clampPropagating
-                )
-
-            case .mix:
-                run(
-                    b: minMaxB, c: unitTurns, bT: SIMDBenchDivergentTables.binaryBTable, cT: tT,
-                    { SIMDMath.mix($0, $1, t: $2) }, sleef_bench_buf_mix
-                )
-
-            case .smoothstep:
-                run(
-                    { SIMDMath.smoothstep($0, edge0: $1, edge1: $2) },
-                    sleef_bench_buf_smoothstep
-                )
-            }
+            let end = Self.threadCPUTimeNanoseconds()
+            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
         }
 
-        private static func runSLEEFTernary8(
-            _ op: SIMDTernaryOperation, mode: SIMDBenchMode, isQuick: Bool
-        ) -> SIMDBenchmarkOutcome {
-            let n = op.rawValue
-            let lo = SIMD8<Double>(repeating: -3.0)
-            let hi = SIMD8<Double>(repeating: 4.0)
-            let expT = SIMDBenchDivergentTables.expTable
-            let loT = SIMDBenchDivergentTables.ternaryLoTable
-            let hiT = SIMDBenchDivergentTables.ternaryHiTable
-            let tT = SIMDBenchDivergentTables.ternaryTTable
-            @inline(__always)
-            func run(
-                b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
-                bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
-                _ s: (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>,
-                _ cb: (
-                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafePointer<Double>,
-                    UnsafeMutablePointer<Double>
-                ) -> Void
-            ) -> SIMDBenchmarkOutcome {
-                runLinuxTernary(
-                    WidthBenchSpec(n, mode: mode, isQuick: isQuick),
-                    inputs: (expInput, b, c), tables: (expT, bT, cT), swift: s, cBufLoop: cb
-                )
+        private static func measureCBufBinary<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, mask: Int64, aFlat: [Double], bFlat: [Double],
+            cLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>) ->
+                Void,
+            as _: V.Type
+        ) -> (V, Double) {
+            var outArr = [Double](repeating: 0.0, count: lanes)
+            let start = Self.threadCPUTimeNanoseconds()
+            aFlat.withUnsafeBufferPointer { aPtr in
+                bFlat.withUnsafeBufferPointer { bPtr in
+                    outArr.withUnsafeMutableBufferPointer { outPtr in
+                        guard let ab = aPtr.baseAddress, let bb = bPtr.baseAddress, let ob = outPtr.baseAddress
+                        else { return }
+                        cLoop(Int64(lanes), Int64(iters), mask, ab, bb, ob)
+                    }
+                }
             }
-            return switch op {
-            case .clamp: run({ SIMDMath.clamp($0, min: $1, max: $2) }, sleef_bench_buf_clamp)
+            let end = Self.threadCPUTimeNanoseconds()
+            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
+        }
 
-            case .clampPropagating:
-                run(
-                    { SIMDMath.clampPropagating($0, min: $1, max: $2) },
-                    sleef_bench_buf_clampPropagating
-                )
-
-            case .mix:
-                run(
-                    b: minMaxB, c: unitTurns, bT: SIMDBenchDivergentTables.binaryBTable, cT: tT,
-                    { SIMDMath.mix($0, $1, t: $2) }, sleef_bench_buf_mix
-                )
-
-            case .smoothstep:
-                run(
-                    { SIMDMath.smoothstep($0, edge0: $1, edge1: $2) },
-                    sleef_bench_buf_smoothstep
-                )
+        private static func measureCBufTernary<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, mask: Int64, aFlat: [Double], bFlat: [Double], cFlat: [Double],
+            cLoop: (
+                Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafePointer<Double>,
+                UnsafeMutablePointer<Double>
+            ) -> Void,
+            as _: V.Type
+        ) -> (V, Double) {
+            var outArr = [Double](repeating: 0.0, count: lanes)
+            let start = Self.threadCPUTimeNanoseconds()
+            aFlat.withUnsafeBufferPointer { aPtr in
+                bFlat.withUnsafeBufferPointer { bPtr in
+                    cFlat.withUnsafeBufferPointer { cPtr in
+                        outArr.withUnsafeMutableBufferPointer { outPtr in
+                            guard let ab = aPtr.baseAddress, let bb = bPtr.baseAddress,
+                                let cb = cPtr.baseAddress, let ob = outPtr.baseAddress
+                            else { return }
+                            cLoop(Int64(lanes), Int64(iters), mask, ab, bb, cb, ob)
+                        }
+                    }
+                }
             }
+            let end = Self.threadCPUTimeNanoseconds()
+            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
         }
     }
 #endif

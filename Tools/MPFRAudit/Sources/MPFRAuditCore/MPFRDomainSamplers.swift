@@ -69,7 +69,7 @@ package enum MPFRDomainSamplers: Sendable {
         let perExp = Swift.max(1, count / Swift.max(1, expSpan * 2))
         for exp in minExp...maxExp {
             for _ in 0..<perExp {
-                let val = Double(sign: .plus, exponent: exp, significand: 1.0 + rng.nextUnitDouble())
+                let val = rng.nextFiniteDouble(exponent: exp)
                 samples.append(val)
                 if signed { samples.append(-val) }
             }
@@ -116,6 +116,11 @@ package enum MPFRDomainSamplers: Sendable {
             }
         }
         var rng = DeterministicSplitMix64(seed: seed)
+        for exp in -1074...(-1) {
+            let val = rng.nextFiniteDouble(exponent: exp)
+            samples.append(val)
+            samples.append(-val)
+        }
         let half = count / 2
         for _ in 0..<half {
             let val = rng.nextSignedUnitDouble()
@@ -144,6 +149,9 @@ package enum MPFRDomainSamplers: Sendable {
             }
         }
         var rng = DeterministicSplitMix64(seed: seed)
+        for exp in 0...1023 {
+            samples.append(Double(sign: .plus, exponent: exp, significand: rng.nextSignificand()))
+        }
         let nearOne = count / 3
         for _ in 0..<nearOne {
             samples.append(1.0 + rng.nextExponentDouble(minExp: -52, maxExp: 4, signed: false))
@@ -166,6 +174,22 @@ package enum MPFRDomainSamplers: Sendable {
             }
         }
         var rng = DeterministicSplitMix64(seed: seed)
+        for exp in -1074...1023 {
+            samples.append(rng.nextFiniteDouble(exponent: exp))
+        }
+        for exp in -1074...51 {
+            let neg: Double
+            if exp >= 0 {
+                let fracBits = (rng.nextUInt64() >> 12) | 1
+                let sig = 1.0 + Double(fracBits) * 0x1.0p-52
+                neg = -Double(sign: .plus, exponent: exp, significand: sig)
+            } else {
+                neg = -rng.nextFiniteDouble(exponent: exp)
+            }
+            if neg != neg.rounded(.down) {
+                samples.append(neg)
+            }
+        }
         let negCount = count / 4
         for _ in 0..<negCount {
             let candidate = minX + rng.nextUnitDouble() * (-minX)
