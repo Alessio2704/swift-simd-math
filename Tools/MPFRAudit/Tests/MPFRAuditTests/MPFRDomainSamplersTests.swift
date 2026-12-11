@@ -30,6 +30,16 @@ struct MPFRDomainSamplersTests {
 
         #expect(MPFRDomainSamplers.denseULPWindow(around: .infinity, radius: 4) == [.infinity])
         #expect(MPFRDomainSamplers.denseULPWindow(around: .nan, radius: 4).first?.isNaN == true)
+
+        let narrow = MPFRDomainSamplers.anchorULPNeighborhood(
+            around: 1.0, denseRadius: 8, includePrimeStrides: false)
+        #expect(narrow.count == 17)
+
+        let wideZero = MPFRDomainSamplers.anchorULPNeighborhood(
+            around: 0.0, denseRadius: 8, includePrimeStrides: true)
+        #expect(wideZero.count > 800)
+        #expect(wideZero.allSatisfy { $0.isFinite })
+        #expect(wideZero.contains { $0 < 0.0 } && wideZero.contains { $0 > 0.0 })
     }
 
     @Test("stratifiedExponents covers full subnormal-to-max exponent range and respects signed flag")

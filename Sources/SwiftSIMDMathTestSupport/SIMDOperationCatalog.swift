@@ -5,8 +5,8 @@ import SwiftSIMDMath
 /// Exhaustive catalog of every SIMD vector lane width exported by `SIMDMath`.
 ///
 /// Adding a new lane width (for example, `lanes16`) triggers compile-time exhaustive `switch`
-/// errors across `SwiftSIMDMathTestSupport`, `SwiftSIMDMathTests` (API coverage, Grounding,
-/// Adversarial, Layer 5 MPFR Golden), and `Tools/MPFRAudit`.
+/// errors across `SwiftSIMDMathTestSupport`, `SwiftSIMDMathTests` (API coverage, IEEE-754 matrices,
+/// Mathematical invariants, MPFR Golden), and `Tools/MPFRAudit`.
 public enum SIMDVectorWidth: Int, CaseIterable, Sendable {
     case lanes2 = 2
     case lanes4 = 4

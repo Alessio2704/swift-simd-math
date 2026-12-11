@@ -54,8 +54,9 @@ package enum MPFRDomainSamplers: Sendable {
     ) -> [Double] {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
+        let wideAnchors = count >= 1000
         for anchor in anchors {
-            let window = Self.denseULPWindow(around: anchor, radius: 8)
+            let window = Self.anchorULPNeighborhood(around: anchor, denseRadius: 8, includePrimeStrides: wideAnchors)
             if signed {
                 samples.append(contentsOf: window)
             } else {
@@ -88,8 +89,11 @@ package enum MPFRDomainSamplers: Sendable {
     ) -> [Double] {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
+        let wideAnchors = count >= 1000
         for anchor in anchors {
-            samples.append(contentsOf: Self.denseULPWindow(around: anchor, radius: 8))
+            samples.append(
+                contentsOf: Self.anchorULPNeighborhood(
+                    around: anchor, denseRadius: 8, includePrimeStrides: wideAnchors))
         }
         var rng = DeterministicSplitMix64(seed: seed)
         let span = high - low
@@ -104,8 +108,9 @@ package enum MPFRDomainSamplers: Sendable {
     {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
+        let wideAnchors = count >= 1000
         for anchor in anchors {
-            for val in Self.denseULPWindow(around: anchor, radius: 12) {
+            for val in Self.anchorULPNeighborhood(around: anchor, denseRadius: 12, includePrimeStrides: wideAnchors) {
                 let inRange = includeEndpoints ? Swift.abs(val) <= 1.0 : Swift.abs(val) < 1.0
                 if inRange { samples.append(val) }
             }
@@ -131,8 +136,10 @@ package enum MPFRDomainSamplers: Sendable {
     package static func acoshSamples(seed: UInt64, count: Int, anchors: [Double]) -> [Double] {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
+        let wideAnchors = count >= 1000
         for anchor in anchors {
-            for val in Self.denseULPWindow(around: anchor, radius: 12) where val >= 1.0 {
+            for val in Self.anchorULPNeighborhood(around: anchor, denseRadius: 12, includePrimeStrides: wideAnchors)
+            where val >= 1.0 {
                 samples.append(val)
             }
         }
@@ -152,8 +159,9 @@ package enum MPFRDomainSamplers: Sendable {
     {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
+        let wideAnchors = count >= 1000
         for anchor in anchors {
-            for val in Self.denseULPWindow(around: anchor, radius: 8) {
+            for val in Self.anchorULPNeighborhood(around: anchor, denseRadius: 8, includePrimeStrides: wideAnchors) {
                 if val > 0.0 || val != val.rounded(.down) { samples.append(val) }
             }
         }
@@ -165,11 +173,51 @@ package enum MPFRDomainSamplers: Sendable {
         }
         while samples.count < count {
             if (rng.nextUInt64() & 3) == 0 {
-                samples.append(rng.nextExponentDouble(minExp: -40, maxExp: 7, signed: false))
+                let wide = (rng.nextUInt64() & 4) == 0
+                samples.append(
+                    rng.nextExponentDouble(
+                        minExp: wide ? -1074 : -40, maxExp: wide ? 1023 : 7, signed: false))
             } else {
                 samples.append(rng.nextUnitDouble() * maxX)
             }
         }
         return samples
+    }
+}
+
+extension MPFRDomainSamplers {
+    package static func anchorULPNeighborhood(
+        around center: Double,
+        denseRadius: Int = 8,
+        includePrimeStrides: Bool
+    ) -> [Double] {
+        var values = Self.denseULPWindow(around: center, radius: denseRadius)
+        guard includePrimeStrides, center.isFinite else { return values }
+
+        let maxOrdered = Int64(Double.greatestFiniteMagnitude.bitPattern)
+        let centerOrdered: Int64 =
+            center < 0.0
+            ? -Int64(center.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
+            : Int64(center.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
+
+        func doubleFromOrdered(_ ord: Int64) -> Double {
+            let clamped = Swift.min(Swift.max(ord, -maxOrdered), maxOrdered)
+            if clamped < 0 {
+                return Double(bitPattern: UInt64(-clamped) | 0x8000_0000_0000_0000)
+            }
+            return Double(bitPattern: UInt64(clamped))
+        }
+
+        if denseRadius < 32 {
+            for offset in Int64(denseRadius + 1)...Int64(32) {
+                values.append(doubleFromOrdered(centerOrdered + offset))
+                values.append(doubleFromOrdered(centerOrdered - offset))
+            }
+        }
+        for step in stride(from: Int64(93), through: Int64(24_576), by: 61) {
+            values.append(doubleFromOrdered(centerOrdered + step))
+            values.append(doubleFromOrdered(centerOrdered - step))
+        }
+        return values
     }
 }

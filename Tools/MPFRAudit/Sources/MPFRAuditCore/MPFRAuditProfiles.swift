@@ -52,7 +52,7 @@ extension SIMDUnaryOperation {
                 anchors: [-745.1332191019412, -708.3964185322641, -0.0, 0.0, 709.782712893384]
             )
                 + MPFRDomainSamplers.stratifiedExponents(
-                    seed: 0xE002, count: count / 4, minExp: -1074, maxExp: 10, signed: true, anchors: []
+                    seed: 0xE002, count: count / 4, minExp: -1074, maxExp: 1023, signed: true, anchors: []
                 )
         },
         goldenAnchors: [-746.0, -745.1332191019412, -708.3964185322641, -1.0, -0.0, 0.0, 1.0, 709.782712893384]
@@ -66,6 +66,9 @@ extension SIMDUnaryOperation {
                 seed: 0xE003, count: count, low: -1080.0, high: 1030.0,
                 anchors: [-1074.0, -1022.0, 0.0, 1023.0, 1024.0]
             )
+                + MPFRDomainSamplers.stratifiedExponents(
+                    seed: 0xE103, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
+                )
         },
         goldenAnchors: [-1075.0, -1074.0, -1022.0, -0.0, 0.0, 0.5, 1023.0, 1024.0]
     )
@@ -78,6 +81,9 @@ extension SIMDUnaryOperation {
                 seed: 0xE004, count: count, low: -326.0, high: 312.0,
                 anchors: [-323.3062153431158, -307.6526555685888, 0.0, 308.2547155599167]
             )
+                + MPFRDomainSamplers.stratifiedExponents(
+                    seed: 0xE104, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
+                )
         },
         goldenAnchors: [-324.0, -323.3, -307.65, -0.0, 0.0, 1.0, 308.2547155599167, 309.0]
     )
@@ -92,7 +98,7 @@ extension SIMDUnaryOperation {
                 anchors: [-37.0, -0.34657359027997264, 0.34657359027997264, 709.782712893384]
             )
                 + MPFRDomainSamplers.stratifiedExponents(
-                    seed: 0xE006, count: half, minExp: -1074, maxExp: 2, signed: true, anchors: [0.0]
+                    seed: 0xE006, count: half, minExp: -1074, maxExp: 1023, signed: true, anchors: [0.0]
                 )
         },
         goldenAnchors: [-40.0, -0.35, -1.0e-12, -0.0, 0.0, 1.0e-12, 0.3760586277533662, 709.782712893384]
@@ -229,7 +235,7 @@ extension SIMDUnaryOperation {
         referenceEvaluator: { mpfr_ieee754_sinpi($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
-                seed: 0xE012, count: count, minExp: -1074, maxExp: 60, signed: true,
+                seed: 0xE012, count: count, minExp: -1074, maxExp: 1023, signed: true,
                 anchors: MPFRDomainSamplers.piTrigCriticalAnchors
             )
         },
@@ -241,7 +247,7 @@ extension SIMDUnaryOperation {
         referenceEvaluator: { mpfr_ieee754_cospi($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
-                seed: 0xE013, count: count, minExp: -1074, maxExp: 60, signed: true,
+                seed: 0xE013, count: count, minExp: -1074, maxExp: 1023, signed: true,
                 anchors: MPFRDomainSamplers.piTrigCriticalAnchors
             )
         },
@@ -253,7 +259,7 @@ extension SIMDUnaryOperation {
         referenceEvaluator: { mpfr_ieee754_tanpi($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
-                seed: 0xE014, count: count, minExp: -1074, maxExp: 60, signed: true,
+                seed: 0xE014, count: count, minExp: -1074, maxExp: 1023, signed: true,
                 anchors: MPFRDomainSamplers.piTrigCriticalAnchors
             )
         },
@@ -310,7 +316,8 @@ extension SIMDUnaryOperation {
         },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
-                seed: 0xE018, count: count, minExp: -1074, maxExp: 60, signed: true, anchors: [-1.0, 0.0, 1.0, 0x1.0p52]
+                seed: 0xE018, count: count, minExp: -1074, maxExp: 1023, signed: true,
+                anchors: [-1.0, 0.0, 1.0, 0x1.0p52]
             )
         },
         goldenAnchors: [-0x1.0p52, -1.0.nextUp, -Double.leastNonzeroMagnitude, -0.0, 0.0, 1.0.nextDown, 0x1.0p52]
@@ -330,7 +337,7 @@ extension SIMDUnaryOperation {
                     anchors: [-1.0, -0.8828125, -0.7982323160529248, -0.5, 0.5, 0.7982323160529248, 0.8828125, 1.0]
                 )
                 + MPFRDomainSamplers.stratifiedExponents(
-                    seed: 0xE01A, count: third, minExp: -1074, maxExp: 2, signed: true, anchors: [0.0]
+                    seed: 0xE01A, count: third, minExp: -1074, maxExp: 1023, signed: true, anchors: [0.0]
                 )
         },
         goldenAnchors: [-711.0, -710.4758600739439, -1.0, -0.7982323160529248, -0.0, 0.0, 1.0, 710.4758600739439]
@@ -349,6 +356,9 @@ extension SIMDUnaryOperation {
                     seed: 0xE11B, count: half, low: -20.0, high: 20.0,
                     anchors: [-1.0, -0.5, 0.0, 0.5, 1.0]
                 )
+                + MPFRDomainSamplers.stratifiedExponents(
+                    seed: 0xE21B, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
+                )
         },
         goldenAnchors: [-711.0, -710.4758600739439, -1.0, -0.0, 0.0, 1.0, 708.0, 710.4758600739439]
     )
@@ -363,7 +373,7 @@ extension SIMDUnaryOperation {
                 anchors: [-20.0, -0.5625, -0.5, 0.5, 0.500000000000002, 0.5625, 20.0]
             )
                 + MPFRDomainSamplers.stratifiedExponents(
-                    seed: 0xE01D, count: half, minExp: -1074, maxExp: 10, signed: true, anchors: [352.0]
+                    seed: 0xE01D, count: half, minExp: -1074, maxExp: 1023, signed: true, anchors: [352.0]
                 )
         },
         goldenAnchors: [-25.0, -0.5625, -0.0, 0.0, 0.500000000000002, 0.5625, 20.0, 352.0]
@@ -412,7 +422,7 @@ extension SIMDUnaryOperation {
                 anchors: [-6.0, -1.84, -0.84375, 0.84375, 1.84, 6.0]
             )
                 + MPFRDomainSamplers.stratifiedExponents(
-                    seed: 0xE022, count: half, minExp: -1074, maxExp: 5, signed: true, anchors: [0.0]
+                    seed: 0xE022, count: half, minExp: -1074, maxExp: 1023, signed: true, anchors: [0.0]
                 )
         },
         goldenAnchors: [-6.5, -1.84, -0.84375, -0.0, 0.0, 0.84375, 1.84, 6.5]
@@ -426,6 +436,9 @@ extension SIMDUnaryOperation {
                 seed: 0xE023, count: count, low: -7.0, high: 28.0,
                 anchors: [-6.0, 0.0, 0.84375, 1.84, 4.5, 26.54, 27.2, 27.35]
             )
+                + MPFRDomainSamplers.stratifiedExponents(
+                    seed: 0xE123, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
+                )
         },
         goldenAnchors: [-6.0, 0.0, 0.84375, 1.84, 4.5, 26.54, 27.2, 27.35]
     )
@@ -483,16 +496,40 @@ extension SIMDBinaryOperation {
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB001)
             var pairs: [(Double, Double)] = []
-            pairs.reserveCapacity(count)
-            for _ in 0..<(count / 3) {
+            pairs.reserveCapacity(count + 256)
+            for idx in 0..<256 {
+                let mid = 1.0 + (Double(idx) + 0.5) / 256.0
+                let target = rng.nextSignedUnitDouble() * 1018.0
+                let lm = Foundation.log2(mid)
+                if lm != 0.0 { pairs.append((mid, target / lm)) }
+                let exp = Int(rng.nextUInt64() % 2046) - 1022
+                let carry = Double(sign: .plus, exponent: exp, significand: 2.0 - (1.0 / 512.0) * rng.nextUnitDouble())
+                let lc = Foundation.log2(carry)
+                if lc != 0.0 { pairs.append((carry, target / lc)) }
+            }
+            for _ in 0..<(count / 4) {
                 let x = 0.01 + rng.nextUnitDouble() * 100.0
                 if x == 1.0 { continue }
                 pairs.append((x, (rng.nextSignedUnitDouble() * 1076.0) / Foundation.log2(x)))
             }
-            for _ in 0..<(count / 3) {
+            for _ in 0..<(count / 4) {
                 let x = 1.0 + rng.nextSignedUnitDouble() * 0.02
                 if x <= 0.0 || x == 1.0 { continue }
                 pairs.append((x, (rng.nextSignedUnitDouble() * 1076.0) / Foundation.log2(x)))
+            }
+            for _ in 0..<(count / 5) {
+                let x = -(0.01 + rng.nextUnitDouble() * 10.0)
+                switch rng.nextUInt64() % 3 {
+                case 0:
+                    pairs.append((x, Double(Int64(rng.nextUInt64() % 2000) - 1000)))
+
+                case 1:
+                    let nearNegOne = -(0.9999999999999 + rng.nextUnitDouble() * 2.0e-13)
+                    pairs.append((nearNegOne, Double((1 << 52) + Int64(rng.nextUInt64() % 1000))))
+
+                default:
+                    pairs.append((x, Double(Int64(rng.nextUInt64() % 100) - 50) + 0.25))
+                }
             }
             while pairs.count < count {
                 pairs.append(
@@ -704,9 +741,12 @@ extension SIMDTernaryOperation {
     private static func ternarySamples(seed: UInt64, count: Int) -> [(Double, Double, Double)] {
         var rng = DeterministicSplitMix64(seed: seed)
         return (0..<count).map { _ in
-            let lo = rng.nextSignedUnitDouble() * 100.0
-            let hi = lo + rng.nextUnitDouble() * 100.0
-            let x = lo + (rng.nextUnitDouble() * 3.0 - 1.0) * (hi - lo)
+            let a = rng.nextSignedUnitDouble() * 100.0
+            let b = a + rng.nextUnitDouble() * 100.0
+            let swap = (rng.nextUInt64() & 3) == 0
+            let lo = swap ? b : a
+            let hi = swap ? a : b
+            let x = a + (rng.nextUnitDouble() * 3.0 - 1.0) * (b - a)
             return (x, lo, hi)
         }
     }
@@ -745,7 +785,7 @@ extension SIMDDualUnaryOperation {
                 },
                 sampleGenerator: { count in
                     MPFRDomainSamplers.stratifiedExponents(
-                        seed: 0xD002, count: count, minExp: -1074, maxExp: 60, signed: true,
+                        seed: 0xD002, count: count, minExp: -1074, maxExp: 1023, signed: true,
                         anchors: MPFRDomainSamplers.piTrigCriticalAnchors
                     )
                 },
