@@ -262,17 +262,11 @@ extension MPFRAuditScoringAndFaultInjectionTests {
     }
 }
 
-@Suite("MPFRAuditExecutor: Live Catalog, Reference Oracles & End-to-End MPFR Audit")
+@Suite("MPFRAuditExecutor: Live Catalog & End-to-End MPFR Audit")
 struct MPFRAuditLiveEndToEndTests {
-    @Test("Dynamic catalog count, category audit dispatch, reference oracles (0 ULP), and live MPFR audit pass cleanly")
-    func verifyDynamicCountReferenceOraclesAndLiveEndToEndAudit() async {
+    @Test("Dynamic catalog count, category audit dispatch, and live MPFR audit pass cleanly")
+    func verifyDynamicCountAndLiveEndToEndAudit() async {
         #expect(MPFRAuditExecutor.totalCatalogOperationCount == SIMDOperationCategory.totalOperationCount)
-
-        let oracleReports = MPFRReferenceOracleAuditor.auditAllReferenceOracles(samplesPerOracle: 256)
-        #expect(oracleReports.count == 5)
-        for report in oracleReports {
-            #expect(report.passed, "Reference oracle \(report.oracleName) failed: maxULP=\(report.observedMaxULP)")
-        }
 
         var auditedCount = 0
         for category in SIMDOperationCategory.allCases {

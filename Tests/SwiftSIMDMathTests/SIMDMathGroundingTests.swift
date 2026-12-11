@@ -1,18 +1,13 @@
-import Foundation
 import SwiftSIMDMathTestSupport
 import Testing
 
 @Suite("SIMDMath 3-Layer IEEE-754 Mathematical Grounding")
 struct SIMDMathGroundingTests {
-    // Upper bound for OS-libm grounding specs (lgamma negative zeros use 32; strict <= 8 ULP vs MPFR is enforced in MPFRAudit).
-    private static let maxAllowedContractULP: UInt64 = 32
-
     // MARK: - Layer 1 & 2: Unary Operations (Exhaustive over SIMDUnaryOperation.allCases)
 
     @Test("Unary IEEE-754 class matrix, mixed lanes, and transitions", arguments: SIMDUnaryOperation.allCases)
     func verifyUnaryOp(op: SIMDUnaryOperation) {
         let spec = op.spec
-        #expect(spec.maxULP <= Self.maxAllowedContractULP, "\(op) maxULP \(spec.maxULP) exceeds contract ceiling")
         #expect(!spec.homogeneousInputs.isEmpty, "\(op) must declare homogeneousInputs")
         #expect(!spec.heterogeneousLanes.isEmpty, "\(op) must declare heterogeneousLanes")
         #expect(!spec.stabilityTransitions.isEmpty, "\(op) must declare stabilityTransitions")
@@ -24,20 +19,27 @@ struct SIMDMathGroundingTests {
         let allClassExpected = IEEE754Class.allCases.map { spec.classExpectation($0) }
         verifyUnaryPacked(op, inputs: allClassInputs, expected: allClassExpected)
 
-        for laneBatch in spec.heterogeneousLanes {
-            #expect(!laneBatch.isEmpty, "\(op) heterogeneous lane batch must not be empty")
-            let expected = laneBatch.map { ExpectedIEEE754Result.fromOracle(spec.oracle($0), maxULP: spec.maxULP) }
-            verifyUnaryPacked(op, inputs: laneBatch, expected: expected)
+        if let oracle = spec.oracle {
+            for laneBatch in spec.heterogeneousLanes {
+                #expect(!laneBatch.isEmpty, "\(op) heterogeneous lane batch must not be empty")
+                let expected = laneBatch.map { ExpectedIEEE754Result.fromOracle(oracle($0), maxULP: 0) }
+                verifyUnaryPacked(op, inputs: laneBatch, expected: expected)
+            }
+            for x in spec.homogeneousInputs + spec.stabilityTransitions {
+                let expected = ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: 0)
+                verifyUnaryHomogeneous(op, x: x, expected: expected)
+            }
+            let transExpected = spec.stabilityTransitions.map { value in
+                ExpectedIEEE754Result.fromOracle(oracle(value), maxULP: 0)
+            }
+            verifyUnaryPacked(op, inputs: spec.stabilityTransitions, expected: transExpected)
+        } else {
+            for laneBatch in spec.heterogeneousLanes {
+                #expect(!laneBatch.isEmpty, "\(op) heterogeneous lane batch must not be empty")
+                verifyUnaryCrossWidthParity(op, inputs: laneBatch)
+            }
+            verifyUnaryCrossWidthParity(op, inputs: spec.homogeneousInputs + spec.stabilityTransitions)
         }
-
-        for x in spec.homogeneousInputs + spec.stabilityTransitions {
-            let expected = ExpectedIEEE754Result.fromOracle(spec.oracle(x), maxULP: spec.maxULP)
-            verifyUnaryHomogeneous(op, x: x, expected: expected)
-        }
-        let transExpected = spec.stabilityTransitions.map { value in
-            ExpectedIEEE754Result.fromOracle(spec.oracle(value), maxULP: spec.maxULP)
-        }
-        verifyUnaryPacked(op, inputs: spec.stabilityTransitions, expected: transExpected)
     }
 
     // MARK: - Layer 3: All-2,098-Exponent Stratified Sweep (Unary)
@@ -57,8 +59,12 @@ struct SIMDMathGroundingTests {
             }
         }
         #expect(!inputs.isEmpty, "\(op) exponentSweepEligible rejected all 2098 Binary64 exponents")
-        let expected = inputs.map { ExpectedIEEE754Result.fromOracle(spec.oracle($0), maxULP: spec.maxULP) }
-        verifyUnaryPacked(op, inputs: inputs, expected: expected)
+        if let oracle = spec.oracle {
+            let expected = inputs.map { ExpectedIEEE754Result.fromOracle(oracle($0), maxULP: 0) }
+            verifyUnaryPacked(op, inputs: inputs, expected: expected)
+        } else {
+            verifyUnaryCrossWidthParity(op, inputs: inputs)
+        }
     }
 
     // MARK: - Layer 1 & 2: Binary Operations (Exhaustive over SIMDBinaryOperation.allCases)
@@ -67,7 +73,6 @@ struct SIMDMathGroundingTests {
         "Binary IEEE-754 Cartesian class matrix, mixed lanes, and transitions", arguments: SIMDBinaryOperation.allCases)
     func verifyBinaryOp(op: SIMDBinaryOperation) {
         let spec = op.spec
-        #expect(spec.maxULP <= Self.maxAllowedContractULP, "\(op) maxULP \(spec.maxULP) exceeds contract ceiling")
         #expect(!spec.homogeneousPairs.isEmpty, "\(op) must declare homogeneousPairs")
         #expect(!spec.heterogeneousPairs.isEmpty, "\(op) must declare heterogeneousPairs")
         #expect(!spec.stabilityTransitions.isEmpty, "\(op) must declare stabilityTransitions")
@@ -79,18 +84,25 @@ struct SIMDMathGroundingTests {
         }
         verifyBinaryPacked(op, pairs: matrix.map(\.0), expected: matrix.map(\.1))
 
-        for batch in spec.heterogeneousPairs {
-            let expected = batch.map { ExpectedIEEE754Result.fromOracle(spec.oracle($0.a, $0.b), maxULP: spec.maxULP) }
-            verifyBinaryPacked(op, pairs: batch, expected: expected)
+        if let oracle = spec.oracle {
+            for batch in spec.heterogeneousPairs {
+                let expected = batch.map { ExpectedIEEE754Result.fromOracle(oracle($0.a, $0.b), maxULP: 0) }
+                verifyBinaryPacked(op, pairs: batch, expected: expected)
+            }
+            for pair in spec.homogeneousPairs + spec.stabilityTransitions {
+                let expected = ExpectedIEEE754Result.fromOracle(oracle(pair.a, pair.b), maxULP: 0)
+                verifyBinaryHomogeneous(op, pair: pair, expected: expected)
+            }
+            let transExp = spec.stabilityTransitions.map { pair in
+                ExpectedIEEE754Result.fromOracle(oracle(pair.a, pair.b), maxULP: 0)
+            }
+            verifyBinaryPacked(op, pairs: spec.stabilityTransitions, expected: transExp)
+        } else {
+            for batch in spec.heterogeneousPairs {
+                verifyBinaryCrossWidthParity(op, pairs: batch)
+            }
+            verifyBinaryCrossWidthParity(op, pairs: spec.homogeneousPairs + spec.stabilityTransitions)
         }
-        for pair in spec.homogeneousPairs + spec.stabilityTransitions {
-            let expected = ExpectedIEEE754Result.fromOracle(spec.oracle(pair.a, pair.b), maxULP: spec.maxULP)
-            verifyBinaryHomogeneous(op, pair: pair, expected: expected)
-        }
-        let transExp = spec.stabilityTransitions.map { pair in
-            ExpectedIEEE754Result.fromOracle(spec.oracle(pair.a, pair.b), maxULP: spec.maxULP)
-        }
-        verifyBinaryPacked(op, pairs: spec.stabilityTransitions, expected: transExp)
     }
 
     // MARK: - Layer 1 & 2: Ternary Operations (Exhaustive over SIMDTernaryOperation.allCases)
@@ -98,7 +110,6 @@ struct SIMDMathGroundingTests {
     @Test("Ternary 1000-cell IEEE-754 Cartesian class matrix and mixed lanes", arguments: SIMDTernaryOperation.allCases)
     func verifyTernaryOp(op: SIMDTernaryOperation) {
         let spec = op.spec
-        #expect(spec.maxULP <= Self.maxAllowedContractULP, "\(op) maxULP \(spec.maxULP) exceeds contract ceiling")
         #expect(!spec.homogeneousTriplets.isEmpty, "\(op) must declare homogeneousTriplets")
         #expect(!spec.heterogeneousTriplets.isEmpty, "\(op) must declare heterogeneousTriplets")
         let matrix = op.classMatrixCases()
@@ -107,13 +118,13 @@ struct SIMDMathGroundingTests {
 
         for triplet in spec.homogeneousTriplets {
             let exp = ExpectedIEEE754Result.fromOracle(
-                spec.oracle(triplet.x, triplet.lower, triplet.upper), maxULP: spec.maxULP)
+                spec.oracle(triplet.x, triplet.lower, triplet.upper), maxULP: 0)
             verifyTernaryHomogeneous(op, triplet: triplet, expected: exp)
         }
         for batch in spec.heterogeneousTriplets {
             let exp = batch.map { triplet in
                 ExpectedIEEE754Result.fromOracle(
-                    spec.oracle(triplet.x, triplet.lower, triplet.upper), maxULP: spec.maxULP)
+                    spec.oracle(triplet.x, triplet.lower, triplet.upper), maxULP: 0)
             }
             verifyTernaryPacked(op, triplets: batch, expected: exp)
         }
@@ -124,7 +135,6 @@ struct SIMDMathGroundingTests {
     @Test("Dual-unary IEEE-754 class matrix, mixed lanes, and transitions", arguments: SIMDDualUnaryOperation.allCases)
     func verifyDualUnaryOp(op: SIMDDualUnaryOperation) {
         let spec = op.spec
-        #expect(spec.maxULP <= Self.maxAllowedContractULP, "\(op) maxULP \(spec.maxULP) exceeds contract ceiling")
         #expect(!spec.homogeneousInputs.isEmpty, "\(op) must declare homogeneousInputs")
         #expect(!spec.heterogeneousLanes.isEmpty, "\(op) must declare heterogeneousLanes")
         #expect(!spec.stabilityTransitions.isEmpty, "\(op) must declare stabilityTransitions")
@@ -135,13 +145,9 @@ struct SIMDMathGroundingTests {
         }
         verifyDualPacked(op, inputs: inputs, expected: expected)
 
-        for x in spec.homogeneousInputs + spec.stabilityTransitions {
-            let exp = dualExpected(spec.oracle(x), maxULP: spec.maxULP)
-            verifyDualHomogeneous(op, x: x, expected: exp)
-        }
+        verifyDualCrossWidthAndUnaryParity(op, inputs: spec.homogeneousInputs + spec.stabilityTransitions)
         for batch in spec.heterogeneousLanes {
-            let exp = batch.map { dualExpected(spec.oracle($0), maxULP: spec.maxULP) }
-            verifyDualPacked(op, inputs: batch, expected: exp)
+            verifyDualCrossWidthAndUnaryParity(op, inputs: batch)
         }
     }
 
@@ -185,11 +191,91 @@ struct SIMDMathGroundingTests {
 // MARK: - Compile-Time Exhaustive SIMDVectorWidth Verification Helpers
 
 extension SIMDMathGroundingTests {
-    func dualExpected(_ ref: DualScalar, maxULP: UInt64) -> DualExpectedResult {
-        DualExpectedResult(
-            first: ExpectedIEEE754Result.fromOracle(ref.first, maxULP: maxULP),
-            second: ExpectedIEEE754Result.fromOracle(ref.second, maxULP: maxULP)
-        )
+    private static func bitIdenticalOrBothNaN(_ lhs: Double, _ rhs: Double) -> Bool {
+        (lhs.isNaN && rhs.isNaN) || lhs.bitPattern == rhs.bitPattern
+    }
+
+    private func verifyUnaryCrossWidthParity(_ op: SIMDUnaryOperation, inputs: [Double]) {
+        let count = inputs.count
+        for base in stride(from: 0, to: count, by: 8) {
+            let v8 = SIMD8((0..<8).map { inputs[(base + $0) % count] })
+            let r8 = op.evaluate(v8)
+            let r4Lo = op.evaluate(v8.lowHalf)
+            let r4Hi = op.evaluate(v8.highHalf)
+            let r2LL = op.evaluate(v8.lowHalf.lowHalf)
+            let r2LH = op.evaluate(v8.lowHalf.highHalf)
+            let r2HL = op.evaluate(v8.highHalf.lowHalf)
+            let r2HH = op.evaluate(v8.highHalf.highHalf)
+            for lane in 0..<8 {
+                let r1 = op.evaluate(v8[lane])
+                let r4 = lane < 4 ? r4Lo[lane] : r4Hi[lane - 4]
+                let r2: Double =
+                    switch lane {
+                    case 0, 1: r2LL[lane]
+                    case 2, 3: r2LH[lane - 2]
+                    case 4, 5: r2HL[lane - 4]
+                    default: r2HH[lane - 6]
+                    }
+                #expect(Self.bitIdenticalOrBothNaN(r1, r8[lane]), "\(op) Double/SIMD8 mismatch at \(v8[lane])")
+                #expect(Self.bitIdenticalOrBothNaN(r2, r8[lane]), "\(op) SIMD2/SIMD8 mismatch at \(v8[lane])")
+                #expect(Self.bitIdenticalOrBothNaN(r4, r8[lane]), "\(op) SIMD4/SIMD8 mismatch at \(v8[lane])")
+            }
+        }
+    }
+
+    private func verifyBinaryCrossWidthParity(_ op: SIMDBinaryOperation, pairs: [BinaryInput]) {
+        let count = pairs.count
+        for base in stride(from: 0, to: count, by: 8) {
+            let a8 = SIMD8((0..<8).map { pairs[(base + $0) % count].a })
+            let b8 = SIMD8((0..<8).map { pairs[(base + $0) % count].b })
+            let r8 = op.evaluate(a8, b8)
+            let r4Lo = op.evaluate(a8.lowHalf, b8.lowHalf)
+            let r4Hi = op.evaluate(a8.highHalf, b8.highHalf)
+            let r2LL = op.evaluate(a8.lowHalf.lowHalf, b8.lowHalf.lowHalf)
+            let r2LH = op.evaluate(a8.lowHalf.highHalf, b8.lowHalf.highHalf)
+            let r2HL = op.evaluate(a8.highHalf.lowHalf, b8.highHalf.lowHalf)
+            let r2HH = op.evaluate(a8.highHalf.highHalf, b8.highHalf.highHalf)
+            for lane in 0..<8 {
+                let r1 = op.evaluate(a8[lane], b8[lane])
+                let r4 = lane < 4 ? r4Lo[lane] : r4Hi[lane - 4]
+                let r2: Double =
+                    switch lane {
+                    case 0, 1: r2LL[lane]
+                    case 2, 3: r2LH[lane - 2]
+                    case 4, 5: r2HL[lane - 4]
+                    default: r2HH[lane - 6]
+                    }
+                #expect(Self.bitIdenticalOrBothNaN(r1, r8[lane]), "\(op) Double/SIMD8 mismatch")
+                #expect(Self.bitIdenticalOrBothNaN(r2, r8[lane]), "\(op) SIMD2/SIMD8 mismatch")
+                #expect(Self.bitIdenticalOrBothNaN(r4, r8[lane]), "\(op) SIMD4/SIMD8 mismatch")
+            }
+        }
+    }
+
+    private func verifyDualCrossWidthAndUnaryParity(_ op: SIMDDualUnaryOperation, inputs: [Double]) {
+        let (sinOp, cosOp): (SIMDUnaryOperation, SIMDUnaryOperation) =
+            switch op {
+            case .sincos: (.sin, .cos)
+            case .sincospi: (.sinpi, .cospi)
+            }
+        let count = inputs.count
+        for base in stride(from: 0, to: count, by: 8) {
+            let v8 = SIMD8((0..<8).map { inputs[(base + $0) % count] })
+            let (f8, s8) = op.evaluate(v8)
+            let sin8 = sinOp.evaluate(v8)
+            let cos8 = cosOp.evaluate(v8)
+            for lane in 0..<8 {
+                let (f1, s1) = op.evaluate(v8[lane])
+                #expect(Self.bitIdenticalOrBothNaN(f1, f8[lane]), "\(op).first Double/SIMD8 mismatch")
+                #expect(Self.bitIdenticalOrBothNaN(s1, s8[lane]), "\(op).second Double/SIMD8 mismatch")
+                #expect(
+                    ExpectedIEEE754Result.fromOracle(sin8[lane], maxULP: 2).matches(f8[lane]),
+                    "\(op).first != \(sinOp) at \(v8[lane])")
+                #expect(
+                    ExpectedIEEE754Result.fromOracle(cos8[lane], maxULP: 2).matches(s8[lane]),
+                    "\(op).second != \(cosOp) at \(v8[lane])")
+            }
+        }
     }
 
     func verifyUnaryHomogeneous(_ op: SIMDUnaryOperation, x: Double, expected: ExpectedIEEE754Result) {

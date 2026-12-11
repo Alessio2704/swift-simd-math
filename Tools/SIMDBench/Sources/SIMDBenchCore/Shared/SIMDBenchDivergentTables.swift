@@ -165,6 +165,19 @@ enum SIMDBenchDivergentTables {
         rng.nextUnit()
     }
 
+    static func coherentTable(from initV: SIMD8<Double>) -> [SIMD8<Double>] {
+        var table: [SIMD8<Double>] = []
+        table.reserveCapacity(tableCount)
+        for idx in 0..<tableCount {
+            table.append(initV + SIMD8<Double>(repeating: Double(idx) * 1.0e-9))
+        }
+        return table
+    }
+
+    static func constantTable(from value: SIMD8<Double>) -> [SIMD8<Double>] {
+        [SIMD8<Double>](repeating: value, count: tableCount)
+    }
+
     static func flatten(_ table: [SIMD8<Double>]) -> [Double] {
         var flat: [Double] = []
         flat.reserveCapacity(table.count * 8)

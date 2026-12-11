@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSIMDMath
 import SwiftSIMDMathTestSupport
 
 // MARK: - Deterministic Seeded PRNG & Dense Neighborhood Utilities
@@ -160,7 +161,7 @@ extension SIMDUnaryOperation {
         var xs: [Double] = []
         xs.reserveCapacity(4500)
         for k in -308...308 {
-            xs.append(Foundation.pow(10.0, Double(k)))
+            xs.append(SIMDMath.exp10(Double(k)))
         }
         for exp in stride(from: -1074, through: 1023, by: 2) {
             let value = scalbn(1.0 + rng.nextUnit(), exp)
@@ -497,9 +498,7 @@ extension SIMDUnaryOperation {
         }
         for _ in 0..<400 {
             let x = -50.0 + rng.nextUnit() * 49.9
-            if Swift.abs(x - x.rounded(.toNearestOrAwayFromZero)) > 1.0e-2,
-                Swift.abs(SIMDUnaryOperation.scalarLGamma(x)) > 1.0e-4
-            {
+            if Swift.abs(x - x.rounded(.toNearestOrAwayFromZero)) > 1.0e-2 {
                 xs.append(x)
             }
         }
@@ -676,9 +675,9 @@ extension SIMDBinaryOperation {
             for idx in 0..<256 {
                 let mid = 1.0 + (Double(idx) + 0.5) / 256.0
                 let target = (rng.nextUnit() * 2.0 - 1.0) * 1018.0
-                pairs.append(BinaryInput(a: mid, b: target / Foundation.log2(mid)))
+                pairs.append(BinaryInput(a: mid, b: target / SIMDMath.log2(mid)))
                 let carry = scalbn(2.0 - (1.0 / 512.0) * rng.nextUnit(), Int(rng.next() % 2046) - 1022)
-                let lc = Foundation.log2(carry)
+                let lc = SIMDMath.log2(carry)
                 if lc != 0.0 {
                     pairs.append(BinaryInput(a: carry, b: target / lc))
                 }
@@ -687,7 +686,7 @@ extension SIMDBinaryOperation {
                 let x = 1.0 + (rng.nextUnit() * 2.0 - 1.0) * 0.02
                 if x <= 0.0 || x == 1.0 { continue }
                 let target = (rng.nextUnit() * 2.0 - 1.0) * 1076.0
-                pairs.append(BinaryInput(a: x, b: target / Foundation.log2(x)))
+                pairs.append(BinaryInput(a: x, b: target / SIMDMath.log2(x)))
             }
             for _ in 0..<1500 {
                 let x = 0.01 + rng.nextUnit() * 100.0
@@ -696,7 +695,7 @@ extension SIMDBinaryOperation {
                     (rng.next() & 1) == 0
                     ? (1018.0 + rng.nextUnit() * 8.0)
                     : (-1076.0 + rng.nextUnit() * 58.0)
-                pairs.append(BinaryInput(a: x, b: target / Foundation.log2(x)))
+                pairs.append(BinaryInput(a: x, b: target / SIMDMath.log2(x)))
             }
             for _ in 0..<1500 {
                 switch rng.next() % 4 {

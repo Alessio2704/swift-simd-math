@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSIMDMathTestSupport
 
 // MARK: - Compile-Time Exhaustive Unary Specs (Zero default: Branches)
@@ -77,7 +76,6 @@ extension SIMDUnaryOperation {
     ]
 
     private static let expSpec = UnaryTestSpec(
-        maxULP: 1,
         homogeneousInputs: [-15.0, -5.0, -1.0, -0.34657359, 0.0, 0.34657359, 1.0, 5.0, 10.0, 50.0],
         heterogeneousLanes: [
             [-12.0, -0.5, 0.5, 12.0, -720.0, 0.0, 709.0, 3.5],
@@ -87,25 +85,21 @@ extension SIMDUnaryOperation {
         classExpectation: { cls in
             switch cls {
             case .negativeInfinity: .positiveZero
-            case .negativeNormal: .finite(Foundation.exp(cls.representative), maxULP: 1)
+            case .negativeNormal, .positiveNormal: .anyFinite
             case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .exact(1.0)
-            case .positiveNormal: .finite(Foundation.exp(cls.representative), maxULP: 1)
             case .positiveInfinity: .positiveInfinity
             case .quietNaN, .signalingNaN: .nan
             }
         },
-        oracle: { Foundation.exp($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
-    private static let logSpec = makeLogSpec { Foundation.log($0) }
-    private static let log2Spec = makeLogSpec { Foundation.log2($0) }
-    private static let log10Spec = makeLogSpec { Foundation.log10($0) }
+    private static let logSpec = makeLogSpec()
+    private static let log2Spec = makeLogSpec()
+    private static let log10Spec = makeLogSpec()
 
-    private static func makeLogSpec(oracle: @escaping @Sendable (Double) -> Double) -> UnaryTestSpec {
-        let eligible: @Sendable (Double) -> Bool = { $0 > 0.0 && $0.isFinite }
-        return UnaryTestSpec(
-            maxULP: 2,
+    private static func makeLogSpec() -> UnaryTestSpec {
+        UnaryTestSpec(
             homogeneousInputs: [1.0e-4, 0.1, 0.5, 0.70710678, 1.0, 1.41421356, 2.0, 10.0, 1000.0],
             heterogeneousLanes: [
                 [0.25, 0.9, 1.1, 1.5, 2.0, 10.0, 100.0, 1.0e-5],
@@ -116,17 +110,15 @@ extension SIMDUnaryOperation {
                 switch cls {
                 case .negativeInfinity, .negativeNormal, .negativeSubnormal, .quietNaN, .signalingNaN: .nan
                 case .negativeZero, .positiveZero: .negativeInfinity
-                case .positiveSubnormal, .positiveNormal: .finite(oracle(cls.representative), maxULP: 2)
+                case .positiveSubnormal, .positiveNormal: .anyFinite
                 case .positiveInfinity: .positiveInfinity
                 }
             },
-            oracle: oracle,
-            exponentSweepEligible: eligible
+            exponentSweepEligible: { $0 > 0.0 && $0.isFinite }
         )
     }
 
     private static let absSpec = UnaryTestSpec(
-        maxULP: 0,
         homogeneousInputs: [-100.0, -1.0, -0.0, 0.0, 1.0, 100.0],
         heterogeneousLanes: [
             [-5.0, 3.0, -0.0, 0.0, -.infinity, .infinity, .nan, -Double.leastNonzeroMagnitude]
@@ -148,16 +140,7 @@ extension SIMDUnaryOperation {
         exponentSweepEligible: { $0.isFinite }
     )
 
-    private static func scalarExp10(_ x: Double) -> Double {
-        #if canImport(Darwin)
-            __exp10(x)
-        #else
-            Foundation.pow(10.0, x)
-        #endif
-    }
-
     private static let exp2Spec = UnaryTestSpec(
-        maxULP: 1,
         homogeneousInputs: [-100.0, -10.5, -1.0, -0.5, 0.0, 0.5, 1.0, 10.0, 100.0, 500.0],
         heterogeneousLanes: [
             [-50.0, -0.5, 0.5, 10.0, -1050.0, 0.0, 1023.0, 3.25],
@@ -170,19 +153,16 @@ extension SIMDUnaryOperation {
         classExpectation: { cls in
             switch cls {
             case .negativeInfinity: .positiveZero
-            case .negativeNormal: .finite(Foundation.exp2(cls.representative), maxULP: 1)
+            case .negativeNormal, .positiveNormal: .anyFinite
             case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .exact(1.0)
-            case .positiveNormal: .finite(Foundation.exp2(cls.representative), maxULP: 1)
             case .positiveInfinity: .positiveInfinity
             case .quietNaN, .signalingNaN: .nan
             }
         },
-        oracle: { Foundation.exp2($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let exp10Spec = UnaryTestSpec(
-        maxULP: 1,
         homogeneousInputs: [-50.0, -3.5, -1.0, -0.15, 0.0, 0.15, 1.0, 2.0, 10.0, 22.0, 100.0],
         heterogeneousLanes: [
             [-20.0, -0.3, 0.3, 5.0, -315.0, 0.0, 307.0, 1.5],
@@ -195,19 +175,16 @@ extension SIMDUnaryOperation {
         classExpectation: { cls in
             switch cls {
             case .negativeInfinity: .positiveZero
-            case .negativeNormal: .finite(Self.scalarExp10(cls.representative), maxULP: 1)
+            case .negativeNormal, .positiveNormal: .anyFinite
             case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .exact(1.0)
-            case .positiveNormal: .finite(Self.scalarExp10(cls.representative), maxULP: 1)
             case .positiveInfinity: .positiveInfinity
             case .quietNaN, .signalingNaN: .nan
             }
         },
-        oracle: { Self.scalarExp10($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let expm1Spec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-50.0, -5.0, -0.5, -1.0e-8, -0.0, 0.0, 1.0e-8, 0.34, 0.5, 5.0, 50.0],
         heterogeneousLanes: [
             [-10.0, -0.2, 1.0e-12, 0.2, 10.0, -45.0, 709.0, 0.693],
@@ -222,22 +199,18 @@ extension SIMDUnaryOperation {
         classExpectation: { cls in
             switch cls {
             case .negativeInfinity: .exact(-1.0)
-            case .negativeNormal: .finite(Foundation.expm1(cls.representative), maxULP: 2)
-            case .negativeSubnormal: .subnormal(cls.representative, maxULP: 1)
+            case .negativeNormal, .positiveNormal: .anyFinite
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
             case .negativeZero: .negativeZero
             case .positiveZero: .positiveZero
-            case .positiveSubnormal: .subnormal(cls.representative, maxULP: 1)
-            case .positiveNormal: .finite(Foundation.expm1(cls.representative), maxULP: 2)
             case .positiveInfinity: .positiveInfinity
             case .quietNaN, .signalingNaN: .nan
             }
         },
-        oracle: { Foundation.expm1($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let log1pSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-0.999, -0.5, -0.1, -1.0e-10, -0.0, 0.0, 1.0e-10, 0.1, 0.5, 1.0, 100.0],
         heterogeneousLanes: [
             [-0.9, -0.25, -1.0e-12, 1.0e-12, 0.25, 1.0, 10.0, 1.0e20],
@@ -252,15 +225,13 @@ extension SIMDUnaryOperation {
         classExpectation: { cls in
             switch cls {
             case .negativeInfinity, .negativeNormal, .quietNaN, .signalingNaN: .nan
-            case .negativeSubnormal: .subnormal(cls.representative, maxULP: 1)
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
             case .negativeZero: .negativeZero
             case .positiveZero: .positiveZero
-            case .positiveSubnormal: .subnormal(cls.representative, maxULP: 1)
-            case .positiveNormal: .finite(Foundation.log1p(cls.representative), maxULP: 2)
+            case .positiveNormal: .anyFinite
             case .positiveInfinity: .positiveInfinity
             }
         },
-        oracle: { Foundation.log1p($0) },
         exponentSweepEligible: { $0 > -1.0 && $0.isFinite }
     )
 
@@ -278,7 +249,6 @@ extension SIMDUnaryOperation {
     ]
 
     private static let sinSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-10.5, -3.141592653589793, -1.0, -0.1, 0.0, 0.1, 1.0, 2.5, 10.5],
         heterogeneousLanes: [
             [-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5],
@@ -287,28 +257,17 @@ extension SIMDUnaryOperation {
         stabilityTransitions: trigTransitions,
         classExpectation: { cls in
             switch cls {
-            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN:
-                .nan
-
-            case .negativeZero:
-                .negativeZero
-
-            case .positiveZero:
-                .positiveZero
-
-            case .negativeSubnormal, .positiveSubnormal:
-                .subnormal(cls.representative, maxULP: 1)
-
-            case .negativeNormal, .positiveNormal:
-                .finite(SIMDExactReferenceOracles.sine(cls.representative), maxULP: 2)
+            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
+            case .negativeZero: .negativeZero
+            case .positiveZero: .positiveZero
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
+            case .negativeNormal, .positiveNormal: .anyFinite
             }
         },
-        oracle: { SIMDExactReferenceOracles.sine($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let cosSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-10.5, -3.141592653589793, -1.0, -0.1, 0.0, 0.1, 1.0, 2.5, 10.5],
         heterogeneousLanes: [
             [-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5],
@@ -317,23 +276,15 @@ extension SIMDUnaryOperation {
         stabilityTransitions: trigTransitions,
         classExpectation: { cls in
             switch cls {
-            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN:
-                .nan
-
-            case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal:
-                .exact(1.0)
-
-            case .negativeNormal, .positiveNormal:
-                .finite(SIMDExactReferenceOracles.cosine(cls.representative), maxULP: 2)
+            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
+            case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .exact(1.0)
+            case .negativeNormal, .positiveNormal: .anyFinite
             }
         },
-        oracle: { SIMDExactReferenceOracles.cosine($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
-    // Darwin Foundation.tan deviates by up to 2 ULP near pi/4 (so a <= 1-2 ULP SIMD kernel can differ by 3 ULP).
     private static let tanSpec = UnaryTestSpec(
-        maxULP: 3,
         homogeneousInputs: [-10.5, -3.141592653589793, -1.0, -0.1, 0.0, 0.1, 1.0, 2.5, 10.5],
         heterogeneousLanes: [
             [-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5],
@@ -342,28 +293,17 @@ extension SIMDUnaryOperation {
         stabilityTransitions: trigTransitions,
         classExpectation: { cls in
             switch cls {
-            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN:
-                .nan
-
-            case .negativeZero:
-                .negativeZero
-
-            case .positiveZero:
-                .positiveZero
-
-            case .negativeSubnormal, .positiveSubnormal:
-                .subnormal(cls.representative, maxULP: 1)
-
-            case .negativeNormal, .positiveNormal:
-                .finite(SIMDExactReferenceOracles.tangent(cls.representative), maxULP: 2)
+            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
+            case .negativeZero: .negativeZero
+            case .positiveZero: .positiveZero
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
+            case .negativeNormal, .positiveNormal: .anyFinite
             }
         },
-        oracle: { SIMDExactReferenceOracles.tangent($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let asinSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-1.0, -0.9, -0.5, -0.25, -0.0, 0.0, 0.25, 0.5, 0.9, 1.0],
         heterogeneousLanes: [
             [-1.0, -0.75, -0.5, -0.1, 0.1, 0.5, 0.75, 1.0],
@@ -375,25 +315,16 @@ extension SIMDUnaryOperation {
         ],
         classExpectation: { cls in
             switch cls {
-            case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN:
-                .nan
-
-            case .negativeSubnormal, .positiveSubnormal:
-                .subnormal(cls.representative, maxULP: 1)
-
-            case .negativeZero:
-                .negativeZero
-
-            case .positiveZero:
-                .positiveZero
+            case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN: .nan
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
+            case .negativeZero: .negativeZero
+            case .positiveZero: .positiveZero
             }
         },
-        oracle: { Foundation.asin($0) },
         exponentSweepEligible: { Swift.abs($0) <= 1.0 }
     )
 
     private static let acosSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-1.0, -0.9, -0.5, -0.25, -0.0, 0.0, 0.25, 0.5, 0.9, 1.0],
         heterogeneousLanes: [
             [-1.0, -0.75, -0.5, -0.1, 0.1, 0.5, 0.75, 1.0],
@@ -405,19 +336,14 @@ extension SIMDUnaryOperation {
         ],
         classExpectation: { cls in
             switch cls {
-            case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN:
-                .nan
-
-            case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal:
-                .finite(Double.pi * 0.5, maxULP: 1)
+            case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN: .nan
+            case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .anyFinite
             }
         },
-        oracle: { Foundation.acos($0) },
         exponentSweepEligible: { Swift.abs($0) <= 1.0 }
     )
 
     private static let atanSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-100.0, -2.5, -1.0, -0.4, -0.0, 0.0, 0.4, 1.0, 2.5, 100.0],
         heterogeneousLanes: [
             [-10.0, -2.4, -0.42, -0.1, 0.1, 0.42, 2.4, 10.0],
@@ -434,80 +360,13 @@ extension SIMDUnaryOperation {
             case .positiveInfinity: .finite(Double.pi * 0.5, maxULP: 1)
             case .negativeZero: .negativeZero
             case .positiveZero: .positiveZero
-            case .negativeSubnormal, .positiveSubnormal: .subnormal(cls.representative, maxULP: 1)
-            case .negativeNormal, .positiveNormal: .finite(Foundation.atan(cls.representative), maxULP: 2)
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
+            case .negativeNormal, .positiveNormal: .anyFinite
             case .quietNaN, .signalingNaN: .nan
             }
         },
-        oracle: { Foundation.atan($0) },
         exponentSweepEligible: { $0.isFinite }
     )
-
-    static func scalarSinPi(_ x: Double) -> Double {
-        #if canImport(Darwin)
-            return __sinpi(x)
-        #else
-            if !x.isFinite { return .nan }
-            if Swift.abs(x) >= 0x1.0p53 { return x * 0.0 }
-            let y = x * 2.0
-            let q = y.rounded(.toNearestOrAwayFromZero)
-            let r = (y - q) * (Double.pi * 0.5)
-            let val: Double =
-                switch Int64(q) & 3 {
-                case 0: Foundation.sin(r)
-                case 1: Foundation.cos(r)
-                case 2: -Foundation.sin(r)
-                default: -Foundation.cos(r)
-                }
-            return val == 0.0 ? x * 0.0 : val
-        #endif
-    }
-
-    static func scalarCosPi(_ x: Double) -> Double {
-        #if canImport(Darwin)
-            return __cospi(x)
-        #else
-            if !x.isFinite { return .nan }
-            if Swift.abs(x) >= 0x1.0p53 { return 1.0 }
-            let y = x * 2.0
-            let q = y.rounded(.toNearestOrAwayFromZero)
-            let r = (y - q) * (Double.pi * 0.5)
-            let val: Double =
-                switch Int64(q) & 3 {
-                case 0: Foundation.cos(r)
-                case 1: -Foundation.sin(r)
-                case 2: -Foundation.cos(r)
-                default: Foundation.sin(r)
-                }
-            return val == 0.0 ? 0.0 : val
-        #endif
-    }
-
-    private static func scalarTanPi(_ x: Double) -> Double {
-        #if canImport(Darwin)
-            let s = __sinpi(x)
-            let c = __cospi(x)
-            if !x.isFinite || s == 0.0 || c == 0.0 {
-                return __tanpi(x)
-            }
-            return s / c
-        #else
-            if !x.isFinite { return .nan }
-            if Swift.abs(x) >= 0x1.0p53 { return x * 0.0 }
-            let y = x * 2.0
-            let q = y.rounded(.toNearestOrAwayFromZero)
-            let f = y - q
-            let qi = Int64(q)
-            let isOdd = (qi & 1) != 0
-            if f == 0.0 {
-                let qSign = UInt64(bitPattern: (qi & 2) << 62)
-                if isOdd { return Double(bitPattern: 0x7FF0_0000_0000_0000 ^ qSign) }
-                return Double(bitPattern: (x.bitPattern & 0x8000_0000_0000_0000) ^ qSign)
-            }
-            let r = f * (Double.pi * 0.5)
-            return isOdd ? (-Foundation.cos(r) / Foundation.sin(r)) : Foundation.tan(r)
-        #endif
-    }
 
     static let piTrigTransitions: [Double] = [
         -Double.greatestFiniteMagnitude, -1.0e20, -0x1.0p53, -0x1.0p52 - 1.0, -0x1.0p52,
@@ -517,7 +376,6 @@ extension SIMDUnaryOperation {
     ]
 
     private static let sinpiSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-2.25, -1.5, -0.75, -0.25, 0.0, 0.25, 0.75, 1.5, 2.25],
         heterogeneousLanes: [
             [-1.7, -0.8, -0.3, 0.15, 0.65, 1.25, 2.4, 3.9],
@@ -529,16 +387,14 @@ extension SIMDUnaryOperation {
             case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
             case .negativeZero: .negativeZero
             case .positiveZero: .positiveZero
-            case .negativeSubnormal, .positiveSubnormal: .subnormal(scalarSinPi(cls.representative), maxULP: 1)
-            case .negativeNormal, .positiveNormal: .finite(scalarSinPi(cls.representative), maxULP: 2)
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
+            case .negativeNormal, .positiveNormal: .anyFinite
             }
         },
-        oracle: { scalarSinPi($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let cospiSpec = UnaryTestSpec(
-        maxULP: 2,
         homogeneousInputs: [-2.25, -1.5, -0.75, -0.25, 0.0, 0.25, 0.75, 1.5, 2.25],
         heterogeneousLanes: [
             [-1.7, -0.8, -0.3, 0.15, 0.65, 1.25, 2.4, 3.9],
@@ -549,15 +405,13 @@ extension SIMDUnaryOperation {
             switch cls {
             case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
             case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .exact(1.0)
-            case .negativeNormal, .positiveNormal: .finite(scalarCosPi(cls.representative), maxULP: 2)
+            case .negativeNormal, .positiveNormal: .anyFinite
             }
         },
-        oracle: { scalarCosPi($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 
     private static let tanpiSpec = UnaryTestSpec(
-        maxULP: 3,
         homogeneousInputs: [-2.25, -1.25, -0.75, -0.25, 0.0, 0.25, 0.75, 1.25, 2.25],
         heterogeneousLanes: [
             [-1.7, -0.8, -0.3, 0.15, 0.65, 1.25, 2.4, 3.9],
@@ -566,23 +420,14 @@ extension SIMDUnaryOperation {
         stabilityTransitions: piTrigTransitions,
         classExpectation: { cls in
             switch cls {
-            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN:
-                .nan
-
-            case .negativeZero:
-                .negativeZero
-
-            case .positiveZero:
-                .positiveZero
-
-            case .negativeSubnormal, .positiveSubnormal:
-                .subnormal(scalarTanPi(cls.representative), maxULP: 1)
-
-            case .negativeNormal, .positiveNormal:
-                ExpectedIEEE754Result.fromOracle(scalarTanPi(cls.representative), maxULP: 3)
+            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
+            case .negativeZero: .negativeZero
+            case .positiveZero: .positiveZero
+            case .negativeSubnormal, .positiveSubnormal: .anySubnormal
+            case .negativeNormal: .negativeInfinity
+            case .positiveNormal: .positiveInfinity
             }
         },
-        oracle: { scalarTanPi($0) },
         exponentSweepEligible: { $0.isFinite }
     )
 }

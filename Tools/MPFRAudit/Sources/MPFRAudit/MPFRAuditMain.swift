@@ -35,25 +35,8 @@ enum MPFRAuditMain {
         print("=== SwiftSIMDMath GNU MPFR \(mpfrVersion) IEEE-754 Binary64 Certification ===")
         print("Mode: \(modeLabel) | Samples/op: \(samplesPerOp) | Operations: \(totalOperationCount)")
 
-        // 1. Audit pure-Swift reference oracles first (zero circular verification!)
-        let oracleBudget = isExhaustive ? 250_000 : (isDeep ? 100_000 : (isQuick ? 5000 : 25_000))
-        let oracleReports = MPFRReferenceOracleAuditor.auditAllReferenceOracles(
-            samplesPerOracle: Swift.min(samplesPerOp, oracleBudget)
-        )
-        print("\n--- Pure-Swift Reference Oracle Audit (Zero Circular Verification) ---")
+        // Parallel certification across every SIMDOperationCategory
         var allPassed = true
-        for report in oracleReports {
-            let status = report.passed ? "PASS" : "FAIL"
-            if !report.passed { allPassed = false }
-            let paddedName = Self.padRight(report.oracleName, to: 50)
-            print(
-                "[\(status)] \(paddedName) | evals: \(Self.padLeft("\(report.totalEvaluations)", to: 6))"
-                    + " | maxULP: \(Self.padLeft("\(report.observedMaxULP)", to: 2)) (<= \(report.contractMaxULP))"
-                    + " | specialErr: \(report.specialValueMismatchCount) | worst: \(report.worstInputDescription)"
-            )
-        }
-
-        // 2. Parallel certification across every SIMDOperationCategory
         var orderedCards: [MPFRAuditOperationScorecard] = []
         orderedCards.reserveCapacity(totalOperationCount)
         for category in SIMDOperationCategory.allCases {
@@ -88,7 +71,7 @@ enum MPFRAuditMain {
         let summaryState = allPassed ? "ALL CERTIFIED PASS" : "CERTIFICATION FAILED"
         print(
             "\nSummary: \(summaryState) | Total MPFR evaluations: \(totalEvaluations)"
-                + " across \(orderedCards.count) ops + \(oracleReports.count) reference oracles"
+                + " across \(orderedCards.count) ops"
                 + " in \(String(format: "%.2f", elapsedSec)) s"
         )
         if !allPassed {

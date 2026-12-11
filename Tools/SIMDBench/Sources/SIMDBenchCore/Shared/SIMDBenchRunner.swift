@@ -50,68 +50,13 @@ public enum SIMDBenchRunner: Sendable {
             initV: SIMD8<Double>,
             table: [SIMD8<Double>],
             swift: (V) -> V,
-            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void,
-            cBufLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> SIMDBenchmarkOutcome {
-            spec.mode == .divergent
-                ? runLinuxUnaryDivergent(spec, baseline: baseline, table: table, swift: swift, cBufLoop: cBufLoop)
-                : runLinuxUnaryCoherent(spec, baseline: baseline, initV: initV, swift: swift, cLoop: cLoop)
-        }
-
-        @inline(__always)
-        private static func runLinuxUnaryCoherent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            baseline: SIMDBaselineKind = .sleef,
-            initV: SIMD8<Double>,
-            swift: (V) -> V,
-            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> SIMDBenchmarkOutcome {
-            let lanes = V.benchWidth.laneCount
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let v0 = V.from8(initV)
-            let delta = V.broadcastDelta(coherentDelta2())
-            let swiftInit = swift(v0)
-            var iters = probe
-            var baseInit = V.zero
-            var swiftAcc = V.zero
-            var swiftSamples: [Double] = []
-            swiftSamples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthUnaryCoherent(iters: iters, initV: v0, delta: delta, body: swift)
-                if trial == 0 {
-                    let (bi, rp) = probeCLoop(lanes: lanes, probe: probe, initV: v0, cLoop: cLoop)
-                    baseInit = bi
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rp),
-                        probeChecksum: sa.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    swiftSamples.append(ss)
-                }
-            }
-            let (baseAcc, baseSamples) = runCLoopTrials(
-                lanes: lanes, iters: iters, trials: trials, initV: v0, cLoop: cLoop
-            )
-            return finalizeLinuxOutcome(
-                spec, baseline: baseline, iters: iters,
-                swift: (swiftInit, swiftAcc, swiftSamples), base: (baseInit, baseAcc, baseSamples)
-            )
-        }
-
-        @inline(__always)
-        private static func runLinuxUnaryDivergent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            baseline: SIMDBaselineKind = .sleef,
-            table: [SIMD8<Double>],
-            swift: (V) -> V,
             cBufLoop: (Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
         ) -> SIMDBenchmarkOutcome {
             let lanes = V.benchWidth.laneCount
             let probe = spec.isQuick ? 5000 : calibrationProbeIters
             let trials = spec.isQuick ? 1 : 5
-            let buf = V.tableFrom8(table)
+            let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: initV)
+            let buf = V.tableFrom8(srcTable)
             let flat = V.flatten(buf)
             let mask = Int64(SIMDBenchDivergentTables.tableMask)
             let swiftInit = swift(buf[0])
@@ -162,60 +107,14 @@ public enum SIMDBenchRunner: Sendable {
                 maxInitULP: 16, maxInitAbsTol: spec.maxInitAbsTol, laneCount: V.benchWidth.laneCount
             )
         }
-
-        @inline(never)
-        private static func probeCLoop<V: SIMDBenchDoubleVector>(
-            lanes: Int, probe: Int, initV: V,
-            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> (V, Double) {
-            (
-                measureC(lanes: lanes, iters: 1, initV: initV, cLoop: cLoop).0,
-                measureC(lanes: lanes, iters: probe, initV: initV, cLoop: cLoop).1
-            )
-        }
-
-        @inline(never)
-        private static func runCLoopTrials<V: SIMDBenchDoubleVector>(
-            lanes: Int, iters: Int, trials: Int, initV: V,
-            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> (V, [Double]) {
-            var baseSamples: [Double] = []
-            baseSamples.reserveCapacity(trials)
-            var baseAcc = V.zero
-            for _ in 0..<trials {
-                let (ba, bs) = measureC(lanes: lanes, iters: iters, initV: initV, cLoop: cLoop)
-                baseAcc += ba
-                baseSamples.append(bs)
-            }
-            return (baseAcc, baseSamples)
-        }
-
-        private static func measureC<V: SIMDBenchDoubleVector>(
-            lanes: Int, iters: Int, initV: V,
-            cLoop: (Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>) -> Void
-        ) -> (V, Double) {
-            let inArr = initV.toArray()
-            var outArr = [Double](repeating: 0.0, count: lanes)
-            let start = threadCPUTimeNanoseconds()
-            inArr.withUnsafeBufferPointer { inPtr in
-                outArr.withUnsafeMutableBufferPointer { outPtr in
-                    guard let inBase = inPtr.baseAddress, let outBase = outPtr.baseAddress else { return }
-                    cLoop(Int64(lanes), Int64(iters), inBase, outBase)
-                }
-            }
-            let end = threadCPUTimeNanoseconds()
-            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
-        }
     #endif
 }
 protocol SIMDBenchDoubleVector: SIMD where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { get }
     static func from8(_ v: SIMD8<Double>) -> Self
-    static func broadcastDelta(_ d2: SIMD2<Double>) -> Self
     static func tableFrom8(_ t: [SIMD8<Double>]) -> [Self]
     static func flatten(_ t: [Self]) -> [Double]
     static func fromArray(_ arr: [Double]) -> Self
-    func toArray() -> [Double]
     func toPadded8() -> SIMD8<Double>
     static func + (lhs: Self, rhs: Self) -> Self
     static func += (lhs: inout Self, rhs: Self)
@@ -348,60 +247,10 @@ extension SIMDBenchRunner {
             swift: (V) -> V,
             apple: (V) -> V
         ) -> SIMDBenchmarkOutcome {
-            if spec.mode == .divergent {
-                return runWidthUnaryDivergent(spec, table: table, swift: swift, apple: apple)
-            }
-            return runWidthUnaryCoherent(spec, initV: initV, swift: swift, apple: apple)
-        }
-
-        @inline(__always)
-        private static func runWidthUnaryCoherent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            initV: SIMD8<Double>,
-            swift: (V) -> V,
-            apple: (V) -> V
-        ) -> SIMDBenchmarkOutcome {
             let probe = spec.isQuick ? 5000 : calibrationProbeIters
             let trials = spec.isQuick ? 1 : 5
-            let v0 = V.from8(initV)
-            let delta = V.broadcastDelta(coherentDelta2())
-            let swiftInit = swift(v0)
-            let refInit = apple(v0)
-            var iters = probe
-            var swiftAcc = V.zero
-            var refAcc = V.zero
-            var samples: [(Double, Double)] = []
-            samples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthUnaryCoherent(iters: iters, initV: v0, delta: delta, body: swift)
-                let (ra, rs) = measureWidthUnaryCoherent(iters: iters, initV: v0, delta: delta, body: apple)
-                if trial == 0 {
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rs),
-                        probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    refAcc += ra
-                    samples.append((ss, rs))
-                }
-            }
-            return finalizeWidthOutcome(
-                spec, iters: iters,
-                swiftInit: swiftInit, refInit: refInit, swiftAcc: swiftAcc, refAcc: refAcc, samples: samples
-            )
-        }
-
-        @inline(__always)
-        private static func runWidthUnaryDivergent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            table: [SIMD8<Double>],
-            swift: (V) -> V,
-            apple: (V) -> V
-        ) -> SIMDBenchmarkOutcome {
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let buf = V.tableFrom8(table)
+            let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: initV)
+            let buf = V.tableFrom8(srcTable)
             let swiftInit = swift(buf[0])
             let refInit = apple(buf[0])
             var iters = probe
@@ -453,26 +302,6 @@ extension SIMDBenchRunner {
 
     private static let widthMeasureMask = SIMDBenchDivergentTables.tableMask
 
-    @inline(never)
-    static func coherentDelta2() -> SIMD2<Double> {
-        SIMD2<Double>(repeating: 1.0e-9)
-    }
-
-    @inline(__always)
-    private static func measureWidthUnaryCoherent<V: SIMDBenchDoubleVector>(
-        iters: Int, initV: V, delta: V, body: (V) -> V
-    ) -> (V, Double) {
-        var cur = initV
-        var accum = V.zero
-        let start = threadCPUTimeNanoseconds()
-        for _ in 0..<iters {
-            accum += body(cur)
-            cur += delta
-        }
-        let end = threadCPUTimeNanoseconds()
-        return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
-    }
-
     @inline(__always)
     private static func measureWidthUnaryBuf<V: SIMDBenchDoubleVector>(
         iters: Int, table: [V], body: (V) -> V
@@ -486,21 +315,6 @@ extension SIMDBenchRunner {
             return end > start ? Double(end - start) / 1.0e9 : 1.0e-9
         }
         return (accum, elapsed)
-    }
-
-    @inline(__always)
-    static func measureWidthBinaryCoherent<V: SIMDBenchDoubleVector>(
-        iters: Int, a0: V, b0: V, delta: V, body: (V, V) -> V
-    ) -> (V, Double) {
-        var cur = a0
-        var accum = V.zero
-        let start = threadCPUTimeNanoseconds()
-        for _ in 0..<iters {
-            accum += body(cur, b0)
-            cur += delta
-        }
-        let end = threadCPUTimeNanoseconds()
-        return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
     }
 
     @inline(__always)
@@ -521,21 +335,6 @@ extension SIMDBenchRunner {
             }
         }
         return (accum, elapsed)
-    }
-
-    @inline(__always)
-    static func measureWidthTernaryCoherent<V: SIMDBenchDoubleVector>(
-        iters: Int, a0: V, b0: V, c0: V, delta: V, body: (V, V, V) -> V
-    ) -> (V, Double) {
-        var cur = a0
-        var accum = V.zero
-        let start = threadCPUTimeNanoseconds()
-        for _ in 0..<iters {
-            accum += body(cur, b0, c0)
-            cur += delta
-        }
-        let end = threadCPUTimeNanoseconds()
-        return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
     }
 
     @inline(__always)
@@ -572,66 +371,12 @@ extension SIMDBenchRunner {
             swift: (V, V) -> V,
             apple: (V, V) -> V
         ) -> SIMDBenchmarkOutcome {
-            if spec.mode == .divergent {
-                return runWidthBinaryDivergent(spec, aTable: aTable, bTable: bTable, swift: swift, apple: apple)
-            }
-            return runWidthBinaryCoherent(
-                spec, aInit: aInit, bInit: bInit, swift: swift, apple: apple
-            )
-        }
-
-        @inline(__always)
-        static func runWidthBinaryCoherent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            aInit: SIMD8<Double>,
-            bInit: SIMD8<Double>,
-            swift: (V, V) -> V,
-            apple: (V, V) -> V
-        ) -> SIMDBenchmarkOutcome {
             let probe = spec.isQuick ? 5000 : calibrationProbeIters
             let trials = spec.isQuick ? 1 : 5
-            let a0 = V.from8(aInit)
-            let b0 = V.from8(bInit)
-            let delta = V.broadcastDelta(coherentDelta2())
-            let swiftInit = swift(a0, b0)
-            let refInit = apple(a0, b0)
-            var iters = probe
-            var swiftAcc = V.zero
-            var refAcc = V.zero
-            var samples: [(Double, Double)] = []
-            samples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthBinaryCoherent(iters: iters, a0: a0, b0: b0, delta: delta, body: swift)
-                let (ra, rs) = measureWidthBinaryCoherent(iters: iters, a0: a0, b0: b0, delta: delta, body: apple)
-                if trial == 0 {
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rs),
-                        probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    refAcc += ra
-                    samples.append((ss, rs))
-                }
-            }
-            return finalizeWidthOutcome(
-                spec, iters: iters,
-                swiftInit: swiftInit, refInit: refInit, swiftAcc: swiftAcc, refAcc: refAcc, samples: samples
-            )
-        }
-
-        @inline(__always)
-        static func runWidthBinaryDivergent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            aTable: [SIMD8<Double>],
-            bTable: [SIMD8<Double>],
-            swift: (V, V) -> V,
-            apple: (V, V) -> V
-        ) -> SIMDBenchmarkOutcome {
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let aBuf = V.tableFrom8(aTable)
-            let bBuf = V.tableFrom8(bTable)
+            let srcA = spec.mode == .divergent ? aTable : SIMDBenchDivergentTables.coherentTable(from: aInit)
+            let srcB = spec.mode == .divergent ? bTable : SIMDBenchDivergentTables.constantTable(from: bInit)
+            let aBuf = V.tableFrom8(srcA)
+            let bBuf = V.tableFrom8(srcB)
             let swiftInit = swift(aBuf[0], bBuf[0])
             let refInit = apple(aBuf[0], bBuf[0])
             var iters = probe
@@ -667,68 +412,17 @@ extension SIMDBenchRunner {
             swift: (V, V, V) -> V,
             apple: (V, V, V) -> V
         ) -> SIMDBenchmarkOutcome {
-            if spec.mode == .divergent {
-                return runWidthTernaryDivergent(spec, tables: tables, swift: swift, apple: apple)
-            }
-            return runWidthTernaryCoherent(spec, inputs: inputs, swift: swift, apple: apple)
-        }
-
-        @inline(__always)
-        private static func runWidthTernaryCoherent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            inputs: (aInit: SIMD8<Double>, bInit: SIMD8<Double>, cInit: SIMD8<Double>),
-            swift: (V, V, V) -> V,
-            apple: (V, V, V) -> V
-        ) -> SIMDBenchmarkOutcome {
             let probe = spec.isQuick ? 5000 : calibrationProbeIters
             let trials = spec.isQuick ? 1 : 5
-            let a0 = V.from8(inputs.aInit)
-            let b0 = V.from8(inputs.bInit)
-            let c0 = V.from8(inputs.cInit)
-            let delta = V.broadcastDelta(coherentDelta2())
-            let swiftInit = swift(a0, b0, c0)
-            let refInit = apple(a0, b0, c0)
-            var iters = probe
-            var swiftAcc = V.zero
-            var refAcc = V.zero
-            var samples: [(Double, Double)] = []
-            samples.reserveCapacity(trials)
-            for trial in 0...trials {
-                let (sa, ss) = measureWidthTernaryCoherent(
-                    iters: iters, a0: a0, b0: b0, c0: c0, delta: delta, body: swift
-                )
-                let (ra, rs) = measureWidthTernaryCoherent(
-                    iters: iters, a0: a0, b0: b0, c0: c0, delta: delta, body: apple
-                )
-                if trial == 0 {
-                    iters = calibrateIterations(
-                        probeIters: probe, probeSec: Swift.max(ss, rs),
-                        probeChecksum: sa.sum() + ra.sum(), isQuick: spec.isQuick
-                    )
-                } else {
-                    swiftAcc += sa
-                    refAcc += ra
-                    samples.append((ss, rs))
-                }
-            }
-            return finalizeWidthOutcome(
-                spec, iters: iters,
-                swiftInit: swiftInit, refInit: refInit, swiftAcc: swiftAcc, refAcc: refAcc, samples: samples
-            )
-        }
-
-        @inline(__always)
-        private static func runWidthTernaryDivergent<V: SIMDBenchDoubleVector>(
-            _ spec: WidthBenchSpec,
-            tables: (aTable: [SIMD8<Double>], bTable: [SIMD8<Double>], cTable: [SIMD8<Double>]),
-            swift: (V, V, V) -> V,
-            apple: (V, V, V) -> V
-        ) -> SIMDBenchmarkOutcome {
-            let probe = spec.isQuick ? 5000 : calibrationProbeIters
-            let trials = spec.isQuick ? 1 : 5
-            let aBuf = V.tableFrom8(tables.aTable)
-            let bBuf = V.tableFrom8(tables.bTable)
-            let cBuf = V.tableFrom8(tables.cTable)
+            let srcA =
+                spec.mode == .divergent ? tables.aTable : SIMDBenchDivergentTables.coherentTable(from: inputs.aInit)
+            let srcB =
+                spec.mode == .divergent ? tables.bTable : SIMDBenchDivergentTables.constantTable(from: inputs.bInit)
+            let srcC =
+                spec.mode == .divergent ? tables.cTable : SIMDBenchDivergentTables.constantTable(from: inputs.cInit)
+            let aBuf = V.tableFrom8(srcA)
+            let bBuf = V.tableFrom8(srcB)
+            let cBuf = V.tableFrom8(srcC)
             let swiftInit = swift(aBuf[0], bBuf[0], cBuf[0])
             let refInit = apple(aBuf[0], bBuf[0], cBuf[0])
             var iters = probe
@@ -773,8 +467,6 @@ extension SIMDBenchDoubleVector {
         return flat
     }
 
-    func toArray() -> [Double] { (0..<Self.benchWidth.laneCount).map { self[$0] } }
-
     static func fromArray(_ arr: [Double]) -> Self {
         var out = Self.zero
         for lane in 0..<benchWidth.laneCount { out[lane] = arr[lane] }
@@ -785,24 +477,18 @@ extension SIMDBenchDoubleVector {
 extension SIMD2: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes2 }
     static func from8(_ v: SIMD8<Double>) -> Self { v.lowHalf.lowHalf }
-    static func broadcastDelta(_ d2: SIMD2<Double>) -> Self { d2 }
     func toPadded8() -> SIMD8<Double> { SIMD8(lowHalf: SIMD4(lowHalf: self, highHalf: .zero), highHalf: .zero) }
 }
 
 extension SIMD4: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes4 }
     static func from8(_ v: SIMD8<Double>) -> Self { v.lowHalf }
-    static func broadcastDelta(_ d2: SIMD2<Double>) -> Self { SIMD4(lowHalf: d2, highHalf: d2) }
     func toPadded8() -> SIMD8<Double> { SIMD8(lowHalf: self, highHalf: .zero) }
 }
 
 extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes8 }
     static func from8(_ v: SIMD8<Double>) -> Self { v }
-    static func broadcastDelta(_ d2: SIMD2<Double>) -> Self {
-        let d4 = SIMD4(lowHalf: d2, highHalf: d2)
-        return SIMD8(lowHalf: d4, highHalf: d4)
-    }
     static func tableFrom8(_ t: [SIMD8<Double>]) -> [Self] { t }
     func toPadded8() -> SIMD8<Double> { self }
 }

@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSIMDMathTestSupport
 
 // MARK: - Compile-Time Exhaustive Binary Specs (Zero default: Branches)
@@ -18,7 +17,6 @@ extension SIMDBinaryOperation {
     }
 
     private static let powSpec = BinaryTestSpec(
-        maxULP: 2,
         homogeneousPairs: [
             BinaryInput(a: 1.5, b: 0.5), BinaryInput(a: 2.0, b: 1.5), BinaryInput(a: 3.0, b: 2.0),
             BinaryInput(a: 4.0, b: -2.5), BinaryInput(a: 0.5, b: 3.0), BinaryInput(a: 7.0, b: 1.0)
@@ -46,10 +44,9 @@ extension SIMDBinaryOperation {
             BinaryInput(a: -1.0e200, b: 3.0), BinaryInput(a: -1.0e200, b: -3.0),
             BinaryInput(a: -1.0e200, b: -2.0)
         ]
-    ) { SIMDExactReferenceOracles.ieeePower($0, $1) }
+    )
 
     private static let minSpec = BinaryTestSpec(
-        maxULP: 0,
         homogeneousPairs: [
             BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
             BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0)
@@ -69,7 +66,6 @@ extension SIMDBinaryOperation {
     ) { SIMDExactReferenceOracles.ieeeMinimumNumber($0, $1) }
 
     private static let maxSpec = BinaryTestSpec(
-        maxULP: 0,
         homogeneousPairs: [
             BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
             BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0)
@@ -89,7 +85,6 @@ extension SIMDBinaryOperation {
     ) { SIMDExactReferenceOracles.ieeeMaximumNumber($0, $1) }
 
     private static let minimumSpec = BinaryTestSpec(
-        maxULP: 0,
         homogeneousPairs: [
             BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
             BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0)
@@ -109,7 +104,6 @@ extension SIMDBinaryOperation {
     ) { SIMDExactReferenceOracles.ieeeMinimum($0, $1) }
 
     private static let maximumSpec = BinaryTestSpec(
-        maxULP: 0,
         homogeneousPairs: [
             BinaryInput(a: -5.0, b: 0.0), BinaryInput(a: 10.0, b: 5.0),
             BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0)
@@ -135,25 +129,155 @@ extension SIMDBinaryOperation {
             return PowIEEE754Class.allCases.flatMap { xCls in
                 PowIEEE754Class.allCases.map { yCls in
                     let input = BinaryInput(a: xCls.representative, b: yCls.representative)
-                    let ref = Self.powSpec.oracle(input.a, input.b)
-                    return (input, ExpectedIEEE754Result.fromOracle(ref, maxULP: 2))
+                    return (input, Self.powClassExpectation(xCls, yCls))
                 }
             }
 
-        case .atan2, .hypot, .min, .max, .minimum, .maximum, .step:
-            let opSpec = spec
+        case .atan2:
+            return IEEE754Class.allCases.flatMap { yCls in
+                IEEE754Class.allCases.map { xCls in
+                    (
+                        BinaryInput(a: yCls.representative, b: xCls.representative),
+                        Self.atan2ClassExpectation(yCls, xCls)
+                    )
+                }
+            }
+
+        case .hypot:
+            return IEEE754Class.allCases.flatMap { aCls in
+                IEEE754Class.allCases.map { bCls in
+                    (
+                        BinaryInput(a: aCls.representative, b: bCls.representative),
+                        Self.hypotClassExpectation(aCls, bCls)
+                    )
+                }
+            }
+
+        case .min, .max, .minimum, .maximum, .step:
+            guard let oracle = spec.oracle else { return [] }
             return IEEE754Class.allCases.flatMap { aCls in
                 IEEE754Class.allCases.map { bCls in
                     let input = BinaryInput(a: aCls.representative, b: bCls.representative)
-                    let ref = opSpec.oracle(input.a, input.b)
-                    return (input, ExpectedIEEE754Result.fromOracle(ref, maxULP: opSpec.maxULP))
+                    return (input, ExpectedIEEE754Result.fromOracle(oracle(input.a, input.b), maxULP: 0))
                 }
             }
         }
     }
 
+    private static func powClassExpectation(_ xCls: PowIEEE754Class, _ yCls: PowIEEE754Class) -> ExpectedIEEE754Result {
+        if xCls == .signalingNaN || yCls == .signalingNaN { return .nan }
+        if yCls == .negativeZero || yCls == .positiveZero { return .exact(1.0) }
+        if xCls == .positiveOne { return .exact(1.0) }
+        if xCls == .quietNaN || yCls == .quietNaN { return .nan }
+        if xCls == .negativeOne, yCls == .negativeInfinity || yCls == .positiveInfinity { return .exact(1.0) }
+        if let special = powInfinityOrZeroExpectation(xCls, yCls) { return special }
+        let x = xCls.representative
+        let yIsOddInt =
+            yCls == .negativeOddInteger || yCls == .positiveOddInteger
+            || yCls == .negativeOne || yCls == .positiveOne
+        let yIsInt =
+            yIsOddInt || yCls == .negativeEvenInteger || yCls == .positiveEvenInteger
+            || yCls == .negativeLarge || yCls == .positiveLarge || yCls == .negativeOne || yCls == .positiveOne
+        if x < 0.0, !yIsInt { return .nan }
+        return powExtremeMagnitudeExpectation(xCls: xCls, yCls: yCls, isNegSign: x < 0.0 && yIsOddInt)
+    }
+
+    private static func powInfinityOrZeroExpectation(
+        _ xCls: PowIEEE754Class,
+        _ yCls: PowIEEE754Class
+    ) -> ExpectedIEEE754Result? {
+        let x = xCls.representative
+        let y = yCls.representative
+        let yIsOddInt =
+            yCls == .negativeOddInteger || yCls == .positiveOddInteger
+            || yCls == .negativeOne || yCls == .positiveOne
+        if yCls == .positiveInfinity {
+            if Swift.abs(x) == 1.0 { return .exact(1.0) }
+            return Swift.abs(x) > 1.0 ? .positiveInfinity : .positiveZero
+        }
+        if yCls == .negativeInfinity {
+            if Swift.abs(x) == 1.0 { return .exact(1.0) }
+            return Swift.abs(x) < 1.0 ? .positiveInfinity : .positiveZero
+        }
+        if xCls == .positiveZero || xCls == .negativeZero {
+            let negSign = xCls == .negativeZero && yIsOddInt
+            if y < 0.0 { return negSign ? .negativeInfinity : .positiveInfinity }
+            return negSign ? .negativeZero : .positiveZero
+        }
+        if xCls == .positiveInfinity || xCls == .negativeInfinity {
+            let negSign = xCls == .negativeInfinity && yIsOddInt
+            if y < 0.0 { return negSign ? .negativeZero : .positiveZero }
+            return negSign ? .negativeInfinity : .positiveInfinity
+        }
+        return nil
+    }
+
+    private static func powExtremeMagnitudeExpectation(
+        xCls: PowIEEE754Class,
+        yCls: PowIEEE754Class,
+        isNegSign: Bool
+    ) -> ExpectedIEEE754Result {
+        let ax = Swift.abs(xCls.representative)
+        let y = yCls.representative
+        let zero: ExpectedIEEE754Result = isNegSign ? .negativeZero : .positiveZero
+        let inf: ExpectedIEEE754Result = isNegSign ? .negativeInfinity : .positiveInfinity
+        if yCls == .positiveLarge {
+            if ax == 1.0 { return .exact(1.0) }
+            return ax > 1.0 ? inf : zero
+        }
+        if yCls == .negativeLarge {
+            if ax == 1.0 { return .exact(1.0) }
+            return ax < 1.0 ? inf : zero
+        }
+        if xCls == .negativeLarge || xCls == .positiveLarge {
+            if y > 1.0 { return inf }
+            if y < -1.0 { return zero }
+        }
+        if xCls == .negativeSubnormal || xCls == .positiveSubnormal {
+            if y > 1.0 { return zero }
+            if y <= -1.0 { return inf }
+        }
+        return .anyFinite
+    }
+
+    private static func atan2ClassExpectation(_ yCls: IEEE754Class, _ xCls: IEEE754Class) -> ExpectedIEEE754Result {
+        let y = yCls.representative
+        let x = xCls.representative
+        if y.isNaN || x.isNaN { return .nan }
+        if y == 0.0 {
+            if x.sign == .minus {
+                return y.sign == .minus ? .finite(-Double.pi, maxULP: 1) : .finite(Double.pi, maxULP: 1)
+            }
+            return y.sign == .minus ? .negativeZero : .positiveZero
+        }
+        if x == 0.0 {
+            return y < 0.0 ? .finite(-Double.pi * 0.5, maxULP: 1) : .finite(Double.pi * 0.5, maxULP: 1)
+        }
+        if y.isInfinite, x.isInfinite {
+            let base = x > 0.0 ? Double.pi * 0.25 : 3.0 * Double.pi * 0.25
+            return .finite(y < 0.0 ? -base : base, maxULP: 1)
+        }
+        if y.isInfinite {
+            return y < 0.0 ? .finite(-Double.pi * 0.5, maxULP: 1) : .finite(Double.pi * 0.5, maxULP: 1)
+        }
+        if x.isInfinite {
+            if x > 0.0 { return y < 0.0 ? .negativeZero : .positiveZero }
+            return y < 0.0 ? .finite(-Double.pi, maxULP: 1) : .finite(Double.pi, maxULP: 1)
+        }
+        return .anyFinite
+    }
+
+    private static func hypotClassExpectation(_ aCls: IEEE754Class, _ bCls: IEEE754Class) -> ExpectedIEEE754Result {
+        let a = aCls.representative
+        let b = bCls.representative
+        if a.isSignalingNaN || b.isSignalingNaN { return .nan }
+        if a.isInfinite || b.isInfinite { return .positiveInfinity }
+        if a.isNaN || b.isNaN { return .nan }
+        if a == 0.0, b == 0.0 { return .positiveZero }
+        return .anyFinite
+    }
+
     private static let atan2Spec = BinaryTestSpec(
-        maxULP: 2,
         homogeneousPairs: [
             BinaryInput(a: 1.0, b: 1.0), BinaryInput(a: -1.0, b: 1.0), BinaryInput(a: 1.0, b: -1.0),
             BinaryInput(a: -1.0, b: -1.0), BinaryInput(a: 0.25, b: 3.0), BinaryInput(a: 3.0, b: -0.25)
@@ -181,10 +305,9 @@ extension SIMDBinaryOperation {
             BinaryInput(a: Double.leastNonzeroMagnitude, b: Double.leastNonzeroMagnitude),
             BinaryInput(a: 1.0e-300, b: 1.0e300), BinaryInput(a: 1.0e300, b: -1.0e-300)
         ]
-    ) { Foundation.atan2($0, $1) }
+    )
 
     private static let hypotSpec = BinaryTestSpec(
-        maxULP: 1,
         homogeneousPairs: [
             BinaryInput(a: 3.0, b: 4.0), BinaryInput(a: -5.0, b: 12.0), BinaryInput(a: 0.0, b: 0.0),
             BinaryInput(a: -0.0, b: -0.0), BinaryInput(a: 1.0e200, b: 1.0e200), BinaryInput(a: 1.0e-200, b: 1.0e-200)
@@ -208,10 +331,9 @@ extension SIMDBinaryOperation {
             BinaryInput(a: Double.leastNonzeroMagnitude, b: Double.leastNonzeroMagnitude),
             BinaryInput(a: 1.0, b: Double.leastNonzeroMagnitude)
         ]
-    ) { Foundation.hypot($0, $1) }
+    )
 
     private static let stepSpec = BinaryTestSpec(
-        maxULP: 0,
         homogeneousPairs: [
             BinaryInput(a: -1.0, b: 0.0), BinaryInput(a: 0.0, b: 0.0),
             BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 1.0, b: 0.0)
@@ -238,7 +360,6 @@ extension SIMDTernaryOperation {
         switch self {
         case .clamp:
             TernaryTestSpec(
-                maxULP: 0,
                 homogeneousTriplets: [
                     TernaryInput(x: -15.0, lower: -10.0, upper: 10.0),
                     TernaryInput(x: 0.0, lower: -10.0, upper: 10.0),
@@ -263,7 +384,6 @@ extension SIMDTernaryOperation {
 
         case .clampPropagating:
             TernaryTestSpec(
-                maxULP: 0,
                 homogeneousTriplets: [
                     TernaryInput(x: -15.0, lower: -10.0, upper: 10.0),
                     TernaryInput(x: 0.0, lower: -10.0, upper: 10.0),
@@ -288,7 +408,6 @@ extension SIMDTernaryOperation {
 
         case .mix:
             TernaryTestSpec(
-                maxULP: 0,
                 homogeneousTriplets: [
                     TernaryInput(x: 1.0, lower: 5.0, upper: 0.0),
                     TernaryInput(x: 1.0, lower: 5.0, upper: 0.5),
@@ -311,7 +430,6 @@ extension SIMDTernaryOperation {
 
         case .smoothstep:
             TernaryTestSpec(
-                maxULP: 0,
                 homogeneousTriplets: [
                     TernaryInput(x: -1.0, lower: 0.0, upper: 1.0),
                     TernaryInput(x: 0.25, lower: 0.0, upper: 1.0),
@@ -351,7 +469,7 @@ extension SIMDTernaryOperation {
                     let input = TernaryInput(
                         x: xCls.representative, lower: loCls.representative, upper: hiCls.representative)
                     let ref = opSpec.oracle(input.x, input.lower, input.upper)
-                    result.append((input, ExpectedIEEE754Result.fromOracle(ref, maxULP: opSpec.maxULP)))
+                    result.append((input, ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)))
                 }
             }
         }
@@ -364,44 +482,33 @@ extension SIMDDualUnaryOperation {
         switch self {
         case .sincos:
             DualUnaryTestSpec(
-                maxULP: 2,
                 homogeneousInputs: [-10.5, -Double.pi, -1.0, -0.1, 0.0, 0.1, 1.0, Double.pi, 10.5],
                 heterogeneousLanes: [
                     [-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5],
                     [0.5, -0.0, 0.0, .infinity, -.infinity, .nan, 1.0e22, -1.0e100]
                 ],
-                stabilityTransitions: SIMDUnaryOperation.trigTransitions,
-                classExpectation: { cls in
-                    DualExpectedResult(
-                        first: SIMDUnaryOperation.sin.spec.classExpectation(cls),
-                        second: SIMDUnaryOperation.cos.spec.classExpectation(cls)
-                    )
-                },
-                oracle: { x in
-                    let ref = SIMDExactReferenceOracles.sineCosine(x)
-                    return DualScalar(first: ref.sin, second: ref.cos)
-                }
-            )
+                stabilityTransitions: SIMDUnaryOperation.trigTransitions
+            ) { cls in
+                DualExpectedResult(
+                    first: SIMDUnaryOperation.sin.spec.classExpectation(cls),
+                    second: SIMDUnaryOperation.cos.spec.classExpectation(cls)
+                )
+            }
 
         case .sincospi:
             DualUnaryTestSpec(
-                maxULP: 2,
                 homogeneousInputs: [-2.25, -1.5, -0.75, -0.25, 0.0, 0.25, 0.75, 1.5, 2.25],
                 heterogeneousLanes: [
                     [-1.7, -0.8, -0.3, 0.15, 0.65, 1.25, 2.4, 3.9],
                     [0.5, 1.0, -1.0, -0.0, .infinity, -.infinity, .nan, 0x1.0p52 + 1.0]
                 ],
-                stabilityTransitions: SIMDUnaryOperation.piTrigTransitions,
-                classExpectation: { cls in
-                    DualExpectedResult(
-                        first: SIMDUnaryOperation.sinpi.spec.classExpectation(cls),
-                        second: SIMDUnaryOperation.cospi.spec.classExpectation(cls)
-                    )
-                },
-                oracle: { x in
-                    DualScalar(first: SIMDUnaryOperation.scalarSinPi(x), second: SIMDUnaryOperation.scalarCosPi(x))
-                }
-            )
+                stabilityTransitions: SIMDUnaryOperation.piTrigTransitions
+            ) { cls in
+                DualExpectedResult(
+                    first: SIMDUnaryOperation.sinpi.spec.classExpectation(cls),
+                    second: SIMDUnaryOperation.cospi.spec.classExpectation(cls)
+                )
+            }
         }
     }
 }

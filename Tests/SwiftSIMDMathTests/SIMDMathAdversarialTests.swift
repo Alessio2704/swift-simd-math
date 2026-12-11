@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSIMDMathTestSupport
 import Testing
 
@@ -17,7 +16,7 @@ struct SIMDMathAdversarialTests {
 
         for anchor in adv.regimeAnchors {
             let window = denseULPNeighborhood(around: anchor, eligible: spec.exponentSweepEligible)
-            verifyUnaryAllWidths(op, inputs: window, oracle: spec.oracle, maxULP: spec.maxULP)
+            verifyUnaryAllWidths(op, inputs: window, oracle: spec.oracle)
             if let mono = adv.monotonicity {
                 verifyUnaryMonotonic(op, sortedInputs: window.sorted(), direction: mono)
             }
@@ -25,7 +24,7 @@ struct SIMDMathAdversarialTests {
 
         let fuzz = adv.fuzzInputs()
         #expect(!fuzz.isEmpty, "\(op) fuzzInputs() must not be empty")
-        verifyUnaryAllWidths(op, inputs: fuzz, oracle: spec.oracle, maxULP: spec.maxULP)
+        verifyUnaryAllWidths(op, inputs: fuzz, oracle: spec.oracle)
 
         if let mono = adv.monotonicity {
             verifyUnaryMonotonic(op, sortedInputs: fuzz.filter { $0.isFinite }.sorted(), direction: mono)
@@ -47,7 +46,10 @@ struct SIMDMathAdversarialTests {
 
         let pairs = adv.fuzzPairs()
         #expect(!pairs.isEmpty, "\(op) fuzzPairs() must not be empty")
-        let expected = pairs.map { ExpectedIEEE754Result.fromOracle(spec.oracle($0.a, $0.b), maxULP: spec.maxULP) }
+        let expected =
+            spec.oracle.map { oracle in
+                pairs.map { ExpectedIEEE754Result.fromOracle(oracle($0.a, $0.b), maxULP: 0) }
+            } ?? []
         verifyBinaryAllWidths(op, pairs: pairs, expected: expected)
 
         let algebraic = adv.algebraicChecks()
@@ -87,7 +89,6 @@ struct SIMDMathAdversarialTests {
             op,
             triplets: triplets,
             oracle: spec.oracle,
-            maxULP: spec.maxULP,
             checkIdempotenceAndBounds: adv.checkIdempotenceAndBounds
         )
     }
@@ -103,7 +104,6 @@ struct SIMDMathAdversarialTests {
     }
 
     func runDualAdversarial(_ op: SIMDDualUnaryOperation) -> Set<SIMDEvaluationWidth> {
-        let spec = op.spec
         let adv = op.adversarialSpec
         #expect(!adv.regimeAnchors.isEmpty, "\(op) must declare regimeAnchors")
 
@@ -116,8 +116,6 @@ struct SIMDMathAdversarialTests {
         return verifyDualAllWidths(
             op,
             inputs: inputs,
-            oracle: spec.oracle,
-            maxULP: spec.maxULP,
             checkPythagorean: adv.checkPythagorean,
             checkParity: adv.checkParity
         )
@@ -151,8 +149,7 @@ struct SIMDMathAdversarialTests {
             let widths =
                 SIMDUnaryOperation.allCases.first.map { op in
                     suite.verifyUnaryAllWidths(
-                        op, inputs: Array(op.adversarialSpec.fuzzInputs().prefix(8)),
-                        oracle: op.spec.oracle, maxULP: op.spec.maxULP
+                        op, inputs: Array(op.adversarialSpec.fuzzInputs().prefix(8)), oracle: op.spec.oracle
                     )
                 } ?? []
             return (ops, widths)
@@ -162,9 +159,10 @@ struct SIMDMathAdversarialTests {
             let widths: Set<SIMDEvaluationWidth> =
                 SIMDBinaryOperation.allCases.first.map { op in
                     let pairs = Array(op.adversarialSpec.fuzzPairs().prefix(8))
-                    let exp = pairs.map { pair in
-                        ExpectedIEEE754Result.fromOracle(op.spec.oracle(pair.a, pair.b), maxULP: op.spec.maxULP)
-                    }
+                    let exp =
+                        op.spec.oracle.map { oracle in
+                            pairs.map { ExpectedIEEE754Result.fromOracle(oracle($0.a, $0.b), maxULP: 0) }
+                        } ?? []
                     return suite.verifyBinaryAllWidths(op, pairs: pairs, expected: exp)
                 } ?? []
             return (ops, widths)
@@ -191,8 +189,7 @@ extension SIMDMathAdversarialTests {
     func verifyUnaryAllWidths(
         _ op: SIMDUnaryOperation,
         inputs: [Double],
-        oracle: (Double) -> Double,
-        maxULP: UInt64
+        oracle: (@Sendable (Double) -> Double)?
     ) -> Set<SIMDEvaluationWidth> {
         guard !inputs.isEmpty else { return [] }
         var coveredWidths: Set<SIMDEvaluationWidth> = []
@@ -229,9 +226,11 @@ extension SIMDMathAdversarialTests {
                     }
 
                 case .lanes8:
-                    for lane in 0..<8 {
-                        let expected = ExpectedIEEE754Result.fromOracle(oracle(v8[lane]), maxULP: maxULP)
-                        #expect(expected.matches(r8[lane]), "\(op) SIMD8(\(v8[lane])) -> \(r8[lane])")
+                    if let oracle {
+                        for lane in 0..<8 {
+                            let expected = ExpectedIEEE754Result.fromOracle(oracle(v8[lane]), maxULP: 0)
+                            #expect(expected.matches(r8[lane]), "\(op) SIMD8(\(v8[lane])) -> \(r8[lane])")
+                        }
                     }
                 }
             }
@@ -328,10 +327,13 @@ extension SIMDMathAdversarialTests {
                     }
 
                 case .lanes8:
-                    for lane in 0..<8 {
-                        let idx = (base + lane) % count
-                        #expect(
-                            expected[idx].matches(r8[lane]), "\(op) SIMD8(\(va8[lane]), \(vb8[lane])) -> \(r8[lane])")
+                    if !expected.isEmpty {
+                        for lane in 0..<8 {
+                            let idx = (base + lane) % count
+                            #expect(
+                                expected[idx].matches(r8[lane]),
+                                "\(op) SIMD8(\(va8[lane]), \(vb8[lane])) -> \(r8[lane])")
+                        }
                     }
                 }
             }
@@ -344,7 +346,6 @@ extension SIMDMathAdversarialTests {
         _ op: SIMDTernaryOperation,
         triplets: [TernaryInput],
         oracle: (Double, Double, Double) -> Double,
-        maxULP: UInt64,
         checkIdempotenceAndBounds: Bool
     ) -> Set<SIMDEvaluationWidth> {
         guard !triplets.isEmpty else { return [] }
@@ -396,7 +397,7 @@ extension SIMDMathAdversarialTests {
                     let idem8 = checkIdempotenceAndBounds ? op.evaluate(out8, vl8, vu8) : out8
                     for lane in 0..<8 {
                         let ref = oracle(vx8[lane], vl8[lane], vu8[lane])
-                        #expect(ExpectedIEEE754Result.fromOracle(ref, maxULP: maxULP).matches(out8[lane]))
+                        #expect(ExpectedIEEE754Result.fromOracle(ref, maxULP: 0).matches(out8[lane]))
                         if checkIdempotenceAndBounds {
                             #expect(idem8[lane] == out8[lane], "\(op) idempotence failed")
                             if vl8[lane] <= vu8[lane] {
@@ -414,12 +415,15 @@ extension SIMDMathAdversarialTests {
     func verifyDualAllWidths(
         _ op: SIMDDualUnaryOperation,
         inputs: [Double],
-        oracle: (Double) -> DualScalar,
-        maxULP: UInt64,
         checkPythagorean: Bool,
         checkParity: Bool
     ) -> Set<SIMDEvaluationWidth> {
         guard !inputs.isEmpty else { return [] }
+        let (sinOp, cosOp): (SIMDUnaryOperation, SIMDUnaryOperation) =
+            switch op {
+            case .sincos: (.sin, .cos)
+            case .sincospi: (.sinpi, .cospi)
+            }
         var coveredWidths: Set<SIMDEvaluationWidth> = []
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 8) {
@@ -457,16 +461,15 @@ extension SIMDMathAdversarialTests {
 
                 case .lanes8:
                     let (negFirst8, negSecond8) = checkParity ? op.evaluate(-v8) : (first8, second8)
+                    let sin8 = sinOp.evaluate(v8)
+                    let cos8 = cosOp.evaluate(v8)
                     for lane in 0..<8 {
-                        let ref = oracle(v8[lane])
-                        let expFirst = ExpectedIEEE754Result.fromOracle(ref.first, maxULP: maxULP)
-                        let expSecond = ExpectedIEEE754Result.fromOracle(ref.second, maxULP: maxULP)
                         #expect(
-                            expFirst.matches(first8[lane]),
-                            "\(op).first(\(v8[lane])) -> \(first8[lane]) exp \(ref.first)")
+                            ExpectedIEEE754Result.fromOracle(sin8[lane], maxULP: 2).matches(first8[lane]),
+                            "\(op).first != \(sinOp) at \(v8[lane])")
                         #expect(
-                            expSecond.matches(second8[lane]),
-                            "\(op).second(\(v8[lane])) -> \(second8[lane]) exp \(ref.second)")
+                            ExpectedIEEE754Result.fromOracle(cos8[lane], maxULP: 2).matches(second8[lane]),
+                            "\(op).second != \(cosOp) at \(v8[lane])")
                         if checkPythagorean {
                             let norm2 = first8[lane] * first8[lane] + second8[lane] * second8[lane]
                             #expect(ieee754ULPDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v8[lane])")

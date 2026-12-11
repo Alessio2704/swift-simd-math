@@ -74,6 +74,12 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(!subExpected.matches(sub.nextUp.nextUp))
         #expect(!subExpected.matches(0.0))
         #expect(!subExpected.matches(Double.leastNormalMagnitude))
+
+        #expect(ExpectedIEEE754Result.anyFinite.matches(1.0))
+        #expect(!ExpectedIEEE754Result.anyFinite.matches(.infinity))
+        #expect(!ExpectedIEEE754Result.anyFinite.matches(.nan))
+        #expect(ExpectedIEEE754Result.anySubnormal.matches(sub))
+        #expect(!ExpectedIEEE754Result.anySubnormal.matches(1.0))
     }
 
     @Test("Catalog parser strips comments, classifies all categories, and catches missing/unknown widths & arities")

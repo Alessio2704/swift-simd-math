@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSIMDMathTestSupport
 
 // MARK: - Complete IEEE-754 Binary64 State-Space Partitions
@@ -91,6 +90,8 @@ enum ExpectedIEEE754Result: Sendable {
     case negativeInfinity
     case nan
     case subnormal(Double, maxULP: UInt64)
+    case anyFinite
+    case anySubnormal
 
     static func fromOracle(_ reference: Double, maxULP: UInt64) -> Self {
         if reference.isNaN {
@@ -136,6 +137,12 @@ enum ExpectedIEEE754Result: Sendable {
 
         case let .subnormal(expected, maxULP):
             return actual.isSubnormal && ieee754ULPDistance(actual, expected) <= maxULP
+
+        case .anyFinite:
+            return actual.isFinite
+
+        case .anySubnormal:
+            return actual.isSubnormal
         }
     }
 }
@@ -158,43 +165,61 @@ struct DualExpectedResult: Sendable {
     let second: ExpectedIEEE754Result
 }
 
-struct DualScalar: Sendable {
-    let first: Double
-    let second: Double
-}
-
 // MARK: - Compile-Time Enforced Data-Driven Spec Containers
 
 struct UnaryTestSpec: Sendable {
-    let maxULP: UInt64
     let homogeneousInputs: [Double]
     let heterogeneousLanes: [[Double]]
     let stabilityTransitions: [Double]
     let classExpectation: @Sendable (IEEE754Class) -> ExpectedIEEE754Result
-    let oracle: @Sendable (Double) -> Double
+    let oracle: (@Sendable (Double) -> Double)?
     let exponentSweepEligible: @Sendable (Double) -> Bool
+
+    init(
+        homogeneousInputs: [Double],
+        heterogeneousLanes: [[Double]],
+        stabilityTransitions: [Double],
+        classExpectation: @escaping @Sendable (IEEE754Class) -> ExpectedIEEE754Result,
+        oracle: (@Sendable (Double) -> Double)? = nil,
+        exponentSweepEligible: @escaping @Sendable (Double) -> Bool
+    ) {
+        self.homogeneousInputs = homogeneousInputs
+        self.heterogeneousLanes = heterogeneousLanes
+        self.stabilityTransitions = stabilityTransitions
+        self.classExpectation = classExpectation
+        self.oracle = oracle
+        self.exponentSweepEligible = exponentSweepEligible
+    }
 }
 
 struct BinaryTestSpec: Sendable {
-    let maxULP: UInt64
     let homogeneousPairs: [BinaryInput]
     let heterogeneousPairs: [[BinaryInput]]
     let stabilityTransitions: [BinaryInput]
-    let oracle: @Sendable (Double, Double) -> Double
+    let oracle: (@Sendable (Double, Double) -> Double)?
+
+    init(
+        homogeneousPairs: [BinaryInput],
+        heterogeneousPairs: [[BinaryInput]],
+        stabilityTransitions: [BinaryInput],
+        oracle: (@Sendable (Double, Double) -> Double)? = nil
+    ) {
+        self.homogeneousPairs = homogeneousPairs
+        self.heterogeneousPairs = heterogeneousPairs
+        self.stabilityTransitions = stabilityTransitions
+        self.oracle = oracle
+    }
 }
 
 struct TernaryTestSpec: Sendable {
-    let maxULP: UInt64
     let homogeneousTriplets: [TernaryInput]
     let heterogeneousTriplets: [[TernaryInput]]
     let oracle: @Sendable (Double, Double, Double) -> Double
 }
 
 struct DualUnaryTestSpec: Sendable {
-    let maxULP: UInt64
     let homogeneousInputs: [Double]
     let heterogeneousLanes: [[Double]]
     let stabilityTransitions: [Double]
     let classExpectation: @Sendable (IEEE754Class) -> DualExpectedResult
-    let oracle: @Sendable (Double) -> DualScalar
 }

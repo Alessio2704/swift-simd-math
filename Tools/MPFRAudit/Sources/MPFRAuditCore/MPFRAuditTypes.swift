@@ -112,19 +112,6 @@ public struct MPFRAuditOperationScorecard: Sendable {
     }
 }
 
-public struct MPFRAuditOracleReport: Sendable {
-    public let oracleName: String
-    public let contractMaxULP: UInt64
-    public let totalEvaluations: Int
-    public let observedMaxULP: UInt64
-    public let specialValueMismatchCount: Int
-    public let worstInputDescription: String
-
-    public var passed: Bool {
-        totalEvaluations > 0 && observedMaxULP <= contractMaxULP && specialValueMismatchCount == 0
-    }
-}
-
 /// Deterministic SplitMix64 generator for reproducible multi-million-point stratified MPFR audits.
 package struct DeterministicSplitMix64: Sendable {
     private var state: UInt64
