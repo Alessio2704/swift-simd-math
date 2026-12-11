@@ -12,12 +12,12 @@ struct SIMDMathGroundingTests {
         #expect(!spec.heterogeneousLanes.isEmpty, "\(op) must declare heterogeneousLanes")
         #expect(!spec.stabilityTransitions.isEmpty, "\(op) must declare stabilityTransitions")
 
-        for cls in IEEE754Class.allCases {
-            verifyUnaryHomogeneous(op, x: cls.representative, expected: spec.classExpectation(cls))
+        let matrix = spec.classMatrixCases
+        #expect(matrix.count == IEEE754Class.allCases.count, "\(op) unary classMatrixCases count mismatch")
+        for (x, expected) in matrix {
+            verifyUnaryHomogeneous(op, x: x, expected: expected)
         }
-        let allClassInputs = IEEE754Class.allCases.map(\.representative)
-        let allClassExpected = IEEE754Class.allCases.map { spec.classExpectation($0) }
-        verifyUnaryPacked(op, inputs: allClassInputs, expected: allClassExpected)
+        verifyUnaryPacked(op, inputs: matrix.map(\.0), expected: matrix.map(\.1))
 
         if let oracle = spec.oracle {
             for laneBatch in spec.heterogeneousLanes {
@@ -76,7 +76,7 @@ struct SIMDMathGroundingTests {
         #expect(!spec.homogeneousPairs.isEmpty, "\(op) must declare homogeneousPairs")
         #expect(!spec.heterogeneousPairs.isEmpty, "\(op) must declare heterogeneousPairs")
         #expect(!spec.stabilityTransitions.isEmpty, "\(op) must declare stabilityTransitions")
-        let matrix = op.classMatrixCases()
+        let matrix = spec.classMatrixCases
         #expect(!matrix.isEmpty, "\(op) classMatrixCases must not be empty")
 
         for (pair, expected) in matrix {
@@ -112,19 +112,23 @@ struct SIMDMathGroundingTests {
         let spec = op.spec
         #expect(!spec.homogeneousTriplets.isEmpty, "\(op) must declare homogeneousTriplets")
         #expect(!spec.heterogeneousTriplets.isEmpty, "\(op) must declare heterogeneousTriplets")
-        let matrix = op.classMatrixCases()
+        let matrix = spec.classMatrixCases
         #expect(matrix.count == 1000, "\(op) ternary class matrix must contain all 1000 cells")
         verifyTernaryPacked(op, triplets: matrix.map(\.0), expected: matrix.map(\.1))
 
+        guard let oracle = spec.oracle else {
+            Issue.record("\(op) missing ternary oracle")
+            return
+        }
         for triplet in spec.homogeneousTriplets {
             let exp = ExpectedIEEE754Result.fromOracle(
-                spec.oracle(triplet.x, triplet.lower, triplet.upper), maxULP: 0)
+                oracle(triplet.x, triplet.lower, triplet.upper), maxULP: 0)
             verifyTernaryHomogeneous(op, triplet: triplet, expected: exp)
         }
         for batch in spec.heterogeneousTriplets {
             let exp = batch.map { triplet in
                 ExpectedIEEE754Result.fromOracle(
-                    spec.oracle(triplet.x, triplet.lower, triplet.upper), maxULP: 0)
+                    oracle(triplet.x, triplet.lower, triplet.upper), maxULP: 0)
             }
             verifyTernaryPacked(op, triplets: batch, expected: exp)
         }
@@ -138,12 +142,12 @@ struct SIMDMathGroundingTests {
         #expect(!spec.homogeneousInputs.isEmpty, "\(op) must declare homogeneousInputs")
         #expect(!spec.heterogeneousLanes.isEmpty, "\(op) must declare heterogeneousLanes")
         #expect(!spec.stabilityTransitions.isEmpty, "\(op) must declare stabilityTransitions")
-        let inputs = IEEE754Class.allCases.map(\.representative)
-        let expected = IEEE754Class.allCases.map { spec.classExpectation($0) }
-        for (x, exp) in zip(inputs, expected) {
+        let matrix = spec.classMatrixCases
+        #expect(matrix.count == IEEE754Class.allCases.count, "\(op) dual-unary classMatrixCases count mismatch")
+        for (x, exp) in matrix {
             verifyDualHomogeneous(op, x: x, expected: exp)
         }
-        verifyDualPacked(op, inputs: inputs, expected: expected)
+        verifyDualPacked(op, inputs: matrix.map(\.0), expected: matrix.map(\.1))
 
         verifyDualCrossWidthAndUnaryParity(op, inputs: spec.homogeneousInputs + spec.stabilityTransitions)
         for batch in spec.heterogeneousLanes {

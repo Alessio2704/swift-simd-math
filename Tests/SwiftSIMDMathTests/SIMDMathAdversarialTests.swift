@@ -85,10 +85,14 @@ struct SIMDMathAdversarialTests {
         let adv = op.adversarialSpec
         let triplets = adv.fuzzTriplets()
         #expect(!triplets.isEmpty, "\(op) fuzzTriplets() must not be empty")
+        guard let oracle = spec.oracle else {
+            Issue.record("\(op) missing ternary oracle")
+            return []
+        }
         return verifyTernaryAllWidths(
             op,
             triplets: triplets,
-            oracle: spec.oracle,
+            oracle: oracle,
             checkIdempotenceAndBounds: adv.checkIdempotenceAndBounds
         )
     }
