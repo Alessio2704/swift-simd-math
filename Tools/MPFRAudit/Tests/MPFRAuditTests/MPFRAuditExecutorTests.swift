@@ -318,4 +318,36 @@ struct MPFRAuditChunkedParityTests {
         #expect(chunked.worstInputBitPatterns == seq.worstInputBitPatterns)
         #expect(chunked.topWorstInputBitPatterns == seq.topWorstInputBitPatterns)
     }
+
+    @Test("Special-value mismatch latches worst input regardless of intra-chunk ordering with finite samples")
+    func verifySpecialMismatchPriorityInsideChunk() {
+        let identityProfile = MPFRUnaryAuditProfile(
+            maxULP: 2,
+            referenceEvaluator: { $0 },
+            sampleGenerator: { _ in [] },
+            goldenAnchors: []
+        )
+        let faulty: @Sendable (Double) -> Double = { value in
+            if value == 0.0, value.sign == .minus { return 0.0 }
+            if value == 2.0 { return value.nextUp.nextUp.nextUp }
+            return value
+        }
+
+        for inputs in [[1.0, 2.0, -0.0], [-0.0, 1.0, 2.0]] {
+            let card = MPFRAuditExecutor.auditUnaryWithEvaluators(
+                operationName: "special_priority",
+                inputs: inputs,
+                profile: identityProfile,
+                eval1: faulty,
+                eval2: { vec in SIMD2(faulty(vec[0]), faulty(vec[1])) },
+                eval4: { vec in SIMD4((0..<4).map { idx in faulty(vec[idx]) }) },
+                eval8: { vec in SIMD8((0..<8).map { idx in faulty(vec[idx]) }) }
+            )
+            #expect(!card.passed)
+            #expect(card.specialValueMismatchCount == 1)
+            #expect(card.observedMaxULP == 3)
+            #expect(card.worstInputBitPatterns == [(-0.0).bitPattern])
+            #expect(card.worstInputDescription.hasPrefix("SPECIAL "))
+        }
+    }
 }
