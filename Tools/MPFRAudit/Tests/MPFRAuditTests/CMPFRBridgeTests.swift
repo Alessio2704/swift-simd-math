@@ -163,18 +163,25 @@ struct CMPFRBridgeIEEE754Tests {
         let matches = regex.matches(in: headerSource, range: NSRange(location: 0, length: nsHeader.length))
         #expect(!matches.isEmpty, "Expected mpfr_ieee754_* declarations in \(headerURL.path)")
 
+        let nsTest = testSource as NSString
+        let testedMatches = regex.matches(in: testSource, range: NSRange(location: 0, length: nsTest.length))
+        let testedSymbols = Set(testedMatches.map { nsTest.substring(with: $0.range(at: 1)) })
+
         let catalogNames = Set(SIMDOperation.allCases.map(\.rawValue))
         var seenSymbols: Set<String> = []
         for match in matches {
             let symbol = nsHeader.substring(with: match.range(at: 1))
             let opName = nsHeader.substring(with: match.range(at: 2))
             seenSymbols.insert(symbol)
-            #expect(testSource.contains(symbol), "C bridge symbol '\(symbol)' is not tested in CMPFRBridgeTests.swift")
             if opName != "version" {
                 #expect(catalogNames.contains(opName), "C bridge symbol '\(symbol)' is not in SIMDOperation catalog")
             }
         }
-        #expect(seenSymbols.count >= 34, "Expected at least 34 C bridge symbols, found \(seenSymbols.count)")
+        #expect(seenSymbols.contains("mpfr_ieee754_version"))
+        #expect(
+            seenSymbols == testedSymbols,
+            "Header C bridge symbols must match tested symbols 1-to-1: missing=\(seenSymbols.subtracting(testedSymbols).sorted()), extra=\(testedSymbols.subtracting(seenSymbols).sorted())"
+        )
     }
 }
 
