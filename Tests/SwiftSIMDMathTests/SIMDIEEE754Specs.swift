@@ -253,7 +253,9 @@ extension SIMDUnaryOperation {
         }
     }
 
-    private static let logSpec = UnaryIEEE754Spec { cls in
+    private static let logSpec = UnaryIEEE754Spec(
+        extraPoles: [(-Double.leastNonzeroMagnitude, .nan)]
+    ) { cls in
         switch cls {
         case .negativeInfinity, .negativeNormal, .negativeSubnormal, .quietNaN, .signalingNaN: .nan
         case .negativeZero, .positiveZero: .negativeInfinity
@@ -263,7 +265,7 @@ extension SIMDUnaryOperation {
     }
 
     private static let log1pSpec = UnaryIEEE754Spec(
-        extraPoles: [(-1.0, .negativeInfinity)]
+        extraPoles: [(-1.0, .negativeInfinity), ((-1.0).nextDown, .nan)]
     ) { cls in
         switch cls {
         case .negativeInfinity, .negativeNormal, .quietNaN, .signalingNaN: .nan
@@ -308,7 +310,9 @@ extension SIMDUnaryOperation {
         }
     }
 
-    private static let asinSpec = UnaryIEEE754Spec { cls in
+    private static let asinSpec = UnaryIEEE754Spec(
+        extraPoles: [((-1.0).nextDown, .nan), ((1.0).nextUp, .nan)]
+    ) { cls in
         switch cls {
         case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN: .nan
         case .negativeSubnormal, .positiveSubnormal: .anySubnormal
@@ -317,7 +321,9 @@ extension SIMDUnaryOperation {
         }
     }
 
-    private static let acosSpec = UnaryIEEE754Spec { cls in
+    private static let acosSpec = UnaryIEEE754Spec(
+        extraPoles: [((-1.0).nextDown, .nan), ((1.0).nextUp, .nan)]
+    ) { cls in
         switch cls {
         case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN: .nan
         case .negativeSubnormal, .negativeZero, .positiveZero, .positiveSubnormal: .anyFinite
@@ -376,9 +382,7 @@ extension SIMDUnaryOperation {
             .positiveZero
 
         case .positiveSubnormal, .negativeNormal, .positiveNormal:
-            .exact(
-                SIMDExactReferenceOracles.ieeeMinimumNumber(
-                    cls.representative - cls.representative.rounded(.down), 0x1.FFFF_FFFF_FFFF_Fp-1))
+            .exact(SIMDExactReferenceOracles.fract(cls.representative))
         }
     }
 
@@ -418,7 +422,7 @@ extension SIMDUnaryOperation {
     private static let asinhSpec = sinhSpec
 
     private static let acoshSpec = UnaryIEEE754Spec(
-        extraPoles: [(0.5, .nan), (1.0, .positiveZero)]
+        extraPoles: [(0.5, .nan), ((1.0).nextDown, .nan), (1.0, .positiveZero)]
     ) { cls in
         switch cls {
         case .negativeInfinity, .negativeNormal, .negativeSubnormal,
@@ -434,7 +438,10 @@ extension SIMDUnaryOperation {
     }
 
     private static let atanhSpec = UnaryIEEE754Spec(
-        extraPoles: [(-1.0, .negativeInfinity), (1.0, .positiveInfinity)]
+        extraPoles: [
+            ((-1.0).nextDown, .nan), (-1.0, .negativeInfinity),
+            (1.0, .positiveInfinity), ((1.0).nextUp, .nan)
+        ]
     ) { cls in
         switch cls {
         case .negativeInfinity, .negativeNormal, .positiveNormal, .positiveInfinity, .quietNaN, .signalingNaN:
@@ -464,7 +471,7 @@ extension SIMDUnaryOperation {
     }
 
     private static let tgammaSpec = UnaryIEEE754Spec(
-        extraPoles: [(-1.0, .nan), (-2.0, .nan)]
+        extraPoles: [(-1.0, .nan), (-2.0, .nan), (-3.0, .nan), (-10.0, .nan)]
     ) { cls in
         switch cls {
         case .negativeInfinity, .quietNaN, .signalingNaN: .nan
@@ -475,7 +482,10 @@ extension SIMDUnaryOperation {
     }
 
     private static let lgammaSpec = UnaryIEEE754Spec(
-        extraPoles: [(-1.0, .positiveInfinity), (-2.0, .positiveInfinity)]
+        extraPoles: [
+            (-1.0, .positiveInfinity), (-2.0, .positiveInfinity),
+            (-3.0, .positiveInfinity), (-10.0, .positiveInfinity)
+        ]
     ) { cls in
         switch cls {
         case .negativeInfinity, .positiveInfinity, .negativeZero, .positiveZero: .positiveInfinity
@@ -544,7 +554,7 @@ extension SIMDBinaryOperation {
         case .max: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMaximumNumber($0, $1) }
         case .minimum: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMinimum($0, $1) }
         case .maximum: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMaximum($0, $1) }
-        case .step: BinaryIEEE754Spec { x, edge in x < edge ? 0.0 : 1.0 }
+        case .step: BinaryIEEE754Spec { SIMDExactReferenceOracles.step($0, edge: $1) }
         }
     }
 
@@ -699,27 +709,16 @@ extension SIMDTernaryOperation {
     var ieee754Spec: TernaryIEEE754Spec {
         switch self {
         case .clamp:
-            TernaryIEEE754Spec { x, lo, hi in
-                SIMDExactReferenceOracles.ieeeMinimumNumber(
-                    SIMDExactReferenceOracles.ieeeMaximumNumber(x, lo), hi)
-            }
+            TernaryIEEE754Spec { SIMDExactReferenceOracles.clamp($0, min: $1, max: $2) }
 
         case .clampPropagating:
-            TernaryIEEE754Spec { x, lo, hi in
-                SIMDExactReferenceOracles.ieeeMinimum(
-                    SIMDExactReferenceOracles.ieeeMaximum(x, lo), hi)
-            }
+            TernaryIEEE754Spec { SIMDExactReferenceOracles.clampPropagating($0, min: $1, max: $2) }
 
         case .mix:
-            TernaryIEEE754Spec { a, b, t in a.addingProduct(t, b - a) }
+            TernaryIEEE754Spec { SIMDExactReferenceOracles.mix($0, $1, t: $2) }
 
         case .smoothstep:
-            TernaryIEEE754Spec { x, e0, e1 in
-                let raw = (x - e0) / (e1 - e0)
-                let u = SIMDExactReferenceOracles.ieeeMinimumNumber(
-                    SIMDExactReferenceOracles.ieeeMaximumNumber(raw, 0.0), 1.0)
-                return u * u * 3.0.addingProduct(-2.0, u)
-            }
+            TernaryIEEE754Spec { SIMDExactReferenceOracles.smoothstep($0, edge0: $1, edge1: $2) }
         }
     }
 }

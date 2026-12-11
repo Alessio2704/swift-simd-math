@@ -22,20 +22,20 @@ struct MPFRDomainSamplersTests {
 
     @Test("denseULPWindow preserves center, produces symmetric finite neighbors, and handles non-finite inputs")
     func verifyDenseULPWindow() {
-        let window = MPFRDomainSamplers.denseULPWindow(around: 1.0, radius: 4)
+        let window = SIMDDomainSamplers.denseULPWindow(around: 1.0, radius: 4)
         #expect(window.count == 9)
         #expect(window.first == 1.0)
         #expect(window.contains((1.0).nextUp))
         #expect(window.contains((1.0).nextDown))
 
-        #expect(MPFRDomainSamplers.denseULPWindow(around: .infinity, radius: 4) == [.infinity])
-        #expect(MPFRDomainSamplers.denseULPWindow(around: .nan, radius: 4).first?.isNaN == true)
+        #expect(SIMDDomainSamplers.denseULPWindow(around: .infinity, radius: 4) == [.infinity])
+        #expect(SIMDDomainSamplers.denseULPWindow(around: .nan, radius: 4).first?.isNaN == true)
 
-        let narrow = MPFRDomainSamplers.anchorULPNeighborhood(
+        let narrow = SIMDDomainSamplers.anchorULPNeighborhood(
             around: 1.0, denseRadius: 8, includePrimeStrides: false)
         #expect(narrow.count == 17)
 
-        let wideZero = MPFRDomainSamplers.anchorULPNeighborhood(
+        let wideZero = SIMDDomainSamplers.anchorULPNeighborhood(
             around: 0.0, denseRadius: 8, includePrimeStrides: true)
         #expect(wideZero.count > 800)
         #expect(wideZero.allSatisfy { $0.isFinite })

@@ -197,3 +197,76 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(IEEE754Class.signalingNaN.representative.isSignalingNaN)
     }
 }
+
+@Suite("SIMDMath Invariant Harness Self-Tests: Codomain, Domains & Shared Contracts")
+struct SIMDMathInvariantHarnessSelfTests {
+    @Test("SIMDCodomain and SIMDUnaryDomain enforce exact boundaries and NaN rules")
+    func verifyDomainAndCodomainBoundaries() {
+        #expect(SIMDCodomain.unbounded.contains(-Double.greatestFiniteMagnitude))
+        #expect(SIMDCodomain.unbounded.contains(.nan))
+
+        #expect(SIMDCodomain.nonNegative.contains(0.0))
+        #expect(SIMDCodomain.nonNegative.contains(-0.0))
+        #expect(!SIMDCodomain.nonNegative.contains(-Double.leastNonzeroMagnitude))
+        #expect(SIMDCodomain.nonNegative.contains(.nan))
+
+        #expect(SIMDCodomain.atLeast(1.0).contains(1.0))
+        #expect(!SIMDCodomain.atLeast(1.0).contains(1.0.nextDown))
+
+        #expect(SIMDCodomain.closed(-1.0...1.0).contains(-1.0))
+        #expect(SIMDCodomain.closed(-1.0...1.0).contains(1.0))
+        #expect(!SIMDCodomain.closed(-1.0...1.0).contains(1.0.nextUp))
+        #expect(!SIMDCodomain.closed(-1.0...1.0).contains((-1.0).nextDown))
+
+        #expect(SIMDCodomain.halfOpenUpper(low: 0.0, high: 1.0).contains(0.0))
+        #expect(SIMDCodomain.halfOpenUpper(low: 0.0, high: 1.0).contains(1.0.nextDown))
+        #expect(!SIMDCodomain.halfOpenUpper(low: 0.0, high: 1.0).contains(1.0))
+
+        #expect(SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(-1.0))
+        #expect(SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(-0.0))
+        #expect(!SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(0.5))
+
+        #expect(SIMDUnaryDomain.positive.contains(1.0) && !SIMDUnaryDomain.positive.contains(0.0))
+        #expect(
+            SIMDUnaryDomain.greaterThanMinusOne.contains(-0.5) && !SIMDUnaryDomain.greaterThanMinusOne.contains(-1.0))
+        #expect(SIMDUnaryDomain.unitClosed.contains(-1.0) && SIMDUnaryDomain.unitClosed.contains(1.0))
+        #expect(!SIMDUnaryDomain.unitOpen.contains(1.0) && SIMDUnaryDomain.unitOpen.contains(1.0.nextDown))
+        #expect(SIMDUnaryDomain.atLeastOne.contains(1.0) && !SIMDUnaryDomain.atLeastOne.contains(1.0.nextDown))
+        #expect(SIMDUnaryDomain.nonPoleReal.contains(-0.5) && !SIMDUnaryDomain.nonPoleReal.contains(-1.0))
+    }
+
+    @Test("Shared ULP neighborhood, bit-identity helper, exact oracles, and 45-op contracts are consistent")
+    func verifySharedContractsAndOracles() {
+        let window = SIMDDomainSamplers.anchorULPNeighborhood(around: 0.0, denseRadius: 32, includePrimeStrides: true)
+        #expect(window.contains(0.0))
+        #expect(window.contains(Double.leastNonzeroMagnitude))
+        #expect(window.contains(-Double.leastNonzeroMagnitude))
+        #expect(window.contains { $0 < 0.0 } && window.contains { $0 > 0.0 })
+
+        #expect(ieee754BitIdenticalOrBothNaN(.nan, Double(bitPattern: 0x7FF0_0000_0000_0001)))
+        #expect(!ieee754BitIdenticalOrBothNaN(0.0, -0.0))
+        #expect(SIMDExactReferenceOracles.sign(-2.0) == -1.0 && SIMDExactReferenceOracles.sign(.nan) == 0.0)
+        #expect(SIMDExactReferenceOracles.fract(-0.0).bitPattern == (0.0).bitPattern)
+        #expect(SIMDExactReferenceOracles.step(1.0.nextDown, edge: 1.0) == 0.0)
+        #expect(SIMDExactReferenceOracles.clamp(5.0, min: -1.0, max: 1.0) == 1.0)
+        #expect(SIMDExactReferenceOracles.clampPropagating(.nan, min: -1.0, max: 1.0).isNaN)
+        #expect(SIMDExactReferenceOracles.mix(1.0, 5.0, t: 0.5) == 3.0)
+        #expect(SIMDExactReferenceOracles.smoothstep(0.5, edge0: 0.0, edge1: 1.0) == 0.5)
+
+        for op in SIMDOperation.allCases {
+            switch op {
+            case .unary(let u):
+                #expect(!u.criticalAnchors.isEmpty && u.contractMaxULP <= 8)
+
+            case .binary(let b):
+                #expect(!b.criticalAnchors.isEmpty && b.contractMaxULP <= 8)
+
+            case .ternary(let t):
+                #expect(!t.criticalAnchors.isEmpty && t.contractMaxULP <= 8)
+
+            case .dualUnary(let d):
+                #expect(!d.criticalAnchors.isEmpty && d.contractMaxULP <= 8)
+            }
+        }
+    }
+}

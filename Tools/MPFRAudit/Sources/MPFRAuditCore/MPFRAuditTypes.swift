@@ -112,54 +112,6 @@ public struct MPFRAuditOperationScorecard: Sendable {
     }
 }
 
-/// Deterministic SplitMix64 generator for reproducible multi-million-point stratified MPFR audits.
-package struct DeterministicSplitMix64: Sendable {
-    private var state: UInt64
-
-    package init(seed: UInt64) {
-        state = seed
-    }
-
-    package mutating func nextUInt64() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    package mutating func nextUnitDouble() -> Double {
-        Double(nextUInt64() >> 11) * 0x1.0p-53
-    }
-
-    package mutating func nextSignedUnitDouble() -> Double {
-        nextUnitDouble() * 2.0 - 1.0
-    }
-
-    mutating func nextExponentDouble(minExp: Int, maxExp: Int, signed: Bool) -> Double {
-        let span = UInt64(maxExp - minExp + 1)
-        let exp = minExp + Int(nextUInt64() % span)
-        let magnitude = nextFiniteDouble(exponent: exp)
-        if signed, (nextUInt64() & 1) != 0 {
-            return -magnitude
-        }
-        return magnitude
-    }
-
-    package mutating func nextSignificand() -> Double {
-        1.0 + Double(nextUInt64() >> 12) * 0x1.0p-52
-    }
-
-    package mutating func nextFiniteDouble(exponent exp: Int) -> Double {
-        if exp < -1022 {
-            let subBit = Swift.max(0, Swift.min(51, exp + 1074))
-            let lead = UInt64(1) << subBit
-            return Double(bitPattern: lead | (nextUInt64() & (lead - 1)))
-        }
-        return Double(sign: .plus, exponent: exp, significand: nextSignificand())
-    }
-}
-
 func formatHexBits(_ bits: UInt64) -> String {
     let hex = String(bits, radix: 16, uppercase: true)
     let padded = String(repeating: "0", count: Swift.max(0, 16 - hex.count)) + hex

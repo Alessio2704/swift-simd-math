@@ -43,10 +43,6 @@ extension MPFRAuditExecutor {
         let eval8: (SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>)
     }
 
-    static func bitIdenticalOrBothNaN(_ lhs: Double, _ rhs: Double) -> Bool {
-        (lhs.isNaN && rhs.isNaN) || lhs.bitPattern == rhs.bitPattern
-    }
-
     static func countUnaryCrossWidthErrors(
         v8: SIMD8<Double>,
         out8: SIMD8<Double>,
@@ -57,7 +53,7 @@ extension MPFRAuditExecutor {
         for width in SIMDEvaluationWidth.allCases {
             switch width {
             case .scalar:
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(v8[lane])) {
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], evaluators.eval1(v8[lane])) {
                     errors += 1
                 }
 
@@ -70,14 +66,14 @@ extension MPFRAuditExecutor {
                         lowHalf: evaluators.eval2(v8.highHalf.lowHalf),
                         highHalf: evaluators.eval2(v8.highHalf.highHalf))
                 )
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
 
             case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(v8.lowHalf),
                     highHalf: evaluators.eval4(v8.highHalf)
                 )
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
 
             case .vector(.lanes8):
                 break
@@ -98,7 +94,7 @@ extension MPFRAuditExecutor {
             switch width {
             case .scalar:
                 for lane in 0..<lanes
-                where !Self.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(va8[lane], vb8[lane])) {
+                where !ieee754BitIdenticalOrBothNaN(out8[lane], evaluators.eval1(va8[lane], vb8[lane])) {
                     errors += 1
                 }
 
@@ -111,14 +107,14 @@ extension MPFRAuditExecutor {
                         lowHalf: evaluators.eval2(va8.highHalf.lowHalf, vb8.highHalf.lowHalf),
                         highHalf: evaluators.eval2(va8.highHalf.highHalf, vb8.highHalf.highHalf))
                 )
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
 
             case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(va8.lowHalf, vb8.lowHalf),
                     highHalf: evaluators.eval4(va8.highHalf, vb8.highHalf)
                 )
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
 
             case .vector(.lanes8):
                 break
@@ -140,7 +136,7 @@ extension MPFRAuditExecutor {
             switch width {
             case .scalar:
                 for lane in 0..<lanes
-                where !Self.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(vx8[lane], vl8[lane], vu8[lane])) {
+                where !ieee754BitIdenticalOrBothNaN(out8[lane], evaluators.eval1(vx8[lane], vl8[lane], vu8[lane])) {
                     errors += 1
                 }
 
@@ -153,14 +149,14 @@ extension MPFRAuditExecutor {
                         lowHalf: evaluators.eval2(vx8.highHalf.lowHalf, vl8.highHalf.lowHalf, vu8.highHalf.lowHalf),
                         highHalf: evaluators.eval2(vx8.highHalf.highHalf, vl8.highHalf.highHalf, vu8.highHalf.highHalf))
                 )
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r2[lane]) { errors += 1 }
 
             case .vector(.lanes4):
                 let r4 = SIMD8<Double>(
                     lowHalf: evaluators.eval4(vx8.lowHalf, vl8.lowHalf, vu8.lowHalf),
                     highHalf: evaluators.eval4(vx8.highHalf, vl8.highHalf, vu8.highHalf)
                 )
-                for lane in 0..<lanes where !Self.bitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
+                for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(out8[lane], r4[lane]) { errors += 1 }
 
             case .vector(.lanes8):
                 break
@@ -183,8 +179,8 @@ extension MPFRAuditExecutor {
                 for lane in 0..<lanes {
                     let pair = evaluators.eval1(v8[lane])
                     let ok =
-                        Self.bitIdenticalOrBothNaN(f8[lane], pair.first)
-                        && Self.bitIdenticalOrBothNaN(s8[lane], pair.second)
+                        ieee754BitIdenticalOrBothNaN(f8[lane], pair.first)
+                        && ieee754BitIdenticalOrBothNaN(s8[lane], pair.second)
                     if !ok { errors += 1 }
                 }
 
@@ -192,8 +188,8 @@ extension MPFRAuditExecutor {
                 let candidate = Self.assembleDualFromLanes2(v8, eval2: evaluators.eval2)
                 for lane in 0..<lanes {
                     let ok =
-                        Self.bitIdenticalOrBothNaN(f8[lane], candidate.first[lane])
-                        && Self.bitIdenticalOrBothNaN(s8[lane], candidate.second[lane])
+                        ieee754BitIdenticalOrBothNaN(f8[lane], candidate.first[lane])
+                        && ieee754BitIdenticalOrBothNaN(s8[lane], candidate.second[lane])
                     if !ok { errors += 1 }
                 }
 
@@ -201,8 +197,8 @@ extension MPFRAuditExecutor {
                 let candidate = Self.assembleDualFromLanes4(v8, eval4: evaluators.eval4)
                 for lane in 0..<lanes {
                     let ok =
-                        Self.bitIdenticalOrBothNaN(f8[lane], candidate.first[lane])
-                        && Self.bitIdenticalOrBothNaN(s8[lane], candidate.second[lane])
+                        ieee754BitIdenticalOrBothNaN(f8[lane], candidate.first[lane])
+                        && ieee754BitIdenticalOrBothNaN(s8[lane], candidate.second[lane])
                     if !ok { errors += 1 }
                 }
 

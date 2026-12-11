@@ -6,61 +6,68 @@ struct SIMDMathInvariantTests {
     // MARK: - Unary Monotonicity & Exact Odd/Even Parity
 
     @Test(
-        "Unary monotonicity across regime boundaries and exact odd/even parity",
+        "Unary codomain, monotonicity across regime boundaries, and exact odd/even parity",
         arguments: SIMDUnaryOperation.allCases
     )
     func verifyUnaryInvariants(op: SIMDUnaryOperation) {
-        guard let inv = op.invariantSpec else { return }
+        let inv = op.invariantSpec
         let samples = inv.sampleInputs()
-        #expect(inv.monotonicity != nil || inv.parity != nil, "\(op) invariantSpec must enforce at least one invariant")
         #expect(!samples.isEmpty, "\(op) sampleInputs() must not be empty")
+        Self.verifyUnaryCodomain(op, inputs: samples, codomain: op.codomain)
 
         if let mono = inv.monotonicity {
-            #expect(!inv.monotonicityAnchors.isEmpty, "\(op) monotonic op must declare monotonicityAnchors")
-            for anchor in inv.monotonicityAnchors {
-                let window = denseULPNeighborhood(around: anchor, eligible: inv.domainEligible).sorted()
-                verifyUnaryMonotonic(op, sortedInputs: window, direction: mono)
+            #expect(!op.criticalAnchors.isEmpty, "\(op) monotonic op must declare criticalAnchors")
+            for anchor in op.criticalAnchors where op.domain.contains(anchor) {
+                let window = SIMDDomainSamplers.anchorULPNeighborhood(
+                    around: anchor, denseRadius: 32, includePrimeStrides: true
+                ).filter { op.domain.contains($0) }.sorted()
+                Self.verifyUnaryCodomain(op, inputs: window, codomain: op.codomain)
+                Self.verifyUnaryMonotonic(op, sortedInputs: window, direction: mono)
             }
-            verifyUnaryMonotonic(op, sortedInputs: samples.filter { $0.isFinite }.sorted(), direction: mono)
+            Self.verifyUnaryMonotonic(op, sortedInputs: samples.filter { $0.isFinite }.sorted(), direction: mono)
         }
 
         if let parity = inv.parity {
-            verifyUnaryParity(op, inputs: samples, parity: parity)
+            Self.verifyUnaryParity(op, inputs: samples, parity: parity)
         }
     }
 
-    // MARK: - Binary Commutativity & Exact Algebraic Identities
+    // MARK: - Binary Codomain, Bit-Identical Commutativity & Exact Algebraic Identities
 
-    @Test("Binary commutativity and exact algebraic identities", arguments: SIMDBinaryOperation.allCases)
+    @Test(
+        "Binary codomain, bit-identical commutativity, and exact algebraic identities",
+        arguments: SIMDBinaryOperation.allCases)
     func verifyBinaryInvariants(op: SIMDBinaryOperation) {
-        guard let inv = op.invariantSpec else { return }
-        let algebraic = inv.algebraicChecks()
-        #expect(inv.isCommutative || !algebraic.isEmpty, "\(op) invariantSpec must enforce commutativity or identities")
+        let inv = op.invariantSpec
+        let pairs = inv.samplePairs()
+        #expect(!pairs.isEmpty, "\(op) samplePairs() must not be empty")
 
-        if inv.isCommutative {
-            let pairs = inv.commutativityPairs()
-            #expect(!pairs.isEmpty, "\(op) commutativityPairs() must not be empty")
-            for base in stride(from: 0, to: pairs.count, by: 4) {
-                let va = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].a })
-                let vb = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].b })
-                let ab = op.evaluate(va, vb)
-                let ba = op.evaluate(vb, va)
-                for lane in 0..<4 {
-                    #expect(ab[lane] == ba[lane], "\(op) commutativity failed for (\(va[lane]), \(vb[lane]))")
+        for base in stride(from: 0, to: pairs.count, by: 4) {
+            let va = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].a })
+            let vb = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].b })
+            let ab = op.evaluate(va, vb)
+            let ba = inv.isCommutative ? op.evaluate(vb, va) : .zero
+            for lane in 0..<4 {
+                #expect(op.codomain.contains(ab[lane]), "\(op) codomain violated: \(ab[lane])")
+                if inv.isCommutative {
+                    #expect(
+                        ieee754BitIdenticalOrBothNaN(ab[lane], ba[lane]),
+                        "\(op) commutativity failed for (\(va[lane]), \(vb[lane]))")
                 }
             }
         }
 
+        let algebraic = inv.algebraicChecks()
         if !algebraic.isEmpty {
-            verifyBinaryIdentitiesAllWidths(op, checks: algebraic)
+            Self.verifyBinaryIdentitiesAllWidths(op, checks: algebraic)
         }
     }
 
-    // MARK: - Ternary Bounds & Idempotence Invariants
+    // MARK: - Ternary Codomain, Bounds, Idempotence & Algebraic Identities
 
-    @Test("Ternary clamp bounds and idempotence invariants", arguments: SIMDTernaryOperation.allCases)
+    @Test("Ternary codomain, bounds, idempotence, and algebraic identities", arguments: SIMDTernaryOperation.allCases)
     func verifyTernaryInvariants(op: SIMDTernaryOperation) {
-        guard let inv = op.invariantSpec else { return }
+        let inv = op.invariantSpec
         let triplets = inv.sampleTriplets()
         #expect(!triplets.isEmpty, "\(op) sampleTriplets() must not be empty")
 
@@ -70,13 +77,21 @@ struct SIMDMathInvariantTests {
             let vl = SIMD4((0..<4).map { triplets[(base + $0) % count].lower })
             let vu = SIMD4((0..<4).map { triplets[(base + $0) % count].upper })
             let out = op.evaluate(vx, vl, vu)
-            let idem = op.evaluate(out, vl, vu)
+            let idem = inv.enforcesBoundsAndIdempotence ? op.evaluate(out, vl, vu) : .zero
             for lane in 0..<4 {
-                #expect(idem[lane] == out[lane], "\(op) idempotence failed")
-                if vl[lane] <= vu[lane] {
-                    #expect(out[lane] >= vl[lane] && out[lane] <= vu[lane], "\(op) bounds failed")
+                #expect(op.codomain.contains(out[lane]), "\(op) codomain violated: \(out[lane])")
+                if inv.enforcesBoundsAndIdempotence {
+                    #expect(ieee754BitIdenticalOrBothNaN(idem[lane], out[lane]), "\(op) idempotence failed")
+                    if vl[lane] <= vu[lane], !out[lane].isNaN {
+                        #expect(out[lane] >= vl[lane] && out[lane] <= vu[lane], "\(op) bounds failed")
+                    }
                 }
             }
+        }
+
+        let algebraic = inv.algebraicChecks()
+        if !algebraic.isEmpty {
+            Self.verifyTernaryIdentitiesAllWidths(op, checks: algebraic)
         }
     }
 
@@ -88,11 +103,14 @@ struct SIMDMathInvariantTests {
     )
     func verifyDualUnaryInvariants(op: SIMDDualUnaryOperation) {
         let inv = op.invariantSpec
-        #expect(!inv.criticalAnchors.isEmpty, "\(op) criticalAnchors must not be empty")
+        #expect(!op.criticalAnchors.isEmpty, "\(op) criticalAnchors must not be empty")
         var inputs = inv.sampleInputs()
         #expect(!inputs.isEmpty, "\(op) sampleInputs() must not be empty")
-        for anchor in inv.criticalAnchors {
-            inputs.append(contentsOf: denseULPNeighborhood(around: anchor) { $0.isFinite })
+        for anchor in op.criticalAnchors {
+            inputs.append(
+                contentsOf: SIMDDomainSamplers.anchorULPNeighborhood(
+                    around: anchor, denseRadius: 32, includePrimeStrides: true
+                ).filter { op.domain.contains($0) })
         }
         let (sinOp, cosOp): (SIMDUnaryOperation, SIMDUnaryOperation) =
             switch op {
@@ -108,6 +126,8 @@ struct SIMDMathInvariantTests {
             let sinOut = sinOp.evaluate(v)
             let cosOut = cosOp.evaluate(v)
             for lane in 0..<4 {
+                #expect(op.codomain.first.contains(first[lane]), "\(op).first codomain violated: \(first[lane])")
+                #expect(op.codomain.second.contains(second[lane]), "\(op).second codomain violated: \(second[lane])")
                 let norm2 = first[lane] * first[lane] + second[lane] * second[lane]
                 #expect(ieee754ULPDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
                 #expect(negFirst[lane] == -first[lane], "\(op) first odd parity failed at x=\(v[lane])")
@@ -125,28 +145,24 @@ struct SIMDMathInvariantTests {
     // MARK: - Compile-Time Exhaustive Category Coverage Gate (Zero default: Branches)
 
     @Test(
-        "Every operation category has exhaustive compile-time invariant classification",
+        "Every operation in every category has exhaustive invariant coverage",
         arguments: SIMDOperationCategory.allCases
     )
     func verifyCategoryInvariantCoverage(category: SIMDOperationCategory) {
         switch category {
         case .unary:
             for op in SIMDUnaryOperation.allCases {
-                guard let inv = op.invariantSpec else { continue }
-                #expect(inv.monotonicity != nil || inv.parity != nil, "\(op) empty unary invariantSpec")
-                #expect(!inv.sampleInputs().isEmpty, "\(op) empty sampleInputs")
+                #expect(!op.invariantSpec.sampleInputs().isEmpty, "\(op) empty sampleInputs")
             }
 
         case .binary:
             for op in SIMDBinaryOperation.allCases {
-                guard let inv = op.invariantSpec else { continue }
-                #expect(inv.isCommutative || !inv.algebraicChecks().isEmpty, "\(op) empty binary invariantSpec")
+                #expect(!op.invariantSpec.samplePairs().isEmpty, "\(op) empty samplePairs")
             }
 
         case .ternary:
             for op in SIMDTernaryOperation.allCases {
-                guard let inv = op.invariantSpec else { continue }
-                #expect(!inv.sampleTriplets().isEmpty, "\(op) empty sampleTriplets")
+                #expect(!op.invariantSpec.sampleTriplets().isEmpty, "\(op) empty sampleTriplets")
             }
 
         case .dualUnary:
@@ -157,65 +173,66 @@ struct SIMDMathInvariantTests {
     }
 }
 
-// MARK: - Monotonicity & Parity Verification Helpers
+// MARK: - Codomain, Monotonicity & Parity Verification Helpers
 
 extension SIMDMathInvariantTests {
-    private func verifyBinaryIdentitiesAllWidths(
+    private static func verifyUnaryCodomain(
+        _ op: SIMDUnaryOperation,
+        inputs: [Double],
+        codomain: SIMDCodomain
+    ) {
+        let count = inputs.count
+        for base in stride(from: 0, to: count, by: 4) {
+            let v = SIMD4((0..<4).map { inputs[(base + $0) % count] })
+            let out = op.evaluate(v)
+            for lane in 0..<4 {
+                #expect(codomain.contains(out[lane]), "\(op) codomain violated at x=\(v[lane]): \(out[lane])")
+            }
+        }
+    }
+
+    private static func verifyBinaryIdentitiesAllWidths(
         _ op: SIMDBinaryOperation,
         checks: [(BinaryInput, ExpectedIEEE754Result)]
     ) {
         let count = checks.count
         for width in SIMDEvaluationWidth.allCases {
-            switch width {
-            case .scalar:
-                for (pair, expected) in checks {
-                    let out = op.evaluate(pair.a, pair.b)
-                    #expect(expected.matches(out), "\(op) Double identity failed for (\(pair.a), \(pair.b)) -> \(out)")
-                }
-
-            case .vector(.lanes2):
-                for base in stride(from: 0, to: count, by: 2) {
-                    let va = SIMD2(checks[base].0.a, checks[(base + 1) % count].0.a)
-                    let vb = SIMD2(checks[base].0.b, checks[(base + 1) % count].0.b)
-                    let out = op.evaluate(va, vb)
-                    for lane in 0..<2 {
-                        let idx = (base + lane) % count
-                        #expect(
-                            checks[idx].1.matches(out[lane]),
-                            "\(op) SIMD2 identity failed for (\(va[lane]), \(vb[lane])) -> \(out[lane])")
-                    }
-                }
-
-            case .vector(.lanes4):
-                for base in stride(from: 0, to: count, by: 4) {
-                    let va = SIMD4((0..<4).map { checks[(base + $0) % count].0.a })
-                    let vb = SIMD4((0..<4).map { checks[(base + $0) % count].0.b })
-                    let out = op.evaluate(va, vb)
-                    for lane in 0..<4 {
-                        let idx = (base + lane) % count
-                        #expect(
-                            checks[idx].1.matches(out[lane]),
-                            "\(op) SIMD4 identity failed for (\(va[lane]), \(vb[lane])) -> \(out[lane])")
-                    }
-                }
-
-            case .vector(.lanes8):
-                for base in stride(from: 0, to: count, by: 8) {
-                    let va = SIMD8((0..<8).map { checks[(base + $0) % count].0.a })
-                    let vb = SIMD8((0..<8).map { checks[(base + $0) % count].0.b })
-                    let out = op.evaluate(va, vb)
-                    for lane in 0..<8 {
-                        let idx = (base + lane) % count
-                        #expect(
-                            checks[idx].1.matches(out[lane]),
-                            "\(op) SIMD8 identity failed for (\(va[lane]), \(vb[lane])) -> \(out[lane])")
-                    }
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: count, by: lanes) {
+                let batch = (0..<lanes).map { checks[(base + $0) % count].0 }
+                let out = op.evaluateLanes(at: width, inputs: batch)
+                for lane in 0..<lanes {
+                    let idx = (base + lane) % count
+                    #expect(
+                        checks[idx].1.matches(out[lane]),
+                        "\(op) \(width.swiftTypeName) identity failed for (\(batch[lane].a), \(batch[lane].b)) -> \(out[lane])"
+                    )
                 }
             }
         }
     }
 
-    private func verifyUnaryMonotonic(
+    private static func verifyTernaryIdentitiesAllWidths(
+        _ op: SIMDTernaryOperation,
+        checks: [(TernaryInput, ExpectedIEEE754Result)]
+    ) {
+        let count = checks.count
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: count, by: lanes) {
+                let batch = (0..<lanes).map { checks[(base + $0) % count].0 }
+                let out = op.evaluateLanes(at: width, inputs: batch)
+                for lane in 0..<lanes {
+                    let idx = (base + lane) % count
+                    #expect(
+                        checks[idx].1.matches(out[lane]),
+                        "\(op) \(width.swiftTypeName) identity failed -> \(out[lane])")
+                }
+            }
+        }
+    }
+
+    private static func verifyUnaryMonotonic(
         _ op: SIMDUnaryOperation,
         sortedInputs: [Double],
         direction: MonotonicityInvariant
@@ -243,7 +260,7 @@ extension SIMDMathInvariantTests {
         }
     }
 
-    private func verifyUnaryParity(_ op: SIMDUnaryOperation, inputs: [Double], parity: ParityInvariant) {
+    private static func verifyUnaryParity(_ op: SIMDUnaryOperation, inputs: [Double], parity: ParityInvariant) {
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 4) {
             let v = SIMD4((0..<4).map { inputs[(base + $0) % count] })

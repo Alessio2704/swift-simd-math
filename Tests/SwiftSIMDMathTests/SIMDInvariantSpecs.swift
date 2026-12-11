@@ -2,52 +2,6 @@ import Foundation
 import SwiftSIMDMath
 import SwiftSIMDMathTestSupport
 
-// MARK: - Deterministic Seeded PRNG & Dense Neighborhood Utilities
-
-struct SeededSplitMix64: Sendable {
-    private var state: UInt64
-
-    init(seed: UInt64) {
-        state = seed
-    }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-        return z ^ (z >> 31)
-    }
-
-    mutating func nextUnit() -> Double {
-        Double(next() >> 11) * 0x1.0p-53
-    }
-}
-
-/// Generates a dense + prime-strided ULP window around `anchor` to catch monotonicity inversions
-/// at regime splits without power-of-2 bit aliasing.
-func denseULPNeighborhood(around anchor: Double, eligible: (Double) -> Bool) -> [Double] {
-    var offsets: [Int64] = []
-    offsets.reserveCapacity(900)
-    for d in Int64(-32)...Int64(32) {
-        offsets.append(d)
-    }
-    for step in stride(from: Int64(93), through: Int64(24_576), by: 61) {
-        offsets.append(-step)
-        offsets.append(step)
-    }
-    let base = Int64(bitPattern: anchor.bitPattern)
-    var points: [Double] = []
-    points.reserveCapacity(offsets.count)
-    for delta in offsets {
-        let candidate = Double(bitPattern: UInt64(bitPattern: base &+ delta))
-        if candidate.isFinite, eligible(candidate) {
-            points.append(candidate)
-        }
-    }
-    return points
-}
-
 // MARK: - Global Mathematical & Algebraic Invariant Spec Containers
 
 enum MonotonicityInvariant: Sendable {
@@ -63,66 +17,59 @@ enum ParityInvariant: Sendable {
 struct UnaryInvariantSpec: Sendable {
     let monotonicity: MonotonicityInvariant?
     let parity: ParityInvariant?
-    let monotonicityAnchors: [Double]
-    let domainEligible: @Sendable (Double) -> Bool
     let sampleInputs: @Sendable () -> [Double]
 
     init(
         monotonicity: MonotonicityInvariant?,
         parity: ParityInvariant?,
-        monotonicityAnchors: [Double] = [],
-        domainEligible: @escaping @Sendable (Double) -> Bool = { $0.isFinite },
         sampleInputs: @escaping @Sendable () -> [Double]
     ) {
         self.monotonicity = monotonicity
         self.parity = parity
-        self.monotonicityAnchors = monotonicityAnchors
-        self.domainEligible = domainEligible
         self.sampleInputs = sampleInputs
     }
 }
 
 struct BinaryInvariantSpec: Sendable {
     let isCommutative: Bool
-    let commutativityPairs: @Sendable () -> [BinaryInput]
+    let samplePairs: @Sendable () -> [BinaryInput]
     let algebraicChecks: @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]
 
-    init(algebraicChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]) {
-        self.isCommutative = false
-        self.commutativityPairs = { [] }
-        self.algebraicChecks = algebraicChecks
-    }
-
-    init(commutativityPairs: @escaping @Sendable () -> [BinaryInput]) {
-        self.isCommutative = true
-        self.commutativityPairs = commutativityPairs
-        self.algebraicChecks = { [] }
-    }
-
     init(
-        isCommutative: Bool,
-        commutativityPairs: @escaping @Sendable () -> [BinaryInput],
-        algebraicChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]
+        isCommutative: Bool = false,
+        samplePairs: @escaping @Sendable () -> [BinaryInput],
+        algebraicChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)] = { [] }
     ) {
         self.isCommutative = isCommutative
-        self.commutativityPairs = commutativityPairs
+        self.samplePairs = samplePairs
         self.algebraicChecks = algebraicChecks
     }
 }
 
 struct TernaryInvariantSpec: Sendable {
+    let enforcesBoundsAndIdempotence: Bool
     let sampleTriplets: @Sendable () -> [TernaryInput]
+    let algebraicChecks: @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)]
+
+    init(
+        enforcesBoundsAndIdempotence: Bool = false,
+        sampleTriplets: @escaping @Sendable () -> [TernaryInput],
+        algebraicChecks: @escaping @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)] = { [] }
+    ) {
+        self.enforcesBoundsAndIdempotence = enforcesBoundsAndIdempotence
+        self.sampleTriplets = sampleTriplets
+        self.algebraicChecks = algebraicChecks
+    }
 }
 
 struct DualUnaryInvariantSpec: Sendable {
-    let criticalAnchors: [Double]
     let sampleInputs: @Sendable () -> [Double]
 }
 
 // MARK: - Compile-Time Exhaustive Unary Invariant Specs (Zero default: Branches)
 
 extension SIMDUnaryOperation {
-    var invariantSpec: UnaryInvariantSpec? {
+    var invariantSpec: UnaryInvariantSpec {
         switch self {
         case .exp: Self.expInvariant
         case .exp2: Self.exp2Invariant
@@ -142,6 +89,7 @@ extension SIMDUnaryOperation {
         case .abs: Self.absInvariant
         case .cbrt: Self.cbrtInvariant
         case .sign: Self.signInvariant
+        case .fract: Self.fractInvariant
         case .sinh: Self.sinhInvariant
         case .cosh: Self.coshInvariant
         case .tanh: Self.tanhInvariant
@@ -150,30 +98,26 @@ extension SIMDUnaryOperation {
         case .atanh: Self.atanhInvariant
         case .erf: Self.erfInvariant
         case .erfc: Self.erfcInvariant
-        case .fract, .tgamma, .lgamma: nil
+        case .tgamma: Self.tgammaInvariant
+        case .lgamma: Self.lgammaInvariant
         }
     }
 
     private static let expInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: nil,
-        monotonicityAnchors: [
-            0.0, -708.0, 708.0, -715.785592,
-            Double(bitPattern: 0x4086_2E42_FEFA_39EF),
-            Double(bitPattern: 0xC087_4910_D52D_3052)
-        ]
     ) {
-        var rng = SeededSplitMix64(seed: 0xE101_2026)
+        var rng = DeterministicSplitMix64(seed: 0xE101_2026)
         var xs: [Double] = []
         xs.reserveCapacity(4500)
         for idx in 0..<1000 {
             xs.append(-746.0 + Double(idx) * (38.0 / 1000.0))
         }
         for _ in 0..<3000 {
-            xs.append((rng.nextUnit() * 2.0 - 1.0) * 710.0)
+            xs.append((rng.nextUnitDouble() * 2.0 - 1.0) * 710.0)
         }
         for exp in stride(from: -1074, through: 10, by: 4) {
-            let value = scalbn(1.0 + rng.nextUnit(), exp)
+            let value = scalbn(1.0 + rng.nextUnitDouble(), exp)
             xs.append(value)
             xs.append(-value)
         }
@@ -183,10 +127,9 @@ extension SIMDUnaryOperation {
     private static let exp2Invariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: nil,
-        monotonicityAnchors: [0.0, -1074.0, -1022.0, 1022.0, 1023.9999999999999]
     ) {
-        var rng = SeededSplitMix64(seed: 0xE200_2026)
-        var xs = (0..<2500).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 1023.0 }
+        var rng = DeterministicSplitMix64(seed: 0xE200_2026)
+        var xs = (0..<2500).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 1023.0 }
         for k in stride(from: -1075, through: 1024, by: 3) { xs.append(Double(k)) }
         return xs
     }
@@ -194,10 +137,9 @@ extension SIMDUnaryOperation {
     private static let exp10Invariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: nil,
-        monotonicityAnchors: [0.0, -323.3, -307.0, 1.0, 22.0, 307.0, 308.2547]
     ) {
-        var rng = SeededSplitMix64(seed: 0xE100_2026)
-        var xs = (0..<2500).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 308.0 }
+        var rng = DeterministicSplitMix64(seed: 0xE100_2026)
+        var xs = (0..<2500).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 308.0 }
         for k in -324...308 { xs.append(Double(k)) }
         return xs
     }
@@ -205,12 +147,11 @@ extension SIMDUnaryOperation {
     private static let expm1Invariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: nil,
-        monotonicityAnchors: [0.0, -37.0, -0.34657359, 0.34657359, 0.69314718, 708.0]
     ) {
-        var rng = SeededSplitMix64(seed: 0xE111_2026)
-        var xs = (0..<2000).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 50.0 }
+        var rng = DeterministicSplitMix64(seed: 0xE111_2026)
+        var xs = (0..<2000).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 50.0 }
         for exp in stride(from: -1074, through: 9, by: 3) {
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             xs.append(v)
             xs.append(-v)
         }
@@ -219,52 +160,43 @@ extension SIMDUnaryOperation {
 
     private static let logInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
-        parity: nil,
-        monotonicityAnchors: [
-            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
-            0.5, (0.5).squareRoot(), 1.0, (2.0).squareRoot(), 2.0, 10.0
-        ],
-        domainEligible: { $0 > 0.0 && $0.isFinite },
-        sampleInputs: {
-            var rng = SeededSplitMix64(seed: 0x1062_2026)
-            var xs: [Double] = []
-            xs.reserveCapacity(4500)
-            for k in -308...308 {
-                xs.append(SIMDMath.exp10(Double(k)))
-            }
-            for exp in stride(from: -1074, through: 1023, by: 2) {
-                let value = scalbn(1.0 + rng.nextUnit(), exp)
-                if value > 0.0, value.isFinite { xs.append(value) }
-            }
-            for _ in 0..<2500 {
-                let exp = Int(rng.next() % 2098) - 1074
-                let value = scalbn(1.0 + rng.nextUnit(), exp)
-                if value > 0.0, value.isFinite { xs.append(value) }
-            }
-            return xs
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0x1062_2026)
+        var xs: [Double] = []
+        xs.reserveCapacity(4500)
+        for k in -308...308 {
+            xs.append(SIMDMath.exp10(Double(k)))
         }
-    )
+        for exp in stride(from: -1074, through: 1023, by: 2) {
+            let value = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            if value > 0.0, value.isFinite { xs.append(value) }
+        }
+        for _ in 0..<2500 {
+            let exp = Int(rng.nextUInt64() % 2098) - 1074
+            let value = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            if value > 0.0, value.isFinite { xs.append(value) }
+        }
+        return xs
+    }
 
     private static let log1pInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
-        parity: nil,
-        monotonicityAnchors: [-1.0.nextUp, -0.5, -0.29289322, 0.0, 0.41421356, 1.0],
-        domainEligible: { $0 > -1.0 && $0.isFinite },
-        sampleInputs: {
-            var rng = SeededSplitMix64(seed: 0x1091_2026)
-            var xs = (0..<1500).map { _ in -0.999999 + rng.nextUnit() * 20.0 }
-            for exp in stride(from: -1074, through: 1020, by: 4) {
-                let v = scalbn(1.0 + rng.nextUnit(), exp)
-                if v.isFinite { xs.append(v) }
-                if -v > -1.0 { xs.append(-v) }
-            }
-            return xs
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0x1091_2026)
+        var xs = (0..<1500).map { _ in -0.999999 + rng.nextUnitDouble() * 20.0 }
+        for exp in stride(from: -1074, through: 1020, by: 4) {
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            if v.isFinite { xs.append(v) }
+            if -v > -1.0 { xs.append(-v) }
         }
-    )
+        return xs
+    }
 
     private static func trigInvariant(parity: ParityInvariant) -> UnaryInvariantSpec {
         UnaryInvariantSpec(monotonicity: nil, parity: parity) {
-            var rng = SeededSplitMix64(seed: 0x7160_2026)
+            var rng = DeterministicSplitMix64(seed: 0x7160_2026)
             var xs: [Double] = []
             xs.reserveCapacity(5000)
             for k in stride(from: 1, through: 333_772, by: 251) {
@@ -274,12 +206,12 @@ extension SIMDUnaryOperation {
                 xs.append(mult.nextUp)
             }
             for _ in 0..<1500 {
-                xs.append((rng.nextUnit() * 2.0 - 1.0) * 524_288.0)
+                xs.append((rng.nextUnitDouble() * 2.0 - 1.0) * 524_288.0)
             }
             for _ in 0..<1000 {
-                let exp = 19 + Int(rng.next() % 1005)
-                let value = scalbn(1.0 + rng.nextUnit(), exp)
-                xs.append((rng.next() & 1) == 0 ? value : -value)
+                let exp = 19 + Int(rng.nextUInt64() % 1005)
+                let value = scalbn(1.0 + rng.nextUnitDouble(), exp)
+                xs.append((rng.nextUInt64() & 1) == 0 ? value : -value)
             }
             return xs
         }
@@ -287,7 +219,7 @@ extension SIMDUnaryOperation {
 
     private static func piTrigInvariant(parity: ParityInvariant) -> UnaryInvariantSpec {
         UnaryInvariantSpec(monotonicity: nil, parity: parity) {
-            var rng = SeededSplitMix64(seed: 0x3141_2026)
+            var rng = DeterministicSplitMix64(seed: 0x3141_2026)
             var xs: [Double] = []
             xs.reserveCapacity(4500)
             for k in -200...200 {
@@ -297,12 +229,12 @@ extension SIMDUnaryOperation {
                 xs.append(half.nextUp)
             }
             for _ in 0..<2000 {
-                xs.append((rng.nextUnit() * 2.0 - 1.0) * 1000.0)
+                xs.append((rng.nextUnitDouble() * 2.0 - 1.0) * 1000.0)
             }
             for _ in 0..<1000 {
-                let exp = Int(rng.next() % 110) - 55
-                let v = scalbn(1.0 + rng.nextUnit(), exp)
-                xs.append((rng.next() & 1) == 0 ? v : -v)
+                let exp = Int(rng.nextUInt64() % 110) - 55
+                let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+                xs.append((rng.nextUInt64() & 1) == 0 ? v : -v)
             }
             return xs
         }
@@ -310,79 +242,66 @@ extension SIMDUnaryOperation {
 
     private static let asinInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
-        parity: .odd,
-        monotonicityAnchors: [-1.0, -0.5, 0.0, 0.5, 1.0],
-        domainEligible: { Swift.abs($0) <= 1.0 },
-        sampleInputs: {
-            var rng = SeededSplitMix64(seed: 0xA510_2026)
-            var xs: [Double] = []
-            xs.reserveCapacity(4000)
-            for idx in 0..<2000 {
-                xs.append(-1.0 + Double(idx) * (2.0 / 1999.0))
-            }
-            for _ in 0..<1500 {
-                let v = scalbn(1.0 + rng.nextUnit(), -1 - Int(rng.next() % 60))
-                xs.append((rng.next() & 1) == 0 ? v : -v)
-            }
-            for _ in 0..<500 {
-                let eps = scalbn(1.0 + rng.nextUnit(), -1 - Int(rng.next() % 52))
-                xs.append(1.0 - eps)
-                xs.append(-(1.0 - eps))
-            }
-            return xs
+        parity: .odd
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0xA510_2026)
+        var xs: [Double] = []
+        xs.reserveCapacity(4000)
+        for idx in 0..<2000 {
+            xs.append(-1.0 + Double(idx) * (2.0 / 1999.0))
         }
-    )
+        for _ in 0..<1500 {
+            let v = scalbn(1.0 + rng.nextUnitDouble(), -1 - Int(rng.nextUInt64() % 60))
+            xs.append((rng.nextUInt64() & 1) == 0 ? v : -v)
+        }
+        for _ in 0..<500 {
+            let eps = scalbn(1.0 + rng.nextUnitDouble(), -1 - Int(rng.nextUInt64() % 52))
+            xs.append(1.0 - eps)
+            xs.append(-(1.0 - eps))
+        }
+        return xs
+    }
 
     private static let acosInvariant = UnaryInvariantSpec(
         monotonicity: .nonIncreasing,
         parity: nil,
-        monotonicityAnchors: [-1.0, -0.5, 0.0, 0.5, 1.0],
-        domainEligible: { Swift.abs($0) <= 1.0 },
         sampleInputs: asinInvariant.sampleInputs
     )
 
     private static let atanInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [
-            -2.41421356237309505, -0.41421356237309505, 0.0,
-            0.41421356237309505, 2.41421356237309505, 1.0e10
-        ]
     ) {
-        var rng = SeededSplitMix64(seed: 0xA7A0_2026)
+        var rng = DeterministicSplitMix64(seed: 0xA7A0_2026)
         var xs: [Double] = []
         xs.reserveCapacity(4000)
         for _ in 0..<2500 {
-            xs.append((rng.nextUnit() * 2.0 - 1.0) * 5.0)
+            xs.append((rng.nextUnitDouble() * 2.0 - 1.0) * 5.0)
         }
         for _ in 0..<1500 {
-            let exp = Int(rng.next() % 2098) - 1074
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let exp = Int(rng.nextUInt64() % 2098) - 1074
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             if v.isFinite {
-                xs.append((rng.next() & 1) == 0 ? v : -v)
+                xs.append((rng.nextUInt64() & 1) == 0 ? v : -v)
             }
         }
         return xs
     }
 
     private static let absInvariant = UnaryInvariantSpec(monotonicity: nil, parity: .even) {
-        var rng = SeededSplitMix64(seed: 0xAB50_2026)
+        var rng = DeterministicSplitMix64(seed: 0xAB50_2026)
         return (0..<1000).map { _ in
-            let exp = Int(rng.next() % 2098) - 1074
-            let value = scalbn(1.0 + rng.nextUnit(), exp)
-            return (rng.next() & 1) == 0 ? value : -value
+            let exp = Int(rng.nextUInt64() % 2098) - 1074
+            let value = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            return (rng.nextUInt64() & 1) == 0 ? value : -value
         }
     }
 
     private static let cbrtInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [
-            -Double.leastNormalMagnitude, 0.0, Double.leastNormalMagnitude,
-            1.0, 2.0, 4.0, 8.0, 27.0, 64.0, 0x1.0p300
-        ]
     ) {
-        var rng = SeededSplitMix64(seed: 0xCB37_2026)
+        var rng = DeterministicSplitMix64(seed: 0xCB37_2026)
         var xs: [Double] = []
         xs.reserveCapacity(4000)
         for k in -20...20 {
@@ -392,7 +311,7 @@ extension SIMDUnaryOperation {
             xs.append(cube.nextUp)
         }
         for exp in stride(from: -1074, through: 1023, by: 2) {
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             if v.isFinite {
                 xs.append(v)
                 xs.append(-v)
@@ -404,28 +323,44 @@ extension SIMDUnaryOperation {
     private static let signInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [
-            -Double.leastNormalMagnitude, -Double.leastNonzeroMagnitude, 0.0,
-            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude
-        ]
     ) {
-        var rng = SeededSplitMix64(seed: 0x5160_2026)
+        var rng = DeterministicSplitMix64(seed: 0x5160_2026)
         return (0..<1500).map { _ in
-            let exp = Int(rng.next() % 2098) - 1074
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
-            return (rng.next() & 1) == 0 ? v : -v
+            let exp = Int(rng.nextUInt64() % 2098) - 1074
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            return (rng.nextUInt64() & 1) == 0 ? v : -v
         }
+    }
+
+    private static let fractInvariant = UnaryInvariantSpec(
+        monotonicity: nil,
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0xF4AC_2026)
+        var xs: [Double] = []
+        xs.reserveCapacity(2500)
+        for k in -200...200 {
+            let v = Double(k)
+            xs.append(v.nextDown)
+            xs.append(v)
+            xs.append(v.nextUp)
+        }
+        for _ in 0..<1200 {
+            let exp = Int(rng.nextUInt64() % 115) - 60
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            xs.append((rng.nextUInt64() & 1) == 0 ? v : -v)
+        }
+        return xs
     }
 
     private static let sinhInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [0.0, 0.34657359, 0.5, 0.7982323160529248, 0.8828125, 1.0, 22.0, 708.0, 709.78, 710.475]
     ) {
-        var rng = SeededSplitMix64(seed: 0x5144_2026)
-        var xs = (0..<2000).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 710.4 }
+        var rng = DeterministicSplitMix64(seed: 0x5144_2026)
+        var xs = (0..<2000).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 710.4 }
         for exp in stride(from: -1074, through: 9, by: 4) {
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             if v < 710.4 {
                 xs.append(v)
                 xs.append(-v)
@@ -435,19 +370,18 @@ extension SIMDUnaryOperation {
     }
 
     private static let coshInvariant = UnaryInvariantSpec(monotonicity: nil, parity: .even) {
-        var rng = SeededSplitMix64(seed: 0xC054_2026)
-        return (0..<2500).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 710.4 }
+        var rng = DeterministicSplitMix64(seed: 0xC054_2026)
+        return (0..<2500).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 710.4 }
     }
 
     private static let tanhInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [0.0, 0.34657359, 0.5, 0.5625, 1.0, 19.5, 20.0, 25.0]
     ) {
-        var rng = SeededSplitMix64(seed: 0x7A44_2026)
-        var xs = (0..<2000).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 25.0 }
+        var rng = DeterministicSplitMix64(seed: 0x7A44_2026)
+        var xs = (0..<2000).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 25.0 }
         for exp in stride(from: -1074, through: 10, by: 4) {
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             xs.append(v)
             xs.append(-v)
         }
@@ -457,12 +391,11 @@ extension SIMDUnaryOperation {
     private static let asinhInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [0.0, 0.125, 1.0, 0x1.0p28, 1.0e100]
     ) {
-        var rng = SeededSplitMix64(seed: 0xA514_2026)
+        var rng = DeterministicSplitMix64(seed: 0xA514_2026)
         var xs: [Double] = []
         for exp in stride(from: -1074, through: 1022, by: 2) {
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             if v.isFinite {
                 xs.append(v)
                 xs.append(-v)
@@ -473,48 +406,41 @@ extension SIMDUnaryOperation {
 
     private static let acoshInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
-        parity: nil,
-        monotonicityAnchors: [1.0, 1.0.nextUp, 2.0, 0x1.0p28, 1.0e100],
-        domainEligible: { $0 >= 1.0 && $0.isFinite },
-        sampleInputs: {
-            var rng = SeededSplitMix64(seed: 0xAC05_2026)
-            var xs = (0..<1000).map { _ in 1.0 + rng.nextUnit() * 10.0 }
-            for exp in stride(from: 0, through: 1022, by: 1) {
-                let v = scalbn(1.0 + rng.nextUnit(), exp)
-                if v >= 1.0, v.isFinite { xs.append(v) }
-            }
-            return xs
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0xAC05_2026)
+        var xs = (0..<1000).map { _ in 1.0 + rng.nextUnitDouble() * 10.0 }
+        for exp in stride(from: 0, through: 1022, by: 1) {
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            if v >= 1.0, v.isFinite { xs.append(v) }
         }
-    )
+        return xs
+    }
 
     private static let atanhInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
-        parity: .odd,
-        monotonicityAnchors: [0.0, 0.5, 1.0.nextDown],
-        domainEligible: { Swift.abs($0) < 1.0 },
-        sampleInputs: {
-            var rng = SeededSplitMix64(seed: 0xA7A4_2026)
-            var xs = (0..<2000).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 0.999999 }
-            for exp in stride(from: -1074, through: -1, by: 3) {
-                let v = scalbn(1.0 + rng.nextUnit(), exp)
-                if v < 1.0 {
-                    xs.append(v)
-                    xs.append(-v)
-                }
+        parity: .odd
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0xA7A4_2026)
+        var xs = (0..<2000).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 0.999999 }
+        for exp in stride(from: -1074, through: -1, by: 3) {
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            if v < 1.0 {
+                xs.append(v)
+                xs.append(-v)
             }
-            return xs
         }
-    )
+        return xs
+    }
 
     private static let erfInvariant = UnaryInvariantSpec(
         monotonicity: .nonDecreasing,
         parity: .odd,
-        monotonicityAnchors: [0.0, 0.84375, 1.84, 4.5, 6.0]
     ) {
-        var rng = SeededSplitMix64(seed: 0xE2F0_2026)
-        var xs = (0..<2500).map { _ in (rng.nextUnit() * 2.0 - 1.0) * 6.5 }
+        var rng = DeterministicSplitMix64(seed: 0xE2F0_2026)
+        var xs = (0..<2500).map { _ in (rng.nextUnitDouble() * 2.0 - 1.0) * 6.5 }
         for exp in stride(from: -1074, through: 3, by: 4) {
-            let v = scalbn(1.0 + rng.nextUnit(), exp)
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
             xs.append(v)
             xs.append(-v)
         }
@@ -524,11 +450,38 @@ extension SIMDUnaryOperation {
     private static let erfcInvariant = UnaryInvariantSpec(
         monotonicity: .nonIncreasing,
         parity: nil,
-        monotonicityAnchors: [-6.0, -0.84375, 0.0, 0.84375, 1.84, 4.5, 26.54, 27.1]
     ) {
-        var rng = SeededSplitMix64(seed: 0xE2FC_2026)
-        var xs = (0..<2500).map { _ in -6.5 + rng.nextUnit() * 33.6 }
+        var rng = DeterministicSplitMix64(seed: 0xE2FC_2026)
+        var xs = (0..<2500).map { _ in -6.5 + rng.nextUnitDouble() * 33.6 }
         for idx in 0..<400 { xs.append(26.4 + Double(idx) * (0.74 / 400.0)) }
+        return xs
+    }
+
+    private static let tgammaInvariant = UnaryInvariantSpec(
+        monotonicity: nil,
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0x76A0_2026)
+        var xs: [Double] = [0.5, 1.0, 1.5, 2.0, 8.0, 170.0, 171.6]
+        for _ in 0..<1000 {
+            let neg = -170.5 + rng.nextUnitDouble() * 170.5
+            if neg != neg.rounded(.down) { xs.append(neg) }
+            xs.append(Double.leastNonzeroMagnitude + rng.nextUnitDouble() * 171.0)
+        }
+        return xs
+    }
+
+    private static let lgammaInvariant = UnaryInvariantSpec(
+        monotonicity: nil,
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0x16A0_2026)
+        var xs: [Double] = [-2.5, -1.5, -0.5, 0.5, 1.0, 1.5, 2.0, 8.0, 1000.0]
+        for _ in 0..<1000 {
+            let neg = -200.0 + rng.nextUnitDouble() * 200.0
+            if neg != neg.rounded(.down) { xs.append(neg) }
+            xs.append(Double.leastNonzeroMagnitude + rng.nextUnitDouble() * 1.0e6)
+        }
         return xs
     }
 }
@@ -536,61 +489,90 @@ extension SIMDUnaryOperation {
 // MARK: - Compile-Time Exhaustive Binary, Ternary & Dual-Unary Invariant Specs (Zero default: Branches)
 
 extension SIMDBinaryOperation {
-    var invariantSpec: BinaryInvariantSpec? {
+    var invariantSpec: BinaryInvariantSpec {
         switch self {
         case .pow: Self.powInvariant
         case .atan2: Self.atan2Invariant
         case .hypot: Self.hypotInvariant
         case .min, .max, .minimum, .maximum: Self.minMaxInvariant
-        case .step: nil
+        case .step: Self.stepInvariant
         }
     }
 
-    private static let powInvariant = BinaryInvariantSpec {
-        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
-        for exp in stride(from: -1074, through: 1023, by: 7) {
-            let exact = scalbn(1.0, exp)
-            checks.append((BinaryInput(a: 2.0, b: Double(exp)), .exact(exact)))
+    private static let powInvariant = BinaryInvariantSpec(
+        samplePairs: {
+            var rng = DeterministicSplitMix64(seed: 0xB001_2026)
+            return (0..<1000).map { idx in
+                let x =
+                    idx.isMultiple(of: 2) ? (0.01 + rng.nextUnitDouble() * 20.0) : -(0.01 + rng.nextUnitDouble() * 10.0)
+                let y =
+                    idx.isMultiple(of: 2)
+                    ? (rng.nextUnitDouble() * 10.0 - 5.0) : Double(Int(rng.nextUInt64() % 21) - 10)
+                return BinaryInput(a: x, b: y)
+            }
+        },
+        algebraicChecks: {
+            var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+            for exp in stride(from: -1074, through: 1023, by: 7) {
+                let exact = scalbn(1.0, exp)
+                checks.append((BinaryInput(a: 2.0, b: Double(exp)), .exact(exact)))
+            }
+            checks.append((BinaryInput(a: 2.0, b: -1074.0), .exact(Double.leastNonzeroMagnitude)))
+            checks.append((BinaryInput(a: 2.0, b: 1023.0), .exact(scalbn(1.0, 1023))))
+            for x in [0.125, 0.7, 1.0, 1.5, 3.141592653589793, 42.5, 1e100] {
+                checks.append((BinaryInput(a: x, b: 1.0), .finite(x, maxULP: 1)))
+                checks.append((BinaryInput(a: x, b: 2.0), .finite(x * x, maxULP: 1)))
+                checks.append((BinaryInput(a: x, b: 0.5), .finite(x.squareRoot(), maxULP: 1)))
+            }
+            return checks
         }
-        checks.append((BinaryInput(a: 2.0, b: -1074.0), .exact(Double.leastNonzeroMagnitude)))
-        checks.append((BinaryInput(a: 2.0, b: 1023.0), .exact(scalbn(1.0, 1023))))
-        for x in [0.125, 0.7, 1.0, 1.5, 3.141592653589793, 42.5, 1e100] {
-            checks.append((BinaryInput(a: x, b: 1.0), .finite(x, maxULP: 1)))
-            checks.append((BinaryInput(a: x, b: 2.0), .finite(x * x, maxULP: 1)))
-            checks.append((BinaryInput(a: x, b: 0.5), .finite(x.squareRoot(), maxULP: 1)))
-        }
-        return checks
-    }
+    )
 
-    private static let atan2Invariant = BinaryInvariantSpec {
-        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
-        for v in [Double.leastNonzeroMagnitude, 1.0e-100, 0.5, 1.0, 42.0, 1.0e100, Double.greatestFiniteMagnitude] {
-            checks.append((BinaryInput(a: v, b: v), .finite(Double.pi * 0.25, maxULP: 1)))
-            checks.append((BinaryInput(a: -v, b: v), .finite(-Double.pi * 0.25, maxULP: 1)))
-            checks.append((BinaryInput(a: v, b: -v), .finite(3.0 * Double.pi * 0.25, maxULP: 1)))
-            checks.append((BinaryInput(a: -v, b: -v), .finite(-3.0 * Double.pi * 0.25, maxULP: 1)))
+    private static let atan2Invariant = BinaryInvariantSpec(
+        samplePairs: {
+            var rng = DeterministicSplitMix64(seed: 0xA7A2_2026)
+            return (0..<1000).map { _ in
+                let ey = Int(rng.nextUInt64() % 2098) - 1074
+                let ex = Int(rng.nextUInt64() % 2098) - 1074
+                let y = scalbn(1.0 + rng.nextUnitDouble(), ey)
+                let x = scalbn(1.0 + rng.nextUnitDouble(), ex)
+                return BinaryInput(a: (rng.nextUInt64() & 1) == 0 ? y : -y, b: (rng.nextUInt64() & 2) == 0 ? x : -x)
+            }
+        },
+        algebraicChecks: {
+            var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+            for v in [Double.leastNonzeroMagnitude, 1.0e-100, 0.5, 1.0, 42.0, 1.0e100, Double.greatestFiniteMagnitude] {
+                checks.append((BinaryInput(a: v, b: v), .finite(Double.pi * 0.25, maxULP: 1)))
+                checks.append((BinaryInput(a: -v, b: v), .finite(-Double.pi * 0.25, maxULP: 1)))
+                checks.append((BinaryInput(a: v, b: -v), .finite(3.0 * Double.pi * 0.25, maxULP: 1)))
+                checks.append((BinaryInput(a: -v, b: -v), .finite(-3.0 * Double.pi * 0.25, maxULP: 1)))
+            }
+            return checks
         }
-        return checks
-    }
+    )
 
     private static let hypotInvariant = BinaryInvariantSpec(
         isCommutative: true,
-        commutativityPairs: {
-            var rng = SeededSplitMix64(seed: 0x1149_2026)
-            var pairs: [BinaryInput] = []
-            pairs.reserveCapacity(3500)
+        samplePairs: {
+            var rng = DeterministicSplitMix64(seed: 0x1149_2026)
+            var pairs: [BinaryInput] = [
+                BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0),
+                BinaryInput(a: .nan, b: 3.0), BinaryInput(a: .infinity, b: .nan),
+                BinaryInput(a: Double(bitPattern: 0x7FF0_0000_0000_0001), b: 3.0)
+            ]
+            pairs.reserveCapacity(3505)
             for _ in 0..<2000 {
-                let a = (rng.nextUnit() * 2.0 - 1.0) * 100.0
-                let b = (rng.nextUnit() * 2.0 - 1.0) * 100.0
+                let a = (rng.nextUnitDouble() * 2.0 - 1.0) * 100.0
+                let b = (rng.nextUnitDouble() * 2.0 - 1.0) * 100.0
                 pairs.append(BinaryInput(a: a, b: b))
             }
             for _ in 0..<1500 {
-                let ea = Int(rng.next() % 2098) - 1074
-                let eb = Int(rng.next() % 2098) - 1074
-                let a = scalbn(1.0 + rng.nextUnit(), ea)
-                let b = scalbn(1.0 + rng.nextUnit(), eb)
+                let ea = Int(rng.nextUInt64() % 2098) - 1074
+                let eb = Int(rng.nextUInt64() % 2098) - 1074
+                let a = scalbn(1.0 + rng.nextUnitDouble(), ea)
+                let b = scalbn(1.0 + rng.nextUnitDouble(), eb)
                 pairs.append(
-                    BinaryInput(a: (rng.next() & 1) == 0 ? a : -a, b: (rng.next() & 1) == 0 ? b : -b))
+                    BinaryInput(a: (rng.nextUInt64() & 1) == 0 ? a : -a, b: (rng.nextUInt64() & 1) == 0 ? b : -b))
             }
             return pairs
         },
@@ -604,38 +586,124 @@ extension SIMDBinaryOperation {
         }
     )
 
-    private static let minMaxInvariant = BinaryInvariantSpec {
-        var rng = SeededSplitMix64(seed: 0x0110_2026)
-        return (0..<2000).map { _ in
-            let a = scalbn(1.0 + rng.nextUnit(), Int(rng.next() % 2098) - 1074)
-            let b = scalbn(1.0 + rng.nextUnit(), Int(rng.next() % 2098) - 1074)
-            return BinaryInput(
-                a: (rng.next() & 1) == 0 ? a : -a,
-                b: (rng.next() & 1) == 0 ? b : -b
-            )
+    private static let minMaxInvariant = BinaryInvariantSpec(isCommutative: true) {
+        var rng = DeterministicSplitMix64(seed: 0x0110_2026)
+        var pairs: [BinaryInput] = [
+            BinaryInput(a: -0.0, b: 0.0), BinaryInput(a: 0.0, b: -0.0),
+            BinaryInput(a: .nan, b: 3.0), BinaryInput(a: .infinity, b: .nan),
+            BinaryInput(a: Double(bitPattern: 0x7FF0_0000_0000_0001), b: 3.0)
+        ]
+        pairs.reserveCapacity(2005)
+        for _ in 0..<2000 {
+            let a = scalbn(1.0 + rng.nextUnitDouble(), Int(rng.nextUInt64() % 2098) - 1074)
+            let b = scalbn(1.0 + rng.nextUnitDouble(), Int(rng.nextUInt64() % 2098) - 1074)
+            pairs.append(
+                BinaryInput(a: (rng.nextUInt64() & 1) == 0 ? a : -a, b: (rng.nextUInt64() & 1) == 0 ? b : -b))
         }
+        return pairs
     }
+
+    private static let stepInvariant = BinaryInvariantSpec(
+        samplePairs: {
+            var rng = DeterministicSplitMix64(seed: 0x57E9_2026)
+            return (0..<1000).map { idx in
+                let edge =
+                    scalbn(1.0 + rng.nextUnitDouble(), Int(rng.nextUInt64() % 2098) - 1074)
+                    * ((rng.nextUInt64() & 1) == 0 ? 1 : -1)
+                let x: Double =
+                    switch idx % 3 {
+                    case 0: edge.nextDown.isFinite ? edge.nextDown : edge
+                    case 1: edge
+                    default: edge.nextUp.isFinite ? edge.nextUp : edge
+                    }
+                return BinaryInput(a: x, b: edge)
+            }
+        },
+        algebraicChecks: {
+            [-100.0, -1.0, 0.0, 1.0, 1.0e100].flatMap { edge in
+                [
+                    (BinaryInput(a: edge.nextDown, b: edge), .exact(0.0)),
+                    (BinaryInput(a: edge, b: edge), .exact(1.0)),
+                    (BinaryInput(a: edge.nextUp, b: edge), .exact(1.0))
+                ]
+            }
+        }
+    )
 }
 
 extension SIMDTernaryOperation {
-    var invariantSpec: TernaryInvariantSpec? {
+    var invariantSpec: TernaryInvariantSpec {
         switch self {
         case .clamp, .clampPropagating:
-            TernaryInvariantSpec {
-                var rng = SeededSplitMix64(seed: 0xC1A0_2026)
-                return (0..<2000).map { _ in
-                    let x = (rng.nextUnit() * 2.0 - 1.0) * 1e6
-                    let a = (rng.nextUnit() * 2.0 - 1.0) * 1e6
-                    let b = (rng.nextUnit() * 2.0 - 1.0) * 1e6
-                    let swap = (rng.next() & 3) == 0
+            TernaryInvariantSpec(enforcesBoundsAndIdempotence: true) {
+                var rng = DeterministicSplitMix64(seed: 0xC1A0_2026)
+                var triplets: [TernaryInput] = [
+                    TernaryInput(x: -0.0, lower: 0.0, upper: 1.0),
+                    TernaryInput(x: .nan, lower: -1.0, upper: 1.0),
+                    TernaryInput(x: 0.0, lower: .nan, upper: 1.0)
+                ]
+                triplets.reserveCapacity(2003)
+                for _ in 0..<2000 {
+                    let x = (rng.nextUnitDouble() * 2.0 - 1.0) * 1e6
+                    let a = (rng.nextUnitDouble() * 2.0 - 1.0) * 1e6
+                    let b = (rng.nextUnitDouble() * 2.0 - 1.0) * 1e6
+                    let swap = (rng.nextUInt64() & 3) == 0
                     let lo = swap ? Swift.max(a, b) : Swift.min(a, b)
                     let hi = swap ? Swift.min(a, b) : Swift.max(a, b)
-                    return TernaryInput(x: x, lower: lo, upper: hi)
+                    triplets.append(TernaryInput(x: x, lower: lo, upper: hi))
                 }
+                return triplets
             }
 
-        case .mix, .smoothstep:
-            nil
+        case .mix:
+            TernaryInvariantSpec(
+                sampleTriplets: {
+                    var rng = DeterministicSplitMix64(seed: 0x4110_2026)
+                    return (0..<1000).map { idx in
+                        let a = (rng.nextUnitDouble() * 2.0 - 1.0) * 1e4
+                        let b = (rng.nextUnitDouble() * 2.0 - 1.0) * 1e4
+                        let t: Double =
+                            switch idx % 5 {
+                            case 0: 0.0
+                            case 1: 1.0
+                            case 2: 0.5
+                            default: rng.nextUnitDouble() * 3.0 - 1.0
+                            }
+                        return TernaryInput(x: a, lower: b, upper: t)
+                    }
+                },
+                algebraicChecks: {
+                    [
+                        (TernaryInput(x: -10.0, lower: 20.0, upper: 0.0), .exact(-10.0)),
+                        (TernaryInput(x: -10.0, lower: 20.0, upper: 1.0), .exact(20.0)),
+                        (TernaryInput(x: 1.0, lower: 5.0, upper: 0.5), .exact(3.0)),
+                        (TernaryInput(x: 7.5, lower: 7.5, upper: 0.375), .exact(7.5))
+                    ]
+                }
+            )
+
+        case .smoothstep:
+            TernaryInvariantSpec(
+                sampleTriplets: {
+                    var rng = DeterministicSplitMix64(seed: 0x5400_2026)
+                    return (0..<1000).map { idx in
+                        let e0 = (rng.nextUnitDouble() * 2.0 - 1.0) * 100.0
+                        let e1 = idx.isMultiple(of: 10) ? e0 : (rng.nextUnitDouble() * 2.0 - 1.0) * 100.0
+                        let x = (rng.nextUnitDouble() * 2.0 - 1.0) * 150.0
+                        return TernaryInput(x: x, lower: e0, upper: e1)
+                    }
+                },
+                algebraicChecks: {
+                    [
+                        (TernaryInput(x: -1.0, lower: 0.0, upper: 1.0), .exact(0.0)),
+                        (TernaryInput(x: 0.0, lower: 0.0, upper: 1.0), .exact(0.0)),
+                        (TernaryInput(x: 0.5, lower: 0.0, upper: 1.0), .exact(0.5)),
+                        (TernaryInput(x: 1.0, lower: 0.0, upper: 1.0), .exact(1.0)),
+                        (TernaryInput(x: 2.0, lower: 0.0, upper: 1.0), .exact(1.0)),
+                        (TernaryInput(x: 5.0, lower: 2.0, upper: 8.0), .exact(0.5))
+                    ]
+                }
+            )
         }
     }
 }
@@ -645,21 +713,11 @@ extension SIMDDualUnaryOperation {
         switch self {
         case .sincos:
             let trigSpec = SIMDUnaryOperation.sin.invariantSpec
-            return DualUnaryInvariantSpec(
-                criticalAnchors: [
-                    0.0, Double.pi * 0.25, Double.pi * 0.5, Double.pi, 524_288.0,
-                    Double(bitPattern: 0x4164_5525_B1B6_F85C),
-                    Double(bitPattern: 0x4679_397E_307C_D3AA),
-                    Double(bitPattern: 0x7506_AC5B_262C_A1FF),
-                    Double(bitPattern: 0x7FE9_21FB_5444_2D18)
-                ]
-            ) { trigSpec?.sampleInputs() ?? [] }
+            return DualUnaryInvariantSpec { trigSpec.sampleInputs() }
 
         case .sincospi:
             let piSpec = SIMDUnaryOperation.sinpi.invariantSpec
-            return DualUnaryInvariantSpec(
-                criticalAnchors: [0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 0x1.0p50, 0x1.0p52, 0x1.0p53]
-            ) { piSpec?.sampleInputs() ?? [] }
+            return DualUnaryInvariantSpec { piSpec.sampleInputs() }
         }
     }
 }

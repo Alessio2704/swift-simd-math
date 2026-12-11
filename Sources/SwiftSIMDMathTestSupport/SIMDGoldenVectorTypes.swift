@@ -133,3 +133,8 @@ public func ieee754MatchesReference(_ actual: Double, expectedBits: UInt64, maxU
     }
     return ieee754ULPDistance(actual, expected) <= maxULP
 }
+
+/// Returns `true` when both values are `NaN` or have identical IEEE-754 Binary64 bit patterns.
+public func ieee754BitIdenticalOrBothNaN(_ lhs: Double, _ rhs: Double) -> Bool {
+    (lhs.isNaN && rhs.isNaN) || lhs.bitPattern == rhs.bitPattern
+}
