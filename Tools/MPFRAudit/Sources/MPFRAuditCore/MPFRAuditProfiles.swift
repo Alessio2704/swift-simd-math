@@ -463,7 +463,7 @@ extension SIMDUnaryOperation {
         maxULP: Self.acosh.contractMaxULP,
         referenceEvaluator: { mpfr_ieee754_acosh($0) },
         sampleGenerator: { count in
-            MPFRDomainSamplers.acoshSamples(seed: 0xE01F, count: count, anchors: Self.acosh.criticalAnchors)
+            MPFRDomainSamplers.atLeastOneAndEdge(seed: 0xE01F, count: count, anchors: Self.acosh.criticalAnchors)
         },
         goldenAnchors: Self.acosh.criticalAnchors
     )
@@ -515,7 +515,7 @@ extension SIMDUnaryOperation {
         maxULP: Self.tgamma.contractMaxULP,
         referenceEvaluator: { mpfr_ieee754_tgamma($0) },
         sampleGenerator: { count in
-            MPFRDomainSamplers.gammaSamples(
+            MPFRDomainSamplers.nonPoleReals(
                 seed: 0xE024, count: count, minX: -175.0, maxX: 171.624,
                 anchors: Self.tgamma.criticalAnchors
             )
@@ -528,7 +528,7 @@ extension SIMDUnaryOperation {
         nearZeroNegativeAbsTolerance: Self.lgamma.nearZeroNegativeAbsTolerance,
         referenceEvaluator: { mpfr_ieee754_lgamma($0) },
         sampleGenerator: { count in
-            MPFRDomainSamplers.gammaSamples(
+            MPFRDomainSamplers.nonPoleReals(
                 seed: 0xE025, count: count, minX: -200.0, maxX: 1.0e6,
                 anchors: Self.lgamma.criticalAnchors
             )

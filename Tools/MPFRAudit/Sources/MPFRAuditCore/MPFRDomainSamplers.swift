@@ -101,7 +101,7 @@ package enum MPFRDomainSamplers: Sendable {
         return samples
     }
 
-    package static func acoshSamples(seed: UInt64, count: Int, anchors: [Double]) -> [Double] {
+    package static func atLeastOneAndEdge(seed: UInt64, count: Int, anchors: [Double]) -> [Double] {
         var samples: [Double] = []
         samples.reserveCapacity(count + anchors.count * 17)
         let wideAnchors = count >= 1000
@@ -126,7 +126,7 @@ package enum MPFRDomainSamplers: Sendable {
         return samples
     }
 
-    package static func gammaSamples(seed: UInt64, count: Int, minX: Double, maxX: Double, anchors: [Double])
+    package static func nonPoleReals(seed: UInt64, count: Int, minX: Double, maxX: Double, anchors: [Double])
         -> [Double]
     {
         var samples: [Double] = []

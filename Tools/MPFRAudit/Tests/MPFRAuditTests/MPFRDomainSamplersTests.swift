@@ -64,7 +64,9 @@ struct MPFRDomainSamplersTests {
         #expect(signedSamples.contains { $0 > 0.0 })
     }
 
-    @Test("Interval, acosh, and gamma samplers strictly respect domain bounds and exclude negative integer poles")
+    @Test(
+        "Interval, atLeastOneAndEdge, and nonPoleReals samplers respect domain bounds and exclude poles"
+    )
     func verifyDomainSpecializedSamplers() {
         let openUnit = MPFRDomainSamplers.unitIntervalAndEdges(
             seed: 0x3333, count: 500, includeEndpoints: false, anchors: [-1.0, 0.0, 1.0]
@@ -77,10 +79,10 @@ struct MPFRDomainSamplersTests {
         #expect(closedUnit.allSatisfy { $0 >= -1.0 && $0 <= 1.0 })
         #expect(closedUnit.contains(1.0) && closedUnit.contains(-1.0))
 
-        let acosh = MPFRDomainSamplers.acoshSamples(seed: 0x5555, count: 400, anchors: [1.0, 2.0])
+        let acosh = MPFRDomainSamplers.atLeastOneAndEdge(seed: 0x5555, count: 400, anchors: [1.0, 2.0])
         #expect(acosh.allSatisfy { $0 >= 1.0 && $0.isFinite })
 
-        let gamma = MPFRDomainSamplers.gammaSamples(
+        let gamma = MPFRDomainSamplers.nonPoleReals(
             seed: 0x6666, count: 400, minX: -170.0, maxX: 170.0, anchors: [-5.5, -0.5, 0.5, 1.0]
         )
         #expect(gamma.allSatisfy { $0 > 0.0 || $0 != $0.rounded(.down) })
@@ -133,14 +135,14 @@ struct MPFRDomainSamplersTests {
         #expect(Set(-1074...(-1)).isSubset(of: Set(unitClosed.filter { $0 > 0.0 }.map(unbiasedExponent))))
         #expect(Set(-1074...(-1)).isSubset(of: Set(unitClosed.filter { $0 < 0.0 }.map(unbiasedExponent))))
 
-        let acosh = MPFRDomainSamplers.acoshSamples(seed: 0x103, count: 1500, anchors: [1.0])
+        let acosh = MPFRDomainSamplers.atLeastOneAndEdge(seed: 0x103, count: 1500, anchors: [1.0])
         #expect(Set(0...1023).isSubset(of: Set(acosh.filter { $0 >= 1.0 && $0.isFinite }.map(unbiasedExponent))))
 
         let log1p = SIMDUnaryOperation.log1p.mpfrAuditProfile.sampleGenerator(5000)
         #expect(Set(-1074...1023).isSubset(of: Set(log1p.filter { $0 > 0.0 && $0.isFinite }.map(unbiasedExponent))))
         #expect(Set(-1074...(-1)).isSubset(of: Set(log1p.filter { $0 < 0.0 && $0 > -1.0 }.map(unbiasedExponent))))
 
-        let gamma = MPFRDomainSamplers.gammaSamples(
+        let gamma = MPFRDomainSamplers.nonPoleReals(
             seed: 0x105, count: 5000, minX: -175.0, maxX: 171.624, anchors: [1.0]
         )
         #expect(Set(-1074...1023).isSubset(of: Set(gamma.filter { $0 > 0.0 && $0.isFinite }.map(unbiasedExponent))))
