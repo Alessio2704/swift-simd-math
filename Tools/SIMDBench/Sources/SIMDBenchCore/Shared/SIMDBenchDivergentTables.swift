@@ -177,15 +177,4 @@ enum SIMDBenchDivergentTables {
     static func constantTable(from value: SIMD8<Double>) -> [SIMD8<Double>] {
         [SIMD8<Double>](repeating: value, count: tableCount)
     }
-
-    static func flatten(_ table: [SIMD8<Double>]) -> [Double] {
-        var flat: [Double] = []
-        flat.reserveCapacity(table.count * 8)
-        for v in table {
-            for lane in 0..<8 {
-                flat.append(v[lane])
-            }
-        }
-        return flat
-    }
 }

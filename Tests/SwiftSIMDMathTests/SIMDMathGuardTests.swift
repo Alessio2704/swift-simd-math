@@ -20,15 +20,35 @@ struct SIMDMathArchitectureGuardTests {
 
         let checkBuild = try String(contentsOf: root.appendingPathComponent("scripts/check-build.sh"), encoding: .utf8)
         let checkTest = try String(contentsOf: root.appendingPathComponent("scripts/check-test.sh"), encoding: .utf8)
+
+        #expect(
+            checkBuild.contains("Tools/*/Package.swift"),
+            "check-build.sh must dynamically discover Tools/*/Package.swift")
+        #expect(
+            checkBuild.contains("FORMAT_PATHS") && checkBuild.contains("$tool_rel/Sources")
+                && checkBuild.contains("$tool_rel/Tests"),
+            "check-build.sh must dynamically wire tool Sources and Tests into FORMAT_PATHS")
+        #expect(
+            checkBuild.contains("--package-path") && checkBuild.contains("-index-store-path")
+                && checkBuild.contains("periphery scan"),
+            "check-build.sh must build tools with --package-path/-index-store-path and run periphery scan")
+        #expect(
+            checkTest.contains("Tools/*/Package.swift") && checkTest.contains("--package-path"),
+            "check-test.sh must dynamically discover Tools/*/Package.swift and build/test with --package-path")
+
         for toolName in toolPackages {
-            let relPath = "Tools/\(toolName)"
-            #expect(checkBuild.contains("\(relPath)/Sources"), "\(relPath) missing from FORMAT_PATHS in check-build.sh")
+            let peripheryURL = root.appendingPathComponent("Tools/\(toolName)/.periphery.yml")
             #expect(
-                checkBuild.contains("\(relPath)/Tests"), "\(relPath)/Tests missing from FORMAT_PATHS in check-build.sh")
+                FileManager.default.fileExists(atPath: peripheryURL.path),
+                "Tools/\(toolName)/.periphery.yml is missing")
+            let peripheryConfig = try String(contentsOf: peripheryURL, encoding: .utf8)
             #expect(
-                checkBuild.contains("--package-path \"$REPO_ROOT/\(relPath)\""),
-                "\(relPath) missing build in check-build.sh")
-            #expect(checkTest.contains(relPath), "\(relPath) missing from check-test.sh")
+                peripheryConfig.contains("strict: true"),
+                "Tools/\(toolName)/.periphery.yml must set strict: true")
+            #expect(
+                peripheryConfig.contains("report_include:") && peripheryConfig.contains("Sources/**")
+                    && peripheryConfig.contains("Tests/**"),
+                "Tools/\(toolName)/.periphery.yml must scope report_include to Sources/** and Tests/**")
         }
     }
 

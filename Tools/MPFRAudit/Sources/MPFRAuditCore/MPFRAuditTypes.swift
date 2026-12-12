@@ -1,5 +1,3 @@
-import SwiftSIMDMathTestSupport
-
 public struct MPFRAuditOperationScorecard: Sendable {
     public static let maxAllowedContractULP: UInt64 = 8
 

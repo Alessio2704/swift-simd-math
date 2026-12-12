@@ -243,4 +243,22 @@
             return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
         }
     }
+
+    extension SIMDBenchDoubleVector {
+        static func flatten(_ t: [Self]) -> [Double] {
+            let lanes = benchWidth.laneCount
+            var flat: [Double] = []
+            flat.reserveCapacity(t.count * lanes)
+            for v in t {
+                for lane in 0..<lanes { flat.append(v[lane]) }
+            }
+            return flat
+        }
+
+        static func fromArray(_ arr: [Double]) -> Self {
+            var out = Self.zero
+            for lane in 0..<benchWidth.laneCount { out[lane] = arr[lane] }
+            return out
+        }
+    }
 #endif

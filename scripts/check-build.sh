@@ -28,16 +28,24 @@ done
 
 cd "$REPO_ROOT"
 
-FORMAT_PATHS=(
-    "Sources"
-    "Tests"
-    "Tools/MPFRAudit/Sources/MPFRAuditCore"
-    "Tools/MPFRAudit/Sources/MPFRAudit"
-    "Tools/MPFRAudit/Tests"
-    "Tools/SIMDBench/Sources/SIMDBenchCore"
-    "Tools/SIMDBench/Sources/SIMDBench"
-    "Tools/SIMDBench/Tests"
-)
+TOOL_PACKAGES=()
+if [ -d "$REPO_ROOT/Tools" ]; then
+    for pkg_file in "$REPO_ROOT"/Tools/*/Package.swift; do
+        [ -f "$pkg_file" ] || continue
+        TOOL_PACKAGES+=("$(dirname "$pkg_file")")
+    done
+fi
+
+FORMAT_PATHS=("Sources" "Tests")
+for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
+    tool_rel="${tool_dir#"$REPO_ROOT/"}"
+    if [ -d "$tool_dir/Sources" ]; then
+        FORMAT_PATHS+=("$tool_rel/Sources")
+    fi
+    if [ -d "$tool_dir/Tests" ]; then
+        FORMAT_PATHS+=("$tool_rel/Tests")
+    fi
+done
 
 echo "Running build & static verification checks..."
 
@@ -57,43 +65,91 @@ if [ "$STAGE_FORMATTED" -eq 1 ]; then
     git add -u
 fi
 
-ROOT_SCRATCH_ARGS=()
-MPFR_SCRATCH_ARGS=()
-BENCH_SCRATCH_ARGS=()
-INDEX_STORE="$REPO_ROOT/.build/out"
+PERIPHERY_FAILED=0
+
+build_package_with_index() {
+    local pkg_dir="$1"
+    local scratch_dir="$2"
+    local index_store="$3"
+
+    local pkg_args=()
+    if [ "$pkg_dir" != "$REPO_ROOT" ]; then
+        pkg_args+=(--package-path "$pkg_dir")
+    fi
+
+    local scratch_args=()
+    if [ -n "$scratch_dir" ]; then
+        scratch_args+=(--scratch-path "$scratch_dir")
+    fi
+
+    swift build ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} \
+        -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store"
+
+    if command -v periphery >/dev/null 2>&1 && [ ! -d "$index_store/v5" ]; then
+        swift package ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} clean
+        swift build ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} \
+            -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store"
+    fi
+}
+
+run_periphery_scan() {
+    local label="$1"
+    local pkg_dir="$2"
+    local index_store="$3"
+
+    if command -v periphery >/dev/null 2>&1; then
+        echo "Running Periphery unused code analysis ($label)..."
+        if [ -f "$pkg_dir/.periphery.yml" ]; then
+            (cd "$pkg_dir" && periphery scan --index-store-path "$index_store" --skip-build) || PERIPHERY_FAILED=1
+        else
+            (cd "$pkg_dir" && periphery scan --index-store-path "$index_store" --skip-build \
+                --strict --retain-assign-only-properties --report-include "Sources/**" --report-include "Tests/**") || PERIPHERY_FAILED=1
+        fi
+    elif [ "$OS" = "Darwin" ]; then
+        echo "error: periphery is required on macOS (run ./scripts/setup.sh)" >&2
+        exit 1
+    fi
+}
+
+ROOT_SCRATCH=""
 if [ -n "$SCRATCH_BASE" ]; then
-    ROOT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/root")
-    MPFR_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/mpfr")
-    BENCH_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/bench")
-    INDEX_STORE="$SCRATCH_BASE/root/out"
+    ROOT_SCRATCH="$SCRATCH_BASE/root"
 fi
+ROOT_INDEX_STORE="${ROOT_SCRATCH:-$REPO_ROOT/.build}/periphery-index"
 
-swift build ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} \
-    -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$INDEX_STORE"
+build_package_with_index "$REPO_ROOT" "$ROOT_SCRATCH" "$ROOT_INDEX_STORE"
+run_periphery_scan "SwiftSIMDMath" "$REPO_ROOT" "$ROOT_INDEX_STORE"
 
-if command -v periphery >/dev/null 2>&1; then
-    echo "Running Periphery unused code analysis (SwiftSIMDMath)..."
-    periphery scan --index-store-path "$INDEX_STORE" --skip-build
-elif [ "$OS" = "Darwin" ]; then
-    echo "error: periphery is required on macOS (run ./scripts/setup.sh)" >&2
-    exit 1
-fi
+for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
+    tool_name="$(basename "$tool_dir")"
+    case "$tool_name" in
+        MPFRAudit)
+            if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr); then
+                echo "error: GMP and GNU MPFR >= 4.2.0 via pkg-config are required (run ./scripts/setup.sh)" >&2
+                exit 1
+            fi
+            ;;
+        SIMDBench)
+            if [ "$OS" = "Linux" ] && [ ! -f /usr/local/include/sleefinline_advsimd.h ]; then
+                echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
+                exit 1
+            fi
+            ;;
+    esac
 
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
-    echo "Compile-checking Tools/MPFRAudit..."
-    swift build ${MPFR_SCRATCH_ARGS[@]+"${MPFR_SCRATCH_ARGS[@]}"} \
-        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/MPFRAudit"
-else
-    echo "error: GMP and GNU MPFR >= 4.2.0 via pkg-config are required (run ./scripts/setup.sh)" >&2
-    exit 1
-fi
+    echo "Compile-checking Tools/$tool_name..."
+    tool_scratch=""
+    if [ -n "$SCRATCH_BASE" ]; then
+        tool_scratch="$SCRATCH_BASE/tools/$tool_name"
+    fi
+    tool_index_store="${tool_scratch:-$tool_dir/.build}/periphery-index"
 
-if [ "$OS" = "Darwin" ] || [ -f /usr/local/include/sleefinline_advsimd.h ]; then
-    echo "Compile-checking Tools/SIMDBench..."
-    swift build ${BENCH_SCRATCH_ARGS[@]+"${BENCH_SCRATCH_ARGS[@]}"} \
-        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/SIMDBench"
-elif [ "$OS" = "Linux" ]; then
-    echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
+    build_package_with_index "$tool_dir" "$tool_scratch" "$tool_index_store"
+    run_periphery_scan "Tools/$tool_name" "$tool_dir" "$tool_index_store"
+done
+
+if [ "$PERIPHERY_FAILED" -ne 0 ]; then
+    echo "error: Periphery detected unused code." >&2
     exit 1
 fi
 

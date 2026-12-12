@@ -50,8 +50,6 @@ protocol SIMDBenchDoubleVector: SIMD where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { get }
     static func from8(_ v: SIMD8<Double>) -> Self
     static func tableFrom8(_ t: [SIMD8<Double>]) -> [Self]
-    static func flatten(_ t: [Self]) -> [Double]
-    static func fromArray(_ arr: [Double]) -> Self
     func toPadded8() -> SIMD8<Double>
     static func + (lhs: Self, rhs: Self) -> Self
     static func += (lhs: inout Self, rhs: Self)
@@ -277,22 +275,6 @@ extension SIMDBenchRunner {
 
 extension SIMDBenchDoubleVector {
     static func tableFrom8(_ t: [SIMD8<Double>]) -> [Self] { t.map { from8($0) } }
-
-    static func flatten(_ t: [Self]) -> [Double] {
-        let lanes = benchWidth.laneCount
-        var flat: [Double] = []
-        flat.reserveCapacity(t.count * lanes)
-        for v in t {
-            for lane in 0..<lanes { flat.append(v[lane]) }
-        }
-        return flat
-    }
-
-    static func fromArray(_ arr: [Double]) -> Self {
-        var out = Self.zero
-        for lane in 0..<benchWidth.laneCount { out[lane] = arr[lane] }
-        return out
-    }
 }
 
 extension SIMD2: SIMDBenchDoubleVector where Scalar == Double {
