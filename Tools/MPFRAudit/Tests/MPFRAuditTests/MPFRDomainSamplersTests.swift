@@ -110,4 +110,62 @@ struct MPFRDomainSamplersTests {
         #expect(Set(-1074...1023).isSubset(of: Set(gamma.filter { $0 > 0.0 && $0.isFinite }.map(unbiasedExponent))))
         #expect(Set(-1074...51).isSubset(of: Set(gamma.filter { $0 < 0.0 && $0.isFinite }.map(unbiasedExponent))))
     }
+
+    @Test(
+        "Every operation's MPFR sampleGenerator covers all declared SIMDRegime predicates",
+        arguments: SIMDOperationCategory.allCases
+    )
+    func verifyAllOperationSampleGeneratorsCoverDeclaredRegimes(category: SIMDOperationCategory) {
+        let sampleCount = 2048
+        switch category {
+        case .unary:
+            for op in SIMDUnaryOperation.allCases {
+                Self.verifyRegimesCovered(
+                    op.rawValue,
+                    contract: op.spec.coldPathContract,
+                    samples: op.mpfrAuditProfile.sampleGenerator(sampleCount)
+                )
+            }
+
+        case .binary:
+            for op in SIMDBinaryOperation.allCases {
+                Self.verifyRegimesCovered(
+                    op.rawValue,
+                    contract: op.spec.coldPathContract,
+                    samples: op.mpfrAuditProfile.sampleGenerator(sampleCount)
+                )
+            }
+
+        case .ternary:
+            for op in SIMDTernaryOperation.allCases {
+                Self.verifyRegimesCovered(
+                    op.rawValue,
+                    contract: op.spec.coldPathContract,
+                    samples: op.mpfrAuditProfile.sampleGenerator(sampleCount)
+                )
+            }
+
+        case .dualUnary:
+            for op in SIMDDualUnaryOperation.allCases {
+                Self.verifyRegimesCovered(
+                    op.rawValue,
+                    contract: op.spec.coldPathContract,
+                    samples: op.mpfrAuditProfile.sampleGenerator(sampleCount)
+                )
+            }
+        }
+    }
+
+    private static func verifyRegimesCovered<Input: Sendable>(
+        _ opName: String,
+        contract: SIMDColdPathContract<Input>,
+        samples: [Input]
+    ) {
+        for regime in contract.allFiniteRegimes {
+            #expect(
+                samples.contains { regime.matches($0) },
+                "\(opName) MPFR sampleGenerator missed declared regime '\(regime.name)'"
+            )
+        }
+    }
 }

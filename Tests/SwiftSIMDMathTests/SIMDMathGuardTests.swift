@@ -139,8 +139,7 @@ struct SIMDMathCatalogCoverageTests {
             case .unary:
                 for op in SIMDUnaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.coldPathContract,
-                        anchors: op.criticalAnchors,
+                        name: op.rawValue, contract: op.spec.coldPathContract,
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
@@ -149,8 +148,7 @@ struct SIMDMathCatalogCoverageTests {
             case .binary:
                 for op in SIMDBinaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.coldPathContract,
-                        anchors: op.criticalAnchors,
+                        name: op.rawValue, contract: op.spec.coldPathContract,
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
@@ -159,8 +157,7 @@ struct SIMDMathCatalogCoverageTests {
             case .ternary:
                 for op in SIMDTernaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.coldPathContract,
-                        anchors: op.criticalAnchors,
+                        name: op.rawValue, contract: op.spec.coldPathContract,
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
@@ -169,8 +166,7 @@ struct SIMDMathCatalogCoverageTests {
             case .dualUnary:
                 for op in SIMDDualUnaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.coldPathContract,
-                        anchors: op.criticalAnchors,
+                        name: op.rawValue, contract: op.spec.coldPathContract,
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
@@ -182,7 +178,6 @@ struct SIMDMathCatalogCoverageTests {
     private static func verifyColdContract<Input>(
         name: String,
         contract: SIMDColdPathContract<Input>,
-        anchors: [Input],
         branchedOpsInSource: Set<String>,
         coldHelperOpsInSource: Set<String>
     ) {
@@ -206,13 +201,18 @@ struct SIMDMathCatalogCoverageTests {
                     "Operation '\(name)' defines a *Cold helper and must declare at least one cold regime"
                 )
             }
-            for predicate in regimes {
-                #expect(!predicate.name.isEmpty, "Operation '\(name)' cold-path predicate must be named")
-                let matched = anchors.contains { predicate.matches($0) }
+            for regime in regimes {
+                #expect(!regime.name.isEmpty, "Operation '\(name)' regime must be named")
                 #expect(
-                    matched,
-                    "Operation '\(name)' cold-path predicate '\(predicate.name)' did not match any criticalAnchor"
+                    !regime.anchors.isEmpty,
+                    "Operation '\(name)' regime '\(regime.name)' must declare at least one anchor"
                 )
+                for anchor in regime.anchors {
+                    #expect(
+                        regime.matches(anchor),
+                        "Operation '\(name)' regime '\(regime.name)' anchor \(anchor) does not satisfy its own predicate"
+                    )
+                }
             }
         }
     }

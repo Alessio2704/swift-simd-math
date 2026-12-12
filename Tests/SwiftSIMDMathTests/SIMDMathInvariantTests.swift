@@ -13,15 +13,15 @@ struct SIMDMathInvariantTests {
         let inv = op.invariantSpec
         let samples = inv.sampleInputs()
         #expect(!samples.isEmpty, "\(op) sampleInputs() must not be empty")
-        Self.verifyUnaryCodomain(op, inputs: samples, codomain: op.codomain)
+        Self.verifyUnaryCodomain(op, inputs: samples, codomain: op.spec.codomain)
 
         if let mono = inv.monotonicity {
-            #expect(!op.criticalAnchors.isEmpty, "\(op) monotonic op must declare criticalAnchors")
-            for anchor in op.criticalAnchors where op.domain.contains(anchor) {
+            #expect(!op.spec.criticalAnchors.isEmpty, "\(op) monotonic op must declare criticalAnchors")
+            for anchor in op.spec.criticalAnchors where op.spec.domain.contains(anchor) {
                 let window = SIMDDomainSamplers.anchorULPNeighborhood(
                     around: anchor, denseRadius: 32, includePrimeStrides: true
-                ).filter { op.domain.contains($0) }.sorted()
-                Self.verifyUnaryCodomain(op, inputs: window, codomain: op.codomain)
+                ).filter { op.spec.domain.contains($0) }.sorted()
+                Self.verifyUnaryCodomain(op, inputs: window, codomain: op.spec.codomain)
                 Self.verifyUnaryMonotonic(op, sortedInputs: window, direction: mono)
             }
             Self.verifyUnaryMonotonic(op, sortedInputs: samples.filter { $0.isFinite }.sorted(), direction: mono)
@@ -48,7 +48,7 @@ struct SIMDMathInvariantTests {
             let ab = op.evaluate(va, vb)
             let ba = inv.isCommutative ? op.evaluate(vb, va) : .zero
             for lane in 0..<4 {
-                #expect(op.codomain.contains(ab[lane]), "\(op) codomain violated: \(ab[lane])")
+                #expect(op.spec.codomain.contains(ab[lane]), "\(op) codomain violated: \(ab[lane])")
                 if inv.isCommutative {
                     #expect(
                         ieee754BitIdenticalOrBothNaN(ab[lane], ba[lane]),
@@ -79,7 +79,7 @@ struct SIMDMathInvariantTests {
             let out = op.evaluate(vx, vl, vu)
             let idem = inv.enforcesBoundsAndIdempotence ? op.evaluate(out, vl, vu) : .zero
             for lane in 0..<4 {
-                #expect(op.codomain.contains(out[lane]), "\(op) codomain violated: \(out[lane])")
+                #expect(op.spec.codomain.contains(out[lane]), "\(op) codomain violated: \(out[lane])")
                 if inv.enforcesBoundsAndIdempotence {
                     #expect(ieee754BitIdenticalOrBothNaN(idem[lane], out[lane]), "\(op) idempotence failed")
                     if vl[lane] <= vu[lane], !out[lane].isNaN {
@@ -103,14 +103,14 @@ struct SIMDMathInvariantTests {
     )
     func verifyDualUnaryInvariants(op: SIMDDualUnaryOperation) {
         let inv = op.invariantSpec
-        #expect(!op.criticalAnchors.isEmpty, "\(op) criticalAnchors must not be empty")
+        #expect(!op.spec.criticalAnchors.isEmpty, "\(op) criticalAnchors must not be empty")
         var inputs = inv.sampleInputs()
         #expect(!inputs.isEmpty, "\(op) sampleInputs() must not be empty")
-        for anchor in op.criticalAnchors {
+        for anchor in op.spec.criticalAnchors {
             inputs.append(
                 contentsOf: SIMDDomainSamplers.anchorULPNeighborhood(
                     around: anchor, denseRadius: 32, includePrimeStrides: true
-                ).filter { op.domain.contains($0) })
+                ).filter { op.spec.domain.contains($0) })
         }
         let (sinOp, cosOp): (SIMDUnaryOperation, SIMDUnaryOperation) =
             switch op {
@@ -126,8 +126,11 @@ struct SIMDMathInvariantTests {
             let sinOut = sinOp.evaluate(v)
             let cosOut = cosOp.evaluate(v)
             for lane in 0..<4 {
-                #expect(op.codomain.first.contains(first[lane]), "\(op).first codomain violated: \(first[lane])")
-                #expect(op.codomain.second.contains(second[lane]), "\(op).second codomain violated: \(second[lane])")
+                #expect(op.spec.codomain.first.contains(first[lane]), "\(op).first codomain violated: \(first[lane])")
+                #expect(
+                    op.spec.codomain.second.contains(second[lane]),
+                    "\(op).second codomain violated: \(second[lane])"
+                )
                 let norm2 = first[lane] * first[lane] + second[lane] * second[lane]
                 #expect(ieee754ULPDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
                 #expect(negFirst[lane] == -first[lane], "\(op) first odd parity failed at x=\(v[lane])")

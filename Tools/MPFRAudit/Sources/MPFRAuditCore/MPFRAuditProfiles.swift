@@ -121,104 +121,104 @@ extension SIMDUnaryOperation {
     }
 
     private static let expProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.exp.contractMaxULP,
+        maxULP: Self.exp.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_exp($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.uniformInterval(
                 seed: 0xE001, count: count, low: -750.0, high: 715.0,
-                anchors: Self.exp.criticalAnchors
+                anchors: Self.exp.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE002, count: count / 4, minExp: -1074, maxExp: 1023, signed: true, anchors: []
                 )
         },
-        goldenAnchors: Self.exp.criticalAnchors
+        goldenAnchors: Self.exp.spec.criticalAnchors
     )
 
     private static let exp2Profile = MPFRUnaryAuditProfile(
-        maxULP: Self.exp2.contractMaxULP,
+        maxULP: Self.exp2.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_exp2($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.uniformInterval(
                 seed: 0xE003, count: count, low: -1080.0, high: 1030.0,
-                anchors: Self.exp2.criticalAnchors
+                anchors: Self.exp2.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE103, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
                 )
         },
-        goldenAnchors: Self.exp2.criticalAnchors
+        goldenAnchors: Self.exp2.spec.criticalAnchors
     )
 
     private static let exp10Profile = MPFRUnaryAuditProfile(
-        maxULP: Self.exp10.contractMaxULP,
+        maxULP: Self.exp10.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_exp10($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.uniformInterval(
                 seed: 0xE004, count: count, low: -326.0, high: 312.0,
-                anchors: Self.exp10.criticalAnchors
+                anchors: Self.exp10.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE104, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
                 )
         },
-        goldenAnchors: Self.exp10.criticalAnchors
+        goldenAnchors: Self.exp10.spec.criticalAnchors
     )
 
     private static let expm1Profile = MPFRUnaryAuditProfile(
-        maxULP: Self.expm1.contractMaxULP,
+        maxULP: Self.expm1.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_expm1($0) },
         sampleGenerator: { count in
             let half = (count + 1) / 2
             return MPFRDomainSamplers.uniformInterval(
                 seed: 0xE005, count: half, low: -45.0, high: 712.0,
-                anchors: Self.expm1.criticalAnchors
+                anchors: Self.expm1.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE006, count: half, minExp: -1074, maxExp: 1023, signed: true, anchors: [0.0]
                 )
         },
-        goldenAnchors: Self.expm1.criticalAnchors
+        goldenAnchors: Self.expm1.spec.criticalAnchors
     )
 
     private static let logProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.log.contractMaxULP,
+        maxULP: Self.log.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_log($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE007, count: count, minExp: -1074, maxExp: 1023, signed: false,
-                anchors: Self.log.criticalAnchors
+                anchors: Self.log.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.log.criticalAnchors
+        goldenAnchors: Self.log.spec.criticalAnchors
     )
 
     private static let log2Profile = MPFRUnaryAuditProfile(
-        maxULP: Self.log2.contractMaxULP,
+        maxULP: Self.log2.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_log2($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE008, count: count, minExp: -1074, maxExp: 1023, signed: false,
-                anchors: Self.log2.criticalAnchors
+                anchors: Self.log2.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.log2.criticalAnchors
+        goldenAnchors: Self.log2.spec.criticalAnchors
     )
 
     private static let log10Profile = MPFRUnaryAuditProfile(
-        maxULP: Self.log10.contractMaxULP,
+        maxULP: Self.log10.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_log10($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE009, count: count, minExp: -1074, maxExp: 1023, signed: false,
-                anchors: Self.log10.criticalAnchors
+                anchors: Self.log10.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.log10.criticalAnchors
+        goldenAnchors: Self.log10.spec.criticalAnchors
     )
 
     private static let log1pProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.log1p.contractMaxULP,
+        maxULP: Self.log1p.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_log1p($0) },
         sampleGenerator: { count in
             let half = (count + 1) / 2
@@ -227,313 +227,313 @@ extension SIMDUnaryOperation {
             return negExps
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE00A, count: half, minExp: -1074, maxExp: 1023, signed: false,
-                    anchors: Self.log1p.criticalAnchors.filter { $0 > 0.0 }
+                    anchors: Self.log1p.spec.criticalAnchors.filter { $0 > 0.0 }
                 )
                 + MPFRDomainSamplers.uniformInterval(
                     seed: 0xE00B, count: half, low: -0.9999999999999999, high: 1.0,
-                    anchors: Self.log1p.criticalAnchors.filter { $0 > -1.0 && $0 <= 1.0 }
+                    anchors: Self.log1p.spec.criticalAnchors.filter { $0 > -1.0 && $0 <= 1.0 }
                 )
         },
-        goldenAnchors: Self.log1p.criticalAnchors
+        goldenAnchors: Self.log1p.spec.criticalAnchors
     )
 
     private static let sinProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.sin.contractMaxULP,
+        maxULP: Self.sin.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_sin($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE00C, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.sin.criticalAnchors
+                anchors: Self.sin.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.sin.criticalAnchors
+        goldenAnchors: Self.sin.spec.criticalAnchors
     )
 
     private static let cosProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.cos.contractMaxULP,
+        maxULP: Self.cos.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_cos($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE00D, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.cos.criticalAnchors
+                anchors: Self.cos.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.cos.criticalAnchors
+        goldenAnchors: Self.cos.spec.criticalAnchors
     )
 
     private static let tanProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.tan.contractMaxULP,
+        maxULP: Self.tan.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_tan($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE00E, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.tan.criticalAnchors
+                anchors: Self.tan.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.tan.criticalAnchors
+        goldenAnchors: Self.tan.spec.criticalAnchors
     )
 
     private static let asinProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.asin.contractMaxULP,
+        maxULP: Self.asin.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_asin($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.unitIntervalAndEdges(
-                seed: 0xE00F, count: count, includeEndpoints: true, anchors: Self.asin.criticalAnchors
+                seed: 0xE00F, count: count, includeEndpoints: true, anchors: Self.asin.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.asin.criticalAnchors
+        goldenAnchors: Self.asin.spec.criticalAnchors
     )
 
     private static let acosProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.acos.contractMaxULP,
+        maxULP: Self.acos.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_acos($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.unitIntervalAndEdges(
-                seed: 0xE010, count: count, includeEndpoints: true, anchors: Self.acos.criticalAnchors
+                seed: 0xE010, count: count, includeEndpoints: true, anchors: Self.acos.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.acos.criticalAnchors
+        goldenAnchors: Self.acos.spec.criticalAnchors
     )
 
     private static let atanProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.atan.contractMaxULP,
+        maxULP: Self.atan.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_atan($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE011, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.atan.criticalAnchors
+                anchors: Self.atan.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.atan.criticalAnchors
+        goldenAnchors: Self.atan.spec.criticalAnchors
     )
 
     private static let sinpiProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.sinpi.contractMaxULP,
+        maxULP: Self.sinpi.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_sinpi($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE012, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.sinpi.criticalAnchors
+                anchors: Self.sinpi.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.sinpi.criticalAnchors
+        goldenAnchors: Self.sinpi.spec.criticalAnchors
     )
 
     private static let cospiProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.cospi.contractMaxULP,
+        maxULP: Self.cospi.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_cospi($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE013, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.cospi.criticalAnchors
+                anchors: Self.cospi.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.cospi.criticalAnchors
+        goldenAnchors: Self.cospi.spec.criticalAnchors
     )
 
     private static let tanpiProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.tanpi.contractMaxULP,
+        maxULP: Self.tanpi.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_tanpi($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE014, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.tanpi.criticalAnchors
+                anchors: Self.tanpi.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.tanpi.criticalAnchors
+        goldenAnchors: Self.tanpi.spec.criticalAnchors
     )
 
-    static let absProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.abs.contractMaxULP,
+    private static let absProfile = MPFRUnaryAuditProfile(
+        maxULP: Self.abs.spec.maxULP,
         referenceEvaluator: { Swift.abs($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE015, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.abs.criticalAnchors
+                anchors: Self.abs.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.abs.criticalAnchors
+        goldenAnchors: Self.abs.spec.criticalAnchors
     )
 
     private static let cbrtProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.cbrt.contractMaxULP,
+        maxULP: Self.cbrt.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_cbrt($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE016, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.cbrt.criticalAnchors
+                anchors: Self.cbrt.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.cbrt.criticalAnchors
+        goldenAnchors: Self.cbrt.spec.criticalAnchors
     )
 
     private static let signProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.sign.contractMaxULP,
+        maxULP: Self.sign.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.sign($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE017, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.sign.criticalAnchors
+                anchors: Self.sign.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.sign.criticalAnchors
+        goldenAnchors: Self.sign.spec.criticalAnchors
     )
 
     private static let fractProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.fract.contractMaxULP,
+        maxULP: Self.fract.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.fract($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE018, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.fract.criticalAnchors
+                anchors: Self.fract.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.fract.criticalAnchors
+        goldenAnchors: Self.fract.spec.criticalAnchors
     )
 
     private static let sinhProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.sinh.contractMaxULP,
+        maxULP: Self.sinh.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_sinh($0) },
         sampleGenerator: { count in
             let third = Swift.max(64, (count + 2) / 3)
             return MPFRDomainSamplers.uniformInterval(
                 seed: 0xE019, count: third, low: -712.0, high: 712.0,
-                anchors: Self.sinh.criticalAnchors
+                anchors: Self.sinh.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.uniformInterval(
                     seed: 0xE119, count: third, low: -20.0, high: 20.0,
-                    anchors: Self.sinh.criticalAnchors.filter { Swift.abs($0) <= 20.0 }
+                    anchors: Self.sinh.spec.criticalAnchors.filter { Swift.abs($0) <= 20.0 }
                 )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE01A, count: third, minExp: -1074, maxExp: 1023, signed: true, anchors: [0.0]
                 )
         },
-        goldenAnchors: Self.sinh.criticalAnchors
+        goldenAnchors: Self.sinh.spec.criticalAnchors
     )
 
     private static let coshProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.cosh.contractMaxULP,
+        maxULP: Self.cosh.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_cosh($0) },
         sampleGenerator: { count in
             let half = Swift.max(64, (count + 1) / 2)
             return MPFRDomainSamplers.uniformInterval(
                 seed: 0xE01B, count: half, low: -712.0, high: 712.0,
-                anchors: Self.cosh.criticalAnchors
+                anchors: Self.cosh.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.uniformInterval(
                     seed: 0xE11B, count: half, low: -20.0, high: 20.0,
-                    anchors: Self.cosh.criticalAnchors.filter { Swift.abs($0) <= 20.0 }
+                    anchors: Self.cosh.spec.criticalAnchors.filter { Swift.abs($0) <= 20.0 }
                 )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE21B, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
                 )
         },
-        goldenAnchors: Self.cosh.criticalAnchors
+        goldenAnchors: Self.cosh.spec.criticalAnchors
     )
 
     private static let tanhProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.tanh.contractMaxULP,
+        maxULP: Self.tanh.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_tanh($0) },
         sampleGenerator: { count in
             let half = (count + 1) / 2
             return MPFRDomainSamplers.uniformInterval(
                 seed: 0xE01C, count: half, low: -25.0, high: 25.0,
-                anchors: Self.tanh.criticalAnchors.filter { Swift.abs($0) <= 25.0 }
+                anchors: Self.tanh.spec.criticalAnchors.filter { Swift.abs($0) <= 25.0 }
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE01D, count: half, minExp: -1074, maxExp: 1023, signed: true, anchors: [352.0]
                 )
         },
-        goldenAnchors: Self.tanh.criticalAnchors
+        goldenAnchors: Self.tanh.spec.criticalAnchors
     )
 
     private static let asinhProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.asinh.contractMaxULP,
+        maxULP: Self.asinh.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_asinh($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.stratifiedExponents(
                 seed: 0xE01E, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                anchors: Self.asinh.criticalAnchors
+                anchors: Self.asinh.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.asinh.criticalAnchors
+        goldenAnchors: Self.asinh.spec.criticalAnchors
     )
 
     private static let acoshProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.acosh.contractMaxULP,
+        maxULP: Self.acosh.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_acosh($0) },
         sampleGenerator: { count in
-            MPFRDomainSamplers.atLeastOneAndEdge(seed: 0xE01F, count: count, anchors: Self.acosh.criticalAnchors)
+            MPFRDomainSamplers.atLeastOneAndEdge(seed: 0xE01F, count: count, anchors: Self.acosh.spec.criticalAnchors)
         },
-        goldenAnchors: Self.acosh.criticalAnchors
+        goldenAnchors: Self.acosh.spec.criticalAnchors
     )
 
     private static let atanhProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.atanh.contractMaxULP,
+        maxULP: Self.atanh.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_atanh($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.unitIntervalAndEdges(
                 seed: 0xE020, count: count, includeEndpoints: false,
-                anchors: Self.atanh.criticalAnchors
+                anchors: Self.atanh.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.atanh.criticalAnchors
+        goldenAnchors: Self.atanh.spec.criticalAnchors
     )
 
     private static let erfProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.erf.contractMaxULP,
+        maxULP: Self.erf.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_erf($0) },
         sampleGenerator: { count in
             let half = (count + 1) / 2
             return MPFRDomainSamplers.uniformInterval(
                 seed: 0xE021, count: half, low: -7.0, high: 7.0,
-                anchors: Self.erf.criticalAnchors
+                anchors: Self.erf.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE022, count: half, minExp: -1074, maxExp: 1023, signed: true, anchors: [0.0]
                 )
         },
-        goldenAnchors: Self.erf.criticalAnchors
+        goldenAnchors: Self.erf.spec.criticalAnchors
     )
 
     private static let erfcProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.erfc.contractMaxULP,
+        maxULP: Self.erfc.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_erfc($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.uniformInterval(
                 seed: 0xE023, count: count, low: -7.0, high: 28.0,
-                anchors: Self.erfc.criticalAnchors
+                anchors: Self.erfc.spec.criticalAnchors
             )
                 + MPFRDomainSamplers.stratifiedExponents(
                     seed: 0xE123, count: Swift.max(1, count / 8), minExp: -1074, maxExp: 1023, signed: true, anchors: []
                 )
         },
-        goldenAnchors: Self.erfc.criticalAnchors
+        goldenAnchors: Self.erfc.spec.criticalAnchors
     )
 
     private static let tgammaProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.tgamma.contractMaxULP,
+        maxULP: Self.tgamma.spec.maxULP,
         referenceEvaluator: { mpfr_ieee754_tgamma($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.nonPoleReals(
                 seed: 0xE024, count: count, minX: -175.0, maxX: 171.624,
-                anchors: Self.tgamma.criticalAnchors
+                anchors: Self.tgamma.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.tgamma.criticalAnchors
+        goldenAnchors: Self.tgamma.spec.criticalAnchors
     )
 
     private static let lgammaProfile = MPFRUnaryAuditProfile(
-        maxULP: Self.lgamma.contractMaxULP,
-        nearZeroNegativeAbsTolerance: Self.lgamma.nearZeroNegativeAbsTolerance,
+        maxULP: Self.lgamma.spec.maxULP,
+        nearZeroNegativeAbsTolerance: Self.lgamma.spec.nearZeroNegativeAbsTolerance,
         referenceEvaluator: { mpfr_ieee754_lgamma($0) },
         sampleGenerator: { count in
             MPFRDomainSamplers.nonPoleReals(
                 seed: 0xE025, count: count, minX: -200.0, maxX: 1.0e6,
-                anchors: Self.lgamma.criticalAnchors
+                anchors: Self.lgamma.spec.criticalAnchors
             )
         },
-        goldenAnchors: Self.lgamma.criticalAnchors
+        goldenAnchors: Self.lgamma.spec.criticalAnchors
     )
 }
 
@@ -552,7 +552,7 @@ extension SIMDBinaryOperation {
     }
 
     private static let powProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.pow.contractMaxULP,
+        maxULP: Self.pow.spec.maxULP,
         referenceEvaluator: { x, y in
             if x.isSignalingNaN || y.isSignalingNaN { return .nan }
             return mpfr_ieee754_pow(x, y)
@@ -604,11 +604,11 @@ extension SIMDBinaryOperation {
             }
             return pairs
         },
-        goldenAnchors: Self.pow.criticalAnchors
+        goldenAnchors: Self.pow.spec.criticalAnchors
     )
 
     private static let atan2Profile = MPFRBinaryAuditProfile(
-        maxULP: Self.atan2.contractMaxULP,
+        maxULP: Self.atan2.spec.maxULP,
         referenceEvaluator: { y, x in mpfr_ieee754_atan2(y, x) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB002)
@@ -619,11 +619,11 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.atan2.criticalAnchors
+        goldenAnchors: Self.atan2.spec.criticalAnchors
     )
 
     private static let hypotProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.hypot.contractMaxULP,
+        maxULP: Self.hypot.spec.maxULP,
         referenceEvaluator: { x, y in mpfr_ieee754_hypot(x, y) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB003)
@@ -640,11 +640,11 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.hypot.criticalAnchors
+        goldenAnchors: Self.hypot.spec.criticalAnchors
     )
 
     private static let minProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.min.contractMaxULP,
+        maxULP: Self.min.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.ieeeMinimumNumber($0, $1) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB004)
@@ -655,11 +655,11 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.min.criticalAnchors
+        goldenAnchors: Self.min.spec.criticalAnchors
     )
 
     private static let maxProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.max.contractMaxULP,
+        maxULP: Self.max.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.ieeeMaximumNumber($0, $1) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB005)
@@ -670,11 +670,11 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.max.criticalAnchors
+        goldenAnchors: Self.max.spec.criticalAnchors
     )
 
     private static let minimumProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.minimum.contractMaxULP,
+        maxULP: Self.minimum.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.ieeeMinimum($0, $1) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB007)
@@ -685,11 +685,11 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.minimum.criticalAnchors
+        goldenAnchors: Self.minimum.spec.criticalAnchors
     )
 
     private static let maximumProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.maximum.contractMaxULP,
+        maxULP: Self.maximum.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.ieeeMaximum($0, $1) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB008)
@@ -700,11 +700,11 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.maximum.criticalAnchors
+        goldenAnchors: Self.maximum.spec.criticalAnchors
     )
 
     private static let stepProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.step.contractMaxULP,
+        maxULP: Self.step.spec.maxULP,
         referenceEvaluator: { SIMDExactReferenceOracles.step($0, edge: $1) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB006)
@@ -715,7 +715,7 @@ extension SIMDBinaryOperation {
                 )
             }
         },
-        goldenAnchors: Self.step.criticalAnchors
+        goldenAnchors: Self.step.spec.criticalAnchors
     )
 }
 
@@ -724,34 +724,34 @@ extension SIMDTernaryOperation {
         switch self {
         case .clamp:
             MPFRTernaryAuditProfile(
-                maxULP: Self.clamp.contractMaxULP,
+                maxULP: Self.clamp.spec.maxULP,
                 referenceEvaluator: { SIMDExactReferenceOracles.clamp($0, min: $1, max: $2) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC001, count: count) },
-                goldenAnchors: Self.clamp.criticalAnchors
+                goldenAnchors: Self.clamp.spec.criticalAnchors
             )
 
         case .clampPropagating:
             MPFRTernaryAuditProfile(
-                maxULP: Self.clampPropagating.contractMaxULP,
+                maxULP: Self.clampPropagating.spec.maxULP,
                 referenceEvaluator: { SIMDExactReferenceOracles.clampPropagating($0, min: $1, max: $2) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC004, count: count) },
-                goldenAnchors: Self.clampPropagating.criticalAnchors
+                goldenAnchors: Self.clampPropagating.spec.criticalAnchors
             )
 
         case .mix:
             MPFRTernaryAuditProfile(
-                maxULP: Self.mix.contractMaxULP,
+                maxULP: Self.mix.spec.maxULP,
                 referenceEvaluator: { SIMDExactReferenceOracles.mix($0, $1, t: $2) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC002, count: count) },
-                goldenAnchors: Self.mix.criticalAnchors
+                goldenAnchors: Self.mix.spec.criticalAnchors
             )
 
         case .smoothstep:
             MPFRTernaryAuditProfile(
-                maxULP: Self.smoothstep.contractMaxULP,
+                maxULP: Self.smoothstep.spec.maxULP,
                 referenceEvaluator: { SIMDExactReferenceOracles.smoothstep($0, edge0: $1, edge1: $2) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC003, count: count) },
-                goldenAnchors: Self.smoothstep.criticalAnchors
+                goldenAnchors: Self.smoothstep.spec.criticalAnchors
             )
         }
     }
@@ -775,7 +775,7 @@ extension SIMDDualUnaryOperation {
         switch self {
         case .sincos:
             MPFRDualUnaryAuditProfile(
-                maxULP: Self.sincos.contractMaxULP,
+                maxULP: Self.sincos.spec.maxULP,
                 referenceEvaluator: { x in
                     var sinOut = 0.0
                     var cosOut = 0.0
@@ -785,15 +785,15 @@ extension SIMDDualUnaryOperation {
                 sampleGenerator: { count in
                     MPFRDomainSamplers.stratifiedExponents(
                         seed: 0xD001, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                        anchors: Self.sincos.criticalAnchors
+                        anchors: Self.sincos.spec.criticalAnchors
                     )
                 },
-                goldenAnchors: Self.sincos.criticalAnchors
+                goldenAnchors: Self.sincos.spec.criticalAnchors
             )
 
         case .sincospi:
             MPFRDualUnaryAuditProfile(
-                maxULP: Self.sincospi.contractMaxULP,
+                maxULP: Self.sincospi.spec.maxULP,
                 referenceEvaluator: { x in
                     var sinOut = 0.0
                     var cosOut = 0.0
@@ -803,10 +803,10 @@ extension SIMDDualUnaryOperation {
                 sampleGenerator: { count in
                     MPFRDomainSamplers.stratifiedExponents(
                         seed: 0xD002, count: count, minExp: -1074, maxExp: 1023, signed: true,
-                        anchors: Self.sincospi.criticalAnchors
+                        anchors: Self.sincospi.spec.criticalAnchors
                     )
                 },
-                goldenAnchors: Self.sincospi.criticalAnchors
+                goldenAnchors: Self.sincospi.spec.criticalAnchors
             )
         }
     }

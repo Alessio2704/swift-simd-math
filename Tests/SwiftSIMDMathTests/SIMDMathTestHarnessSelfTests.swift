@@ -38,7 +38,7 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(!ieee754MatchesReference(.infinity, expectedBits: refBits, maxULP: 4))
     }
 
-    @Test("SIMDUnaryOperation.matchesGoldenVector enforces negative near-zero absolute tolerance only where contracted")
+    @Test("SIMDUnarySpec.matchesGoldenVector enforces negative near-zero absolute tolerance only where contracted")
     func verifyUnaryOperationGoldenVectorContract() {
         let negNearZero = UnaryGoldenVector(
             inputBits: (-2.7467848223885483).bitPattern,
@@ -48,9 +48,9 @@ struct SIMDMathTestHarnessSelfTests {
         )
         let withinAbsTol = negNearZero.expected + 4.0 * Double.ulpOfOne
         let beyondAbsTol = negNearZero.expected + 5.0 * Double.ulpOfOne
-        #expect(SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: withinAbsTol))
-        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: beyondAbsTol))
-        #expect(!SIMDUnaryOperation.exp.matchesGoldenVector(negNearZero, actual: withinAbsTol))
+        #expect(SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negNearZero, actual: withinAbsTol))
+        #expect(!SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negNearZero, actual: beyondAbsTol))
+        #expect(!SIMDUnaryOperation.exp.spec.matchesGoldenVector(negNearZero, actual: withinAbsTol))
 
         // |expected| >= 0.5 or non-negative input must NOT waive > maxULP error
         let negAboveThreshold = UnaryGoldenVector(
@@ -59,7 +59,10 @@ struct SIMDMathTestHarnessSelfTests {
             maxULP: 4,
             label: "above-threshold"
         )
-        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negAboveThreshold, actual: 0.5 + 4.0 * Double.ulpOfOne))
+        #expect(
+            !SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(
+                negAboveThreshold, actual: 0.5 + 4.0 * Double.ulpOfOne)
+        )
 
         let posNearZero = UnaryGoldenVector(
             inputBits: (1.0).bitPattern,
@@ -67,7 +70,7 @@ struct SIMDMathTestHarnessSelfTests {
             maxULP: 4,
             label: "positive-input"
         )
-        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(posNearZero, actual: 0.001 + 4.0 * Double.ulpOfOne))
+        #expect(!SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(posNearZero, actual: 0.001 + 4.0 * Double.ulpOfOne))
 
         // Signed zeros, NaNs, and infinities remain strictly enforced
         let negZeroVec = UnaryGoldenVector(
@@ -76,10 +79,10 @@ struct SIMDMathTestHarnessSelfTests {
             maxULP: 4,
             label: "neg-zero"
         )
-        #expect(SIMDUnaryOperation.lgamma.matchesGoldenVector(negZeroVec, actual: -0.0))
-        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negZeroVec, actual: 0.0))
-        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: .nan))
-        #expect(!SIMDUnaryOperation.lgamma.matchesGoldenVector(negNearZero, actual: .infinity))
+        #expect(SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negZeroVec, actual: -0.0))
+        #expect(!SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negZeroVec, actual: 0.0))
+        #expect(!SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negNearZero, actual: .nan))
+        #expect(!SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negNearZero, actual: .infinity))
     }
 
     @Test("ExpectedIEEE754Result.fromOracle and matches enforce all 8 semantic IEEE-754 result cases")
@@ -300,16 +303,16 @@ struct SIMDMathInvariantHarnessSelfTests {
         for op in SIMDOperation.allCases {
             switch op {
             case .unary(let u):
-                #expect(!u.criticalAnchors.isEmpty && u.contractMaxULP <= 8)
+                #expect(!u.spec.criticalAnchors.isEmpty && u.spec.maxULP <= 8)
 
             case .binary(let b):
-                #expect(!b.criticalAnchors.isEmpty && b.contractMaxULP <= 8)
+                #expect(!b.spec.criticalAnchors.isEmpty && b.spec.maxULP <= 8)
 
             case .ternary(let t):
-                #expect(!t.criticalAnchors.isEmpty && t.contractMaxULP <= 8)
+                #expect(!t.spec.criticalAnchors.isEmpty && t.spec.maxULP <= 8)
 
             case .dualUnary(let d):
-                #expect(!d.criticalAnchors.isEmpty && d.contractMaxULP <= 8)
+                #expect(!d.spec.criticalAnchors.isEmpty && d.spec.maxULP <= 8)
             }
         }
     }

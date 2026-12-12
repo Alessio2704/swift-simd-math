@@ -9,7 +9,7 @@ struct SIMDMathIEEE754Tests {
     func verifyIEEE754(op: SIMDOperation) {
         switch op {
         case .unary(let u):
-            let matrix = u.ieee754Spec.classMatrixCases
+            let matrix = u.spec.ieee754Spec.classMatrixCases
             #expect(matrix.count >= IEEE754Class.allCases.count, "\(u) unary classMatrixCases count mismatch")
             Self.verifyMatrix(
                 name: u.rawValue,
@@ -21,7 +21,7 @@ struct SIMDMathIEEE754Tests {
             )
 
         case .binary(let b):
-            let matrix = b.ieee754Spec.classMatrixCases
+            let matrix = b.spec.ieee754Spec.classMatrixCases
             #expect(!matrix.isEmpty, "\(b) binary classMatrixCases must not be empty")
             Self.verifyMatrix(
                 name: b.rawValue,
@@ -33,7 +33,7 @@ struct SIMDMathIEEE754Tests {
             )
 
         case .ternary(let t):
-            let matrix = t.ieee754Spec.classMatrixCases
+            let matrix = t.spec.ieee754Spec.classMatrixCases
             #expect(matrix.count == 1000, "\(t) ternary class matrix must contain all 1000 cells")
             Self.verifyMatrix(
                 name: t.rawValue,
@@ -45,7 +45,7 @@ struct SIMDMathIEEE754Tests {
             )
 
         case .dualUnary(let d):
-            let matrix = d.ieee754Spec.classMatrixCases
+            let matrix = d.spec.ieee754Spec.classMatrixCases
             #expect(matrix.count == IEEE754Class.allCases.count, "\(d) dual-unary classMatrixCases count mismatch")
             Self.verifyMatrix(
                 name: d.rawValue,
@@ -70,11 +70,11 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: u.rawValue,
                 vectors: u.mpfrGoldenVectors,
-                poisonCases: u.ieee754Spec.classMatrixCases,
+                poisonCases: u.spec.ieee754Spec.classMatrixCases,
                 adapter: MixedPoisonAdapter(
                     vectorInput: { $0.input },
                     evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
-                    matchesVector: { u.matchesGoldenVector($0, actual: $1) },
+                    matchesVector: { u.spec.matchesGoldenVector($0, actual: $1) },
                     matchesPoison: { $0.matches($1) },
                     bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
                 )
@@ -84,7 +84,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: b.rawValue,
                 vectors: b.mpfrGoldenVectors,
-                poisonCases: Self.sampleBinaryPoisonCases(from: b.ieee754Spec.classMatrixCases),
+                poisonCases: Self.sampleBinaryPoisonCases(from: b.spec.ieee754Spec.classMatrixCases),
                 adapter: MixedPoisonAdapter(
                     vectorInput: { BinaryInput(a: $0.firstInput, b: $0.secondInput) },
                     evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
@@ -98,7 +98,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: t.rawValue,
                 vectors: t.mpfrGoldenVectors,
-                poisonCases: Self.sampleTernaryPoisonCases(from: t.ieee754Spec.classMatrixCases),
+                poisonCases: Self.sampleTernaryPoisonCases(from: t.spec.ieee754Spec.classMatrixCases),
                 adapter: MixedPoisonAdapter(
                     vectorInput: { TernaryInput(x: $0.firstInput, lower: $0.secondInput, upper: $0.thirdInput) },
                     evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
@@ -112,7 +112,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: d.rawValue,
                 vectors: d.mpfrGoldenVectors,
-                poisonCases: d.ieee754Spec.classMatrixCases,
+                poisonCases: d.spec.ieee754Spec.classMatrixCases,
                 adapter: MixedPoisonAdapter(
                     vectorInput: { $0.input },
                     evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
@@ -146,16 +146,16 @@ struct SIMDMathIEEE754Tests {
     private static func validatedIEEE754Operations(for category: SIMDOperationCategory) -> [String] {
         switch category {
         case .unary:
-            SIMDUnaryOperation.allCases.filter { !$0.ieee754Spec.classMatrixCases.isEmpty }.map(\.rawValue)
+            SIMDUnaryOperation.allCases.filter { !$0.spec.ieee754Spec.classMatrixCases.isEmpty }.map(\.rawValue)
 
         case .binary:
-            SIMDBinaryOperation.allCases.filter { !$0.ieee754Spec.classMatrixCases.isEmpty }.map(\.rawValue)
+            SIMDBinaryOperation.allCases.filter { !$0.spec.ieee754Spec.classMatrixCases.isEmpty }.map(\.rawValue)
 
         case .ternary:
-            SIMDTernaryOperation.allCases.filter { $0.ieee754Spec.classMatrixCases.count == 1000 }.map(\.rawValue)
+            SIMDTernaryOperation.allCases.filter { $0.spec.ieee754Spec.classMatrixCases.count == 1000 }.map(\.rawValue)
 
         case .dualUnary:
-            SIMDDualUnaryOperation.allCases.filter { !$0.ieee754Spec.classMatrixCases.isEmpty }.map(\.rawValue)
+            SIMDDualUnaryOperation.allCases.filter { !$0.spec.ieee754Spec.classMatrixCases.isEmpty }.map(\.rawValue)
         }
     }
 }

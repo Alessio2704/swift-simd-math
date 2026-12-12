@@ -16,7 +16,7 @@ struct SIMDMathMPFRGoldenTests {
                 input: { $0.input },
                 evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
-                    u.matchesGoldenVector(vector, actual: out)
+                    u.spec.matchesGoldenVector(vector, actual: out)
                 }
             )
 
@@ -70,11 +70,11 @@ struct SIMDMathMPFRGoldenTests {
         case .unary(let u):
             let vectors = u.mpfrGoldenVectors
             #expect(
-                vectors.allSatisfy { $0.maxULP == u.contractMaxULP },
-                "\(u) golden maxULP drifted from contractMaxULP (\(u.contractMaxULP)). \(regenHint)"
+                vectors.allSatisfy { $0.maxULP == u.spec.maxULP },
+                "\(u) golden maxULP drifted from contractMaxULP (\(u.spec.maxULP)). \(regenHint)"
             )
             let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
-            let expectedAnchors = Set(u.criticalAnchors.map(\.bitPattern))
+            let expectedAnchors = Set(u.spec.criticalAnchors.map(\.bitPattern))
             #expect(
                 emittedAnchors == expectedAnchors,
                 "\(u) golden anchors drifted from criticalAnchors. \(regenHint)"
@@ -83,13 +83,13 @@ struct SIMDMathMPFRGoldenTests {
         case .binary(let b):
             let vectors = b.mpfrGoldenVectors
             #expect(
-                vectors.allSatisfy { $0.maxULP == b.contractMaxULP },
-                "\(b) golden maxULP drifted from contractMaxULP (\(b.contractMaxULP)). \(regenHint)"
+                vectors.allSatisfy { $0.maxULP == b.spec.maxULP },
+                "\(b) golden maxULP drifted from contractMaxULP (\(b.spec.maxULP)). \(regenHint)"
             )
             let emittedAnchors = Set(
                 vectors.filter { $0.label.hasPrefix("anchor-") }.map { "\($0.firstInputBits):\($0.secondInputBits)" }
             )
-            let expectedAnchors = Set(b.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern)" })
+            let expectedAnchors = Set(b.spec.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern)" })
             #expect(
                 emittedAnchors == expectedAnchors,
                 "\(b) golden anchors drifted from criticalAnchors. \(regenHint)"
@@ -98,8 +98,8 @@ struct SIMDMathMPFRGoldenTests {
         case .ternary(let t):
             let vectors = t.mpfrGoldenVectors
             #expect(
-                vectors.allSatisfy { $0.maxULP == t.contractMaxULP },
-                "\(t) golden maxULP drifted from contractMaxULP (\(t.contractMaxULP)). \(regenHint)"
+                vectors.allSatisfy { $0.maxULP == t.spec.maxULP },
+                "\(t) golden maxULP drifted from contractMaxULP (\(t.spec.maxULP)). \(regenHint)"
             )
             let emittedAnchors = Set(
                 vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
@@ -107,7 +107,7 @@ struct SIMDMathMPFRGoldenTests {
                 }
             )
             let expectedAnchors = Set(
-                t.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern):\($0.2.bitPattern)" }
+                t.spec.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern):\($0.2.bitPattern)" }
             )
             #expect(
                 emittedAnchors == expectedAnchors,
@@ -117,11 +117,11 @@ struct SIMDMathMPFRGoldenTests {
         case .dualUnary(let d):
             let vectors = d.mpfrGoldenVectors
             #expect(
-                vectors.allSatisfy { $0.maxULP == d.contractMaxULP },
-                "\(d) golden maxULP drifted from contractMaxULP (\(d.contractMaxULP)). \(regenHint)"
+                vectors.allSatisfy { $0.maxULP == d.spec.maxULP },
+                "\(d) golden maxULP drifted from contractMaxULP (\(d.spec.maxULP)). \(regenHint)"
             )
             let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
-            let expectedAnchors = Set(d.criticalAnchors.map(\.bitPattern))
+            let expectedAnchors = Set(d.spec.criticalAnchors.map(\.bitPattern))
             #expect(
                 emittedAnchors == expectedAnchors,
                 "\(d) golden anchors drifted from criticalAnchors. \(regenHint)"
