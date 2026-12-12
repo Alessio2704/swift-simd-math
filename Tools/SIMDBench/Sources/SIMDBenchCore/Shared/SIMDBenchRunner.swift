@@ -549,7 +549,7 @@ extension SIMDBenchRunner {
         swift _: S.Type
     ) -> SIMDBenchmarkOutcome {
         let srcA = spec.mode == .divergent ? aTable : SIMDBenchInputTables.coherentTable(from: aInit)
-        let srcB = spec.mode == .divergent ? bTable : SIMDBenchInputTables.constantTable(from: bInit)
+        let srcB = spec.mode == .divergent ? bTable : SIMDBenchInputTables.coherentTable(from: bInit)
         let aBuf = V.tableFrom8(srcA)
         let bBuf = V.tableFrom8(srcB)
         let ref = Self.makeBinaryRefPlan(op, aTable: aBuf, bTable: bBuf)
@@ -670,9 +670,9 @@ extension SIMDBenchRunner {
         let srcA =
             spec.mode == .divergent ? tables.aTable : SIMDBenchInputTables.coherentTable(from: inputs.aInit)
         let srcB =
-            spec.mode == .divergent ? tables.bTable : SIMDBenchInputTables.constantTable(from: inputs.bInit)
+            spec.mode == .divergent ? tables.bTable : SIMDBenchInputTables.coherentTable(from: inputs.bInit)
         let srcC =
-            spec.mode == .divergent ? tables.cTable : SIMDBenchInputTables.constantTable(from: inputs.cInit)
+            spec.mode == .divergent ? tables.cTable : SIMDBenchInputTables.coherentTable(from: inputs.cInit)
         let aBuf = V.tableFrom8(srcA)
         let bBuf = V.tableFrom8(srcB)
         let cBuf = V.tableFrom8(srcC)

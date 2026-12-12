@@ -169,8 +169,4 @@ enum SIMDBenchInputTables {
         }
         return table
     }
-
-    static func constantTable(from value: SIMD8<Double>) -> [SIMD8<Double>] {
-        [SIMD8<Double>](repeating: value, count: tableCount)
-    }
 }
