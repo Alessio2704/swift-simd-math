@@ -23,6 +23,12 @@ public struct SIMDBenchmarkOutcome: Sendable {
     public let maxInitULP: UInt64
     public let maxAccRelDiff: Double
 
+    public var hasValidTimings: Bool {
+        swiftMOps.isFinite && swiftMOps > 0.0
+            && baselineMOps.isFinite && baselineMOps > 0.0
+            && ratio.isFinite
+    }
+
     public init(
         label: String,
         baseline: SIMDBaselineKind,
@@ -100,7 +106,7 @@ public enum SIMDBenchParity: Sendable {
     }
 
     public static func evaluateOutcome(_ outcome: SIMDBenchmarkOutcome, minRatio: Double) -> Bool {
-        outcome.parityPassed && outcome.ratio >= minRatio && outcome.swiftMOps > 0.5
+        outcome.parityPassed && outcome.hasValidTimings && outcome.ratio >= minRatio
     }
 
     struct ParityVectors {

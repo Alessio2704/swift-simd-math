@@ -132,5 +132,60 @@ struct SIMDBenchTests {
             parityPassed: false
         )
         #expect(!SIMDBenchParity.evaluateOutcome(parityFailOutcome, minRatio: 0.90))
+
+        let zeroSwiftOutcome = SIMDBenchmarkOutcome(
+            label: "zeroSwift",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 0.0,
+            baselineMOps: 100.0,
+            ratio: 1.0,
+            parityPassed: true
+        )
+        #expect(!SIMDBenchParity.evaluateOutcome(zeroSwiftOutcome, minRatio: 0.90))
+
+        let nonFiniteSwiftOutcome = SIMDBenchmarkOutcome(
+            label: "infSwift",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: .infinity,
+            baselineMOps: 100.0,
+            ratio: 2.0,
+            parityPassed: true
+        )
+        #expect(!SIMDBenchParity.evaluateOutcome(nonFiniteSwiftOutcome, minRatio: 0.90))
+
+        let zeroBaseOutcome = SIMDBenchmarkOutcome(
+            label: "zeroBase",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 100.0,
+            baselineMOps: 0.0,
+            ratio: 2.0,
+            parityPassed: true
+        )
+        #expect(!SIMDBenchParity.evaluateOutcome(zeroBaseOutcome, minRatio: 0.90))
+
+        let nonFiniteRatioOutcome = SIMDBenchmarkOutcome(
+            label: "infRatio",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 100.0,
+            baselineMOps: 100.0,
+            ratio: .infinity,
+            parityPassed: true
+        )
+        #expect(!SIMDBenchParity.evaluateOutcome(nonFiniteRatioOutcome, minRatio: 0.90))
+
+        let lowButValidOutcome = SIMDBenchmarkOutcome(
+            label: "lowValid",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 0.25,
+            baselineMOps: 0.20,
+            ratio: 1.25,
+            parityPassed: true
+        )
+        #expect(SIMDBenchParity.evaluateOutcome(lowButValidOutcome, minRatio: 0.90))
     }
 }

@@ -70,8 +70,7 @@ enum SIMDBenchMain {
                     widthPass += 1
                     totalPass += 1
                 } else {
-                    let reason = item.parityPassed ? String(format: "%.2fx", item.ratio) : "PARITY_FAIL"
-                    failLabels.append("\(width.swiftTypeName):\(item.label) (\(reason))")
+                    failLabels.append("\(width.swiftTypeName):\(item.label) (\(Self.failureReason(for: item)))")
                 }
                 minObserved = Swift.min(minObserved, item.ratio)
                 maxObserved = Swift.max(maxObserved, item.ratio)
@@ -111,6 +110,12 @@ enum SIMDBenchMain {
                 #endif
             }
         }
+    }
+
+    private static func failureReason(for item: SIMDBenchmarkOutcome) -> String {
+        if !item.parityPassed { return "PARITY_FAIL" }
+        if !item.hasValidTimings { return "INVALID_TIMING" }
+        return String(format: "%.2fx", item.ratio)
     }
 
     private static func padRight(_ text: String, to width: Int) -> String {
