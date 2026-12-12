@@ -201,7 +201,7 @@ extension SIMDBenchRunner {
     private static func dispatchDual<V: SIMDBenchDoubleVector>(
         _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
     ) -> SIMDBenchmarkOutcome {
-        let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick, maxInitAbsTol: 1.0e-13)
+        let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
         let trigT = SIMDBenchDivergentTables.trigTable
         return switch op {
         case .sincos: Self.runDualOp(op, spec: spec, table: trigT, as: V.self, swift: SwiftBenchSincos.self)
@@ -210,7 +210,7 @@ extension SIMDBenchRunner {
     }
 
     @inline(never)
-    private static func runDualOp<V: SIMDBenchDoubleVector, S: SIMDBenchUnaryKernel>(
+    private static func runDualOp<V: SIMDBenchDoubleVector, S: SIMDBenchDualUnaryKernel>(
         _ op: SIMDDualUnaryOperation,
         spec: WidthBenchSpec,
         table: [SIMD8<Double>],
@@ -220,8 +220,13 @@ extension SIMDBenchRunner {
         let srcTable = spec.mode == .divergent ? table : SIMDBenchDivergentTables.coherentTable(from: Self.trigInput)
         let buf = V.tableFrom8(srcTable)
         let ref = Self.makeDualRefPlan(op, table: buf)
-        return Self.runTrials(spec, swiftInit: V.applyUnary(S.self, buf[0]), ref: ref) { iters in
-            Self.measureUnaryBuf(S.self, iters: iters, table: buf)
+        let initPair = V.applyDualUnary(S.self, buf[0])
+        return Self.runDualTrials(
+            spec,
+            swiftInit: SIMDBenchDualPair(first: initPair.first, second: initPair.second),
+            ref: ref
+        ) { iters in
+            Self.measureDualUnaryBuf(S.self, iters: iters, table: buf)
         }
     }
 

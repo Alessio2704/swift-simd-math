@@ -200,43 +200,43 @@
 
     // MARK: - Dual-Unary Apple <simd/simd.h> Kernels
 
-    enum AppleBenchSincos: SIMDBenchUnaryKernel {
+    enum AppleBenchSincos: SIMDBenchDualUnaryKernel {
         @inline(__always)
-        static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        static func apply(_ x: SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>) {
             let r = simd.sincos(x)
-            return r.sin + r.cos
+            return (first: r.sin, second: r.cos)
         }
 
         @inline(__always)
-        static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        static func apply(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>) {
             let r = simd.sincos(x)
-            return r.sin + r.cos
+            return (first: r.sin, second: r.cos)
         }
 
         @inline(__always)
-        static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        static func apply(_ x: SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>) {
             let r = simd.sincos(x)
-            return r.sin + r.cos
+            return (first: r.sin, second: r.cos)
         }
     }
 
-    enum AppleBenchSincospi: SIMDBenchUnaryKernel {
+    enum AppleBenchSincospi: SIMDBenchDualUnaryKernel {
         @inline(__always)
-        static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        static func apply(_ x: SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>) {
             let r = simd.sincospi(x)
-            return r.sin + r.cos
+            return (first: r.sin, second: r.cos)
         }
 
         @inline(__always)
-        static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        static func apply(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>) {
             let r = simd.sincospi(x)
-            return r.sin + r.cos
+            return (first: r.sin, second: r.cos)
         }
 
         @inline(__always)
-        static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        static func apply(_ x: SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>) {
             let r = simd.sincospi(x)
-            return r.sin + r.cos
+            return (first: r.sin, second: r.cos)
         }
     }
 

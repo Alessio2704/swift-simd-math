@@ -41,11 +41,23 @@ public enum SIMDBenchRunner: Sendable {
     }
 }
 
+struct SIMDBenchDualPair<V: SIMDBenchDoubleVector> {
+    var first: V
+    var second: V
+}
+
 struct SIMDBenchRefPlan<V: SIMDBenchDoubleVector> {
     let baseline: SIMDBaselineKind
     let refInit: V
     let measureRef: (Int) -> (V, Double)
 }
+
+struct SIMDBenchDualRefPlan<V: SIMDBenchDoubleVector> {
+    let baseline: SIMDBaselineKind
+    let refInit: SIMDBenchDualPair<V>
+    let measureRef: (Int) -> (SIMDBenchDualPair<V>, Double)
+}
+
 protocol SIMDBenchDoubleVector: SIMD where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { get }
     static func from8(_ v: SIMD8<Double>) -> Self
@@ -56,23 +68,22 @@ protocol SIMDBenchDoubleVector: SIMD where Scalar == Double {
     static func applyUnary<K: SIMDBenchUnaryKernel>(_: K.Type, _ x: Self) -> Self
     static func applyBinary<K: SIMDBenchBinaryKernel>(_: K.Type, _ a: Self, _ b: Self) -> Self
     static func applyTernary<K: SIMDBenchTernaryKernel>(_: K.Type, _ a: Self, _ b: Self, _ c: Self) -> Self
+    static func applyDualUnary<K: SIMDBenchDualUnaryKernel>(_: K.Type, _ x: Self) -> (first: Self, second: Self)
 }
+
 struct WidthBenchSpec {
     let label: String
     let mode: SIMDBenchMode
     let isQuick: Bool
-    let maxInitAbsTol: Double
 
     init(
         _ label: String,
         mode: SIMDBenchMode,
-        isQuick: Bool,
-        maxInitAbsTol: Double = 0.0
+        isQuick: Bool
     ) {
         self.label = label
         self.mode = mode
         self.isQuick = isQuick
-        self.maxInitAbsTol = maxInitAbsTol
     }
 }
 
@@ -211,7 +222,55 @@ extension SIMDBenchRunner {
                 swiftAcc: swiftAcc.toPadded8(), refAcc: refAcc.toPadded8()
             ),
             timings: Self.medianTimingPair(samples), maxInitULP: 16,
-            maxInitAbsTol: spec.maxInitAbsTol, laneCount: V.benchWidth.laneCount
+            laneCount: V.benchWidth.laneCount
+        )
+    }
+
+    @inline(never)
+    static func runDualTrials<V: SIMDBenchDoubleVector>(
+        _ spec: WidthBenchSpec,
+        swiftInit: SIMDBenchDualPair<V>,
+        ref: SIMDBenchDualRefPlan<V>,
+        measureSwift: (Int) -> (SIMDBenchDualPair<V>, Double)
+    ) -> SIMDBenchmarkOutcome {
+        let probe = spec.isQuick ? 5000 : Self.calibrationProbeIters
+        let trials = spec.isQuick ? 1 : 5
+        var iters = probe
+        var swiftAcc = SIMDBenchDualPair<V>(first: .zero, second: .zero)
+        var refAcc = SIMDBenchDualPair<V>(first: .zero, second: .zero)
+        var samples: [(Double, Double)] = []
+        samples.reserveCapacity(trials)
+        for trial in 0...trials {
+            let (sa, ss) = measureSwift(iters)
+            let (ra, rs) = ref.measureRef(iters)
+            if trial == 0 {
+                iters = Self.calibrateIterations(
+                    probeIters: probe, probeSec: Swift.max(ss, rs),
+                    probeChecksum: sa.first.sum() + sa.second.sum() + ra.first.sum() + ra.second.sum(),
+                    isQuick: spec.isQuick
+                )
+            } else {
+                swiftAcc.first += sa.first
+                swiftAcc.second += sa.second
+                refAcc.first += ra.first
+                refAcc.second += ra.second
+                samples.append((ss, rs))
+            }
+        }
+        return SIMDBenchParity.buildDualOutcome(
+            label: spec.label, baseline: ref.baseline, iters: iters,
+            vectors: SIMDBenchParity.DualParityVectors(
+                swiftInitFirst: swiftInit.first.toPadded8(),
+                swiftInitSecond: swiftInit.second.toPadded8(),
+                refInitFirst: ref.refInit.first.toPadded8(),
+                refInitSecond: ref.refInit.second.toPadded8(),
+                swiftAccFirst: swiftAcc.first.toPadded8(),
+                swiftAccSecond: swiftAcc.second.toPadded8(),
+                refAccFirst: refAcc.first.toPadded8(),
+                refAccSecond: refAcc.second.toPadded8()
+            ),
+            timings: Self.medianTimingPair(samples), maxInitULP: 16,
+            laneCount: V.benchWidth.laneCount
         )
     }
 
@@ -228,6 +287,30 @@ extension SIMDBenchRunner {
             for idx in 0..<iters { accum += V.applyUnary(K.self, base[idx & Self.widthMeasureMask]) }
             let end = Self.threadCPUTimeNanoseconds()
             return (accum, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
+        }
+    }
+
+    @inline(never)
+    static func measureDualUnaryBuf<V: SIMDBenchDoubleVector, K: SIMDBenchDualUnaryKernel>(
+        _: K.Type, iters: Int, table: [V]
+    ) -> (SIMDBenchDualPair<V>, Double) {
+        table.withUnsafeBufferPointer { buf in
+            guard let base = buf.baseAddress else {
+                return (SIMDBenchDualPair(first: .zero, second: .zero), 1.0e-9)
+            }
+            var accFirst = V.zero
+            var accSecond = V.zero
+            let start = Self.threadCPUTimeNanoseconds()
+            for idx in 0..<iters {
+                let pair = V.applyDualUnary(K.self, base[idx & Self.widthMeasureMask])
+                accFirst += pair.first
+                accSecond += pair.second
+            }
+            let end = Self.threadCPUTimeNanoseconds()
+            return (
+                SIMDBenchDualPair(first: accFirst, second: accSecond),
+                end > start ? Double(end - start) / 1.0e9 : 1.0e-9
+            )
         }
     }
 
@@ -288,6 +371,10 @@ extension SIMD2: SIMDBenchDoubleVector where Scalar == Double {
     static func applyTernary<K: SIMDBenchTernaryKernel>(
         _: K.Type, _ a: Self, _ b: Self, _ c: Self
     ) -> Self { K.apply(a, b, c) }
+    @inline(__always)
+    static func applyDualUnary<K: SIMDBenchDualUnaryKernel>(_: K.Type, _ x: Self) -> (first: Self, second: Self) {
+        K.apply(x)
+    }
 }
 
 extension SIMD4: SIMDBenchDoubleVector where Scalar == Double {
@@ -301,6 +388,10 @@ extension SIMD4: SIMDBenchDoubleVector where Scalar == Double {
     static func applyTernary<K: SIMDBenchTernaryKernel>(
         _: K.Type, _ a: Self, _ b: Self, _ c: Self
     ) -> Self { K.apply(a, b, c) }
+    @inline(__always)
+    static func applyDualUnary<K: SIMDBenchDualUnaryKernel>(_: K.Type, _ x: Self) -> (first: Self, second: Self) {
+        K.apply(x)
+    }
 }
 
 extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
@@ -315,4 +406,8 @@ extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
     static func applyTernary<K: SIMDBenchTernaryKernel>(
         _: K.Type, _ a: Self, _ b: Self, _ c: Self
     ) -> Self { K.apply(a, b, c) }
+    @inline(__always)
+    static func applyDualUnary<K: SIMDBenchDualUnaryKernel>(_: K.Type, _ x: Self) -> (first: Self, second: Self) {
+        K.apply(x)
+    }
 }

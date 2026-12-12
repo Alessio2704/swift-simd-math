@@ -77,8 +77,10 @@ void sleef_bench_buf_smoothstep(
 
 // MARK: - Ring-Buffer Dual-Unary (2)
 
-void sleef_bench_buf_sincos(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
-void sleef_bench_buf_sincospi(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
+void sleef_bench_buf_sincos(
+    int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outFirst, double *outSecond);
+void sleef_bench_buf_sincospi(
+    int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outFirst, double *outSecond);
 
 #ifdef __cplusplus
 }

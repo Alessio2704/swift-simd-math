@@ -50,14 +50,14 @@
 
         static func makeDualRefPlan<V: SIMDBenchDoubleVector>(
             _ op: SIMDDualUnaryOperation, table: [V]
-        ) -> SIMDBenchRefPlan<V> {
+        ) -> SIMDBenchDualRefPlan<V> {
             let flat = V.flatten(table)
             return switch op {
             case .sincos:
-                Self.sleefUnaryRefPlan(baseline: .sleef, flat: flat, cLoop: sleef_bench_buf_sincos, as: V.self)
+                Self.sleefDualUnaryRefPlan(flat: flat, cLoop: sleef_bench_buf_sincos, as: V.self)
 
             case .sincospi:
-                Self.sleefUnaryRefPlan(baseline: .sleef, flat: flat, cLoop: sleef_bench_buf_sincospi, as: V.self)
+                Self.sleefDualUnaryRefPlan(flat: flat, cLoop: sleef_bench_buf_sincospi, as: V.self)
             }
         }
 
@@ -177,6 +177,55 @@
                     aFlat: aFlat, bFlat: bFlat, cFlat: cFlat, cLoop: cLoop, as: V.self
                 )
             }
+        }
+
+        private static func sleefDualUnaryRefPlan<V: SIMDBenchDoubleVector>(
+            flat: [Double],
+            cLoop:
+                @escaping (
+                    Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>,
+                    UnsafeMutablePointer<Double>
+                ) -> Void,
+            as _: V.Type
+        ) -> SIMDBenchDualRefPlan<V> {
+            let lanes = V.benchWidth.laneCount
+            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let refInit = Self.measureCBufDual(lanes: lanes, iters: 1, mask: mask, flat: flat, cLoop: cLoop, as: V.self)
+                .0
+            return SIMDBenchDualRefPlan(
+                baseline: .sleef,
+                refInit: refInit
+            ) { iters in
+                Self.measureCBufDual(lanes: lanes, iters: iters, mask: mask, flat: flat, cLoop: cLoop, as: V.self)
+            }
+        }
+
+        private static func measureCBufDual<V: SIMDBenchDoubleVector>(
+            lanes: Int, iters: Int, mask: Int64, flat: [Double],
+            cLoop: (
+                Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>, UnsafeMutablePointer<Double>
+            ) -> Void,
+            as _: V.Type
+        ) -> (SIMDBenchDualPair<V>, Double) {
+            var outFirst = [Double](repeating: 0.0, count: lanes)
+            var outSecond = [Double](repeating: 0.0, count: lanes)
+            let start = Self.threadCPUTimeNanoseconds()
+            flat.withUnsafeBufferPointer { ptr in
+                outFirst.withUnsafeMutableBufferPointer { firstPtr in
+                    outSecond.withUnsafeMutableBufferPointer { secondPtr in
+                        guard let base = ptr.baseAddress,
+                            let firstBase = firstPtr.baseAddress,
+                            let secondBase = secondPtr.baseAddress
+                        else { return }
+                        cLoop(Int64(lanes), Int64(iters), mask, base, firstBase, secondBase)
+                    }
+                }
+            }
+            let end = Self.threadCPUTimeNanoseconds()
+            return (
+                SIMDBenchDualPair(first: V.fromArray(outFirst), second: V.fromArray(outSecond)),
+                end > start ? Double(end - start) / 1.0e9 : 1.0e-9
+            )
         }
 
         private static func measureCBuf<V: SIMDBenchDoubleVector>(

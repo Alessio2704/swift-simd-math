@@ -61,16 +61,6 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
     return vmulq_f64(t2, hermite);
 }
 
-static inline float64x2_t sleef_sincos_sum(float64x2_t v) {
-    vdouble2_advsimd_sleef r = Sleef_sincosd2_u10advsimd(v);
-    return vaddq_f64(r.x, r.y);
-}
-
-static inline float64x2_t sleef_sincospi_sum(float64x2_t v) {
-    vdouble2_advsimd_sleef r = Sleef_sincospid2_u05advsimd(v);
-    return vaddq_f64(r.x, r.y);
-}
-
 #define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
     void sleef_bench_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
         if (lanes == 2) {                                                  \
@@ -194,6 +184,70 @@ static inline float64x2_t sleef_sincospi_sum(float64x2_t v) {
         vst1q_f64(outV + 6, a3);                                           \
     }
 
+#define DEFINE_SLEEF_DUAL_UNARY_BUF(NAME, FN)                              \
+    void sleef_bench_buf_##NAME(                                           \
+        int64_t lanes, int64_t iters, int64_t mask,                        \
+        const double *table, double *outFirst, double *outSecond           \
+    ) {                                                                    \
+        if (lanes == 2) {                                                  \
+            float64x2_t s0 = vdupq_n_f64(0.0), c0 = vdupq_n_f64(0.0);      \
+            for (int64_t i = 0; i < iters; ++i) {                          \
+                const double *p = table + ((i & mask) * 2);                \
+                vdouble2_advsimd_sleef r0 = FN(vld1q_f64(p + 0));          \
+                s0 = vaddq_f64(s0, r0.x);                                  \
+                c0 = vaddq_f64(c0, r0.y);                                  \
+            }                                                              \
+            vst1q_f64(outFirst + 0, s0);                                   \
+            vst1q_f64(outSecond + 0, c0);                                  \
+            return;                                                        \
+        }                                                                  \
+        if (lanes == 4) {                                                  \
+            float64x2_t s0 = vdupq_n_f64(0.0), s1 = vdupq_n_f64(0.0);      \
+            float64x2_t c0 = vdupq_n_f64(0.0), c1 = vdupq_n_f64(0.0);      \
+            for (int64_t i = 0; i < iters; ++i) {                          \
+                const double *p = table + ((i & mask) * 4);                \
+                vdouble2_advsimd_sleef r0 = FN(vld1q_f64(p + 0));          \
+                vdouble2_advsimd_sleef r1 = FN(vld1q_f64(p + 2));          \
+                s0 = vaddq_f64(s0, r0.x);                                  \
+                c0 = vaddq_f64(c0, r0.y);                                  \
+                s1 = vaddq_f64(s1, r1.x);                                  \
+                c1 = vaddq_f64(c1, r1.y);                                  \
+            }                                                              \
+            vst1q_f64(outFirst + 0, s0);                                   \
+            vst1q_f64(outFirst + 2, s1);                                   \
+            vst1q_f64(outSecond + 0, c0);                                  \
+            vst1q_f64(outSecond + 2, c1);                                  \
+            return;                                                        \
+        }                                                                  \
+        float64x2_t s0 = vdupq_n_f64(0.0), s1 = vdupq_n_f64(0.0);          \
+        float64x2_t s2 = vdupq_n_f64(0.0), s3 = vdupq_n_f64(0.0);          \
+        float64x2_t c0 = vdupq_n_f64(0.0), c1 = vdupq_n_f64(0.0);          \
+        float64x2_t c2 = vdupq_n_f64(0.0), c3 = vdupq_n_f64(0.0);          \
+        for (int64_t i = 0; i < iters; ++i) {                              \
+            const double *p = table + ((i & mask) * 8);                    \
+            vdouble2_advsimd_sleef r0 = FN(vld1q_f64(p + 0));              \
+            vdouble2_advsimd_sleef r1 = FN(vld1q_f64(p + 2));              \
+            vdouble2_advsimd_sleef r2 = FN(vld1q_f64(p + 4));              \
+            vdouble2_advsimd_sleef r3 = FN(vld1q_f64(p + 6));              \
+            s0 = vaddq_f64(s0, r0.x);                                      \
+            c0 = vaddq_f64(c0, r0.y);                                      \
+            s1 = vaddq_f64(s1, r1.x);                                      \
+            c1 = vaddq_f64(c1, r1.y);                                      \
+            s2 = vaddq_f64(s2, r2.x);                                      \
+            c2 = vaddq_f64(c2, r2.y);                                      \
+            s3 = vaddq_f64(s3, r3.x);                                      \
+            c3 = vaddq_f64(c3, r3.y);                                      \
+        }                                                                  \
+        vst1q_f64(outFirst + 0, s0);                                       \
+        vst1q_f64(outFirst + 2, s1);                                       \
+        vst1q_f64(outFirst + 4, s2);                                       \
+        vst1q_f64(outFirst + 6, s3);                                       \
+        vst1q_f64(outSecond + 0, c0);                                      \
+        vst1q_f64(outSecond + 2, c1);                                      \
+        vst1q_f64(outSecond + 4, c2);                                      \
+        vst1q_f64(outSecond + 6, c3);                                      \
+    }
+
 #else
 
 #define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
@@ -217,6 +271,18 @@ static inline float64x2_t sleef_sincospi_sum(float64x2_t v) {
     ) {                                                                    \
         (void)iters; (void)mask; (void)aTable; (void)bTable; (void)cTable; \
         for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
+    }
+
+#define DEFINE_SLEEF_DUAL_UNARY_BUF(NAME, FN)                              \
+    void sleef_bench_buf_##NAME(                                           \
+        int64_t lanes, int64_t iters, int64_t mask,                        \
+        const double *table, double *outFirst, double *outSecond           \
+    ) {                                                                    \
+        (void)iters; (void)mask; (void)table;                              \
+        for (int64_t i = 0; i < lanes; ++i) {                              \
+            outFirst[i] = 0.0;                                             \
+            outSecond[i] = 0.0;                                            \
+        }                                                                  \
     }
 
 #endif
@@ -267,5 +333,5 @@ DEFINE_SLEEF_TERNARY_BUF(clampPropagating, neon_clamp_propagating_f64)
 DEFINE_SLEEF_TERNARY_BUF(mix, neon_mix_f64)
 DEFINE_SLEEF_TERNARY_BUF(smoothstep, neon_smoothstep_f64)
 
-DEFINE_SLEEF_UNARY_BUF(sincos, sleef_sincos_sum)
-DEFINE_SLEEF_UNARY_BUF(sincospi, sleef_sincospi_sum)
+DEFINE_SLEEF_DUAL_UNARY_BUF(sincos, Sleef_sincosd2_u10advsimd)
+DEFINE_SLEEF_DUAL_UNARY_BUF(sincospi, Sleef_sincospid2_u05advsimd)

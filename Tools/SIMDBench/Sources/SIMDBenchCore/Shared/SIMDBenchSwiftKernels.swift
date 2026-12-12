@@ -18,6 +18,12 @@ protocol SIMDBenchTernaryKernel {
     @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double>
 }
 
+protocol SIMDBenchDualUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>)
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>)
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>)
+}
+
 // MARK: - Unary SwiftSIMDMath Kernels
 
 enum SwiftBenchExp: SIMDBenchUnaryKernel {
@@ -208,43 +214,43 @@ enum SwiftBenchLgamma: SIMDBenchUnaryKernel {
 
 // MARK: - Dual-Unary SwiftSIMDMath Kernels
 
-enum SwiftBenchSincos: SIMDBenchUnaryKernel {
+enum SwiftBenchSincos: SIMDBenchDualUnaryKernel {
     @inline(__always)
-    static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let (s, c) = SIMDMath.sincos(x)
-        return s + c
+    static func apply(_ x: SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>) {
+        let pair = SIMDMath.sincos(x)
+        return (first: pair.sin, second: pair.cos)
     }
 
     @inline(__always)
-    static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        let (s, c) = SIMDMath.sincos(x)
-        return s + c
+    static func apply(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>) {
+        let pair = SIMDMath.sincos(x)
+        return (first: pair.sin, second: pair.cos)
     }
 
     @inline(__always)
-    static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        let (s, c) = SIMDMath.sincos(x)
-        return s + c
+    static func apply(_ x: SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>) {
+        let pair = SIMDMath.sincos(x)
+        return (first: pair.sin, second: pair.cos)
     }
 }
 
-enum SwiftBenchSincospi: SIMDBenchUnaryKernel {
+enum SwiftBenchSincospi: SIMDBenchDualUnaryKernel {
     @inline(__always)
-    static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let (s, c) = SIMDMath.sincospi(x)
-        return s + c
+    static func apply(_ x: SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>) {
+        let pair = SIMDMath.sincospi(x)
+        return (first: pair.sin, second: pair.cos)
     }
 
     @inline(__always)
-    static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        let (s, c) = SIMDMath.sincospi(x)
-        return s + c
+    static func apply(_ x: SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>) {
+        let pair = SIMDMath.sincospi(x)
+        return (first: pair.sin, second: pair.cos)
     }
 
     @inline(__always)
-    static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        let (s, c) = SIMDMath.sincospi(x)
-        return s + c
+    static func apply(_ x: SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>) {
+        let pair = SIMDMath.sincospi(x)
+        return (first: pair.sin, second: pair.cos)
     }
 }
 

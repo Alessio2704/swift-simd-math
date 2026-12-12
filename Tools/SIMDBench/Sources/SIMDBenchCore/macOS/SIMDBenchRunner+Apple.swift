@@ -45,10 +45,10 @@
 
         static func makeDualRefPlan<V: SIMDBenchDoubleVector>(
             _ op: SIMDDualUnaryOperation, table: [V]
-        ) -> SIMDBenchRefPlan<V> {
+        ) -> SIMDBenchDualRefPlan<V> {
             switch op {
-            case .sincos: Self.appleUnaryRefPlan(AppleBenchSincos.self, table: table)
-            case .sincospi: Self.appleUnaryRefPlan(AppleBenchSincospi.self, table: table)
+            case .sincos: Self.appleDualUnaryRefPlan(AppleBenchSincos.self, table: table)
+            case .sincospi: Self.appleDualUnaryRefPlan(AppleBenchSincospi.self, table: table)
             }
         }
 
@@ -89,6 +89,18 @@
                 refInit: V.applyUnary(A.self, table[0])
             ) { iters in
                 Self.measureUnaryBuf(A.self, iters: iters, table: table)
+            }
+        }
+
+        private static func appleDualUnaryRefPlan<V: SIMDBenchDoubleVector, A: SIMDBenchDualUnaryKernel>(
+            _: A.Type, table: [V]
+        ) -> SIMDBenchDualRefPlan<V> {
+            let initPair = V.applyDualUnary(A.self, table[0])
+            return SIMDBenchDualRefPlan(
+                baseline: .appleSIMD,
+                refInit: SIMDBenchDualPair(first: initPair.first, second: initPair.second)
+            ) { iters in
+                Self.measureDualUnaryBuf(A.self, iters: iters, table: table)
             }
         }
 
