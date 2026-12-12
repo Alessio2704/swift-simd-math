@@ -5,17 +5,19 @@ enum SIMDBenchInputTables {
     private static let tableCount = 1024
     static let tableMask = 1023
 
-    static let expInput = SIMD8<Double>(-8.5, -3.2, -0.7, 0.1, 0.9, 2.4, 5.1, 11.3)
-    static let logInput = SIMD8<Double>(0.01, 0.3, 0.9, 1.3, 1.7, 4.2, 18.5, 250.0)
-    static let trigInput = SIMD8<Double>(-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5)
-    static let unitTurns = SIMD8<Double>(0.05, 0.18, 0.31, 0.44, 0.57, 0.69, 0.82, 0.94)
-    static let powBase = SIMD8<Double>(0.25, 0.7, 1.3, 2.1, 3.5, 5.0, 8.2, 14.0)
-    static let powExp = SIMD8<Double>(-2.3, -0.5, 0.25, 0.5, 1.5, 2.0, 2.5, 3.0)
-    static let minMaxB = SIMD8<Double>(-4.0, 1.0, -1.0, 0.5, -0.5, 3.0, -2.0, 8.0)
-    static let unitSigned = SIMD8<Double>(-0.92, -0.63, -0.31, -0.08, 0.12, 0.37, 0.68, 0.91)
-    static let acoshInput = SIMD8<Double>(1.05, 1.3, 1.8, 2.7, 4.5, 9.2, 24.0, 110.0)
-    static let erfInput = SIMD8<Double>(-2.6, -1.3, -0.5, -0.1, 0.2, 0.6, 1.4, 2.9)
-    static let gammaInput = SIMD8<Double>(0.7, 1.2, 1.8, 2.6, 3.9, 5.4, 7.2, 12.5)
+    static let boundedSignedSeed = SIMD8<Double>(-8.5, -3.2, -0.7, 0.1, 0.9, 2.4, 5.1, 11.3)
+    static let positiveRealSeed = SIMD8<Double>(0.01, 0.3, 0.9, 1.3, 1.7, 4.2, 18.5, 250.0)
+    static let trigPoleSafeSeed = SIMD8<Double>(-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5)
+    static let unitIntervalSeed = SIMD8<Double>(0.05, 0.18, 0.31, 0.44, 0.57, 0.69, 0.82, 0.94)
+    static let powBaseSeed = SIMD8<Double>(0.25, 0.7, 1.3, 2.1, 3.5, 5.0, 8.2, 14.0)
+    static let powExpSeed = SIMD8<Double>(-2.3, -0.5, 0.25, 0.5, 1.5, 2.0, 2.5, 3.0)
+    static let binaryRhsSeed = SIMD8<Double>(-4.0, 1.0, -1.0, 0.5, -0.5, 3.0, -2.0, 8.0)
+    static let openUnitSignedSeed = SIMD8<Double>(-0.92, -0.63, -0.31, -0.08, 0.12, 0.37, 0.68, 0.91)
+    static let aboveOneSeed = SIMD8<Double>(1.05, 1.3, 1.8, 2.7, 4.5, 9.2, 24.0, 110.0)
+    static let erfSeed = SIMD8<Double>(-2.6, -1.3, -0.5, -0.1, 0.2, 0.6, 1.4, 2.9)
+    static let gammaPoleSafeSeed = SIMD8<Double>(0.7, 1.2, 1.8, 2.6, 3.9, 5.4, 7.2, 12.5)
+    static let rangeLoSeed = SIMD8<Double>(repeating: -3.0)
+    static let rangeHiSeed = SIMD8<Double>(repeating: 4.0)
 
     private static func nextUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
         lo + (hi - lo) * rng.nextUnitDouble()
@@ -46,7 +48,7 @@ enum SIMDBenchInputTables {
         return table
     }
 
-    static let expTable: [SIMD8<Double>] = Self.buildTable(seed: 0x1111_2222_3333_4444) { rng, _ in
+    static let boundedSignedTable: [SIMD8<Double>] = Self.buildTable(seed: 0x1111_2222_3333_4444) { rng, _ in
         switch rng.nextUInt64() & 3 {
         case 0: Self.nextSigned(&rng, 0.25)
         case 1: Self.nextSigned(&rng, 4.0)
@@ -55,7 +57,7 @@ enum SIMDBenchInputTables {
         }
     }
 
-    static let logTable: [SIMD8<Double>] = Self.buildTable(seed: 0x2222_3333_4444_5555) { rng, _ in
+    static let positiveRealTable: [SIMD8<Double>] = Self.buildTable(seed: 0x2222_3333_4444_5555) { rng, _ in
         switch rng.nextUInt64() % 3 {
         case 0: Self.nextUniform(&rng, 0.5, 2.0)
         case 1: Self.nextLogUniform(&rng, 1.0e-6, 1.0e6)
@@ -63,7 +65,7 @@ enum SIMDBenchInputTables {
         }
     }
 
-    static let unitSignedTable: [SIMD8<Double>] = Self.buildTable(seed: 0x3333_4444_5555_6666) { rng, _ in
+    static let openUnitSignedTable: [SIMD8<Double>] = Self.buildTable(seed: 0x3333_4444_5555_6666) { rng, _ in
         switch rng.nextUInt64() & 3 {
         case 0: return Self.nextSigned(&rng, 1.0e-4)
         case 1: return Self.nextSigned(&rng, 0.25)
@@ -75,7 +77,7 @@ enum SIMDBenchInputTables {
         }
     }
 
-    static let trigTable: [SIMD8<Double>] = Self.buildTable(seed: 0x4444_5555_6666_7777) { rng, _ in
+    static let trigPoleSafeTable: [SIMD8<Double>] = Self.buildTable(seed: 0x4444_5555_6666_7777) { rng, _ in
         let raw: Double =
             switch rng.nextUInt64() & 3 {
             case 0: Self.nextSigned(&rng, 0.78)
@@ -95,7 +97,7 @@ enum SIMDBenchInputTables {
         return raw
     }
 
-    static let acoshTable: [SIMD8<Double>] = Self.buildTable(seed: 0x5555_6666_7777_8888) { rng, _ in
+    static let aboveOneTable: [SIMD8<Double>] = Self.buildTable(seed: 0x5555_6666_7777_8888) { rng, _ in
         switch rng.nextUInt64() & 3 {
         case 0: Self.nextUniform(&rng, 1.0001, 1.5)
         case 1: Self.nextUniform(&rng, 1.5, 10.0)
@@ -117,7 +119,7 @@ enum SIMDBenchInputTables {
         }
     }
 
-    static let gammaTable: [SIMD8<Double>] = Self.buildTable(seed: 0x7777_8888_9999_AAAA) { rng, _ in
+    static let gammaPoleSafeTable: [SIMD8<Double>] = Self.buildTable(seed: 0x7777_8888_9999_AAAA) { rng, _ in
         switch rng.nextUInt64() % 5 {
         case 0:
             let k = Double((rng.nextUInt64() % 4) + 1)
@@ -143,19 +145,19 @@ enum SIMDBenchInputTables {
         Self.nextSigned(&rng, 8.0)
     }
 
-    static let binaryBTable: [SIMD8<Double>] = Self.buildTable(seed: 0xAAAA_BBBB_CCCC_DDDD) { rng, _ in
+    static let binaryRhsTable: [SIMD8<Double>] = Self.buildTable(seed: 0xAAAA_BBBB_CCCC_DDDD) { rng, _ in
         Self.nextSigned(&rng, 50.0)
     }
 
-    static let ternaryLoTable: [SIMD8<Double>] = Self.buildTable(seed: 0xBBBB_CCCC_DDDD_EEEE) { rng, _ in
+    static let rangeLoTable: [SIMD8<Double>] = Self.buildTable(seed: 0xBBBB_CCCC_DDDD_EEEE) { rng, _ in
         Self.nextUniform(&rng, -10.0, 0.0)
     }
 
-    static let ternaryHiTable: [SIMD8<Double>] = Self.buildTable(seed: 0xCCCC_DDDD_EEEE_FFFF) { rng, i in
-        ternaryLoTable[i >> 3][i & 7] + Self.nextUniform(&rng, 1.0, 20.0)
+    static let rangeHiTable: [SIMD8<Double>] = Self.buildTable(seed: 0xCCCC_DDDD_EEEE_FFFF) { rng, i in
+        rangeLoTable[i >> 3][i & 7] + Self.nextUniform(&rng, 1.0, 20.0)
     }
 
-    static let ternaryTTable: [SIMD8<Double>] = Self.buildTable(seed: 0xDDDD_EEEE_FFFF_0000) { rng, _ in
+    static let unitIntervalTable: [SIMD8<Double>] = Self.buildTable(seed: 0xDDDD_EEEE_FFFF_0000) { rng, _ in
         rng.nextUnitDouble()
     }
 

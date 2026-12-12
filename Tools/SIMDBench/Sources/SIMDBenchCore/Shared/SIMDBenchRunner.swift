@@ -421,50 +421,50 @@ extension SIMDBenchRunner {
         _ op: SIMDUnaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
     ) -> SIMDBenchmarkOutcome {
         let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
-        let expT = SIMDBenchInputTables.expTable
-        let logT = SIMDBenchInputTables.logTable
-        let unitT = SIMDBenchInputTables.unitSignedTable
-        let trigT = SIMDBenchInputTables.trigTable
-        let acoshT = SIMDBenchInputTables.acoshTable
+        let boundedT = SIMDBenchInputTables.boundedSignedTable
+        let posT = SIMDBenchInputTables.positiveRealTable
+        let unitT = SIMDBenchInputTables.openUnitSignedTable
+        let trigT = SIMDBenchInputTables.trigPoleSafeTable
+        let aboveOneT = SIMDBenchInputTables.aboveOneTable
         let erfT = SIMDBenchInputTables.erfTable
-        let gammaT = SIMDBenchInputTables.gammaTable
+        let gammaT = SIMDBenchInputTables.gammaPoleSafeTable
         func run<S: SIMDBenchUnaryKernel>(
             _ v: SIMD8<Double>, _ t: [SIMD8<Double>], _ s: S.Type
         ) -> SIMDBenchmarkOutcome {
             Self.runUnaryOp(op, spec: spec, initV: v, table: t, as: V.self, swift: s)
         }
         return switch op {
-        case .exp: run(SIMDBenchInputTables.expInput, expT, SwiftBenchExp.self)
-        case .exp2: run(SIMDBenchInputTables.expInput, expT, SwiftBenchExp2.self)
-        case .exp10: run(SIMDBenchInputTables.expInput, expT, SwiftBenchExp10.self)
-        case .expm1: run(SIMDBenchInputTables.expInput, expT, SwiftBenchExpm1.self)
-        case .log: run(SIMDBenchInputTables.logInput, logT, SwiftBenchLog.self)
-        case .log2: run(SIMDBenchInputTables.logInput, logT, SwiftBenchLog2.self)
-        case .log10: run(SIMDBenchInputTables.logInput, logT, SwiftBenchLog10.self)
-        case .log1p: run(SIMDBenchInputTables.unitSigned, unitT, SwiftBenchLog1p.self)
-        case .sin: run(SIMDBenchInputTables.trigInput, trigT, SwiftBenchSin.self)
-        case .cos: run(SIMDBenchInputTables.trigInput, trigT, SwiftBenchCos.self)
-        case .tan: run(SIMDBenchInputTables.trigInput, trigT, SwiftBenchTan.self)
-        case .asin: run(SIMDBenchInputTables.unitSigned, unitT, SwiftBenchAsin.self)
-        case .acos: run(SIMDBenchInputTables.unitSigned, unitT, SwiftBenchAcos.self)
-        case .atan: run(SIMDBenchInputTables.expInput, expT, SwiftBenchAtan.self)
-        case .sinpi: run(SIMDBenchInputTables.trigInput, trigT, SwiftBenchSinpi.self)
-        case .cospi: run(SIMDBenchInputTables.trigInput, trigT, SwiftBenchCospi.self)
-        case .tanpi: run(SIMDBenchInputTables.trigInput, trigT, SwiftBenchTanpi.self)
-        case .abs: run(SIMDBenchInputTables.expInput, expT, SwiftBenchAbs.self)
-        case .cbrt: run(SIMDBenchInputTables.expInput, expT, SwiftBenchCbrt.self)
-        case .sign: run(SIMDBenchInputTables.expInput, expT, SwiftBenchSign.self)
-        case .fract: run(SIMDBenchInputTables.expInput, expT, SwiftBenchFract.self)
-        case .sinh: run(SIMDBenchInputTables.expInput, expT, SwiftBenchSinh.self)
-        case .cosh: run(SIMDBenchInputTables.expInput, expT, SwiftBenchCosh.self)
-        case .tanh: run(SIMDBenchInputTables.expInput, expT, SwiftBenchTanh.self)
-        case .asinh: run(SIMDBenchInputTables.expInput, expT, SwiftBenchAsinh.self)
-        case .acosh: run(SIMDBenchInputTables.acoshInput, acoshT, SwiftBenchAcosh.self)
-        case .atanh: run(SIMDBenchInputTables.unitSigned, unitT, SwiftBenchAtanh.self)
-        case .erf: run(SIMDBenchInputTables.erfInput, erfT, SwiftBenchErf.self)
-        case .erfc: run(SIMDBenchInputTables.erfInput, erfT, SwiftBenchErfc.self)
-        case .tgamma: run(SIMDBenchInputTables.gammaInput, gammaT, SwiftBenchTgamma.self)
-        case .lgamma: run(SIMDBenchInputTables.gammaInput, gammaT, SwiftBenchLgamma.self)
+        case .exp: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchExp.self)
+        case .exp2: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchExp2.self)
+        case .exp10: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchExp10.self)
+        case .expm1: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchExpm1.self)
+        case .log: run(SIMDBenchInputTables.positiveRealSeed, posT, SwiftBenchLog.self)
+        case .log2: run(SIMDBenchInputTables.positiveRealSeed, posT, SwiftBenchLog2.self)
+        case .log10: run(SIMDBenchInputTables.positiveRealSeed, posT, SwiftBenchLog10.self)
+        case .log1p: run(SIMDBenchInputTables.openUnitSignedSeed, unitT, SwiftBenchLog1p.self)
+        case .sin: run(SIMDBenchInputTables.trigPoleSafeSeed, trigT, SwiftBenchSin.self)
+        case .cos: run(SIMDBenchInputTables.trigPoleSafeSeed, trigT, SwiftBenchCos.self)
+        case .tan: run(SIMDBenchInputTables.trigPoleSafeSeed, trigT, SwiftBenchTan.self)
+        case .asin: run(SIMDBenchInputTables.openUnitSignedSeed, unitT, SwiftBenchAsin.self)
+        case .acos: run(SIMDBenchInputTables.openUnitSignedSeed, unitT, SwiftBenchAcos.self)
+        case .atan: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchAtan.self)
+        case .sinpi: run(SIMDBenchInputTables.trigPoleSafeSeed, trigT, SwiftBenchSinpi.self)
+        case .cospi: run(SIMDBenchInputTables.trigPoleSafeSeed, trigT, SwiftBenchCospi.self)
+        case .tanpi: run(SIMDBenchInputTables.trigPoleSafeSeed, trigT, SwiftBenchTanpi.self)
+        case .abs: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchAbs.self)
+        case .cbrt: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchCbrt.self)
+        case .sign: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchSign.self)
+        case .fract: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchFract.self)
+        case .sinh: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchSinh.self)
+        case .cosh: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchCosh.self)
+        case .tanh: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchTanh.self)
+        case .asinh: run(SIMDBenchInputTables.boundedSignedSeed, boundedT, SwiftBenchAsinh.self)
+        case .acosh: run(SIMDBenchInputTables.aboveOneSeed, aboveOneT, SwiftBenchAcosh.self)
+        case .atanh: run(SIMDBenchInputTables.openUnitSignedSeed, unitT, SwiftBenchAtanh.self)
+        case .erf: run(SIMDBenchInputTables.erfSeed, erfT, SwiftBenchErf.self)
+        case .erfc: run(SIMDBenchInputTables.erfSeed, erfT, SwiftBenchErfc.self)
+        case .tgamma: run(SIMDBenchInputTables.gammaPoleSafeSeed, gammaT, SwiftBenchTgamma.self)
+        case .lgamma: run(SIMDBenchInputTables.gammaPoleSafeSeed, gammaT, SwiftBenchLgamma.self)
         }
     }
 
@@ -505,11 +505,12 @@ extension SIMDBenchRunner {
         _ op: SIMDBinaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
     ) -> SIMDBenchmarkOutcome {
         let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
-        let expT = SIMDBenchInputTables.expTable
-        let bT = SIMDBenchInputTables.binaryBTable
+        let boundedT = SIMDBenchInputTables.boundedSignedTable
+        let rhsT = SIMDBenchInputTables.binaryRhsTable
         func run<S: SIMDBenchBinaryKernel>(
-            a: SIMD8<Double> = SIMDBenchInputTables.expInput, b: SIMD8<Double> = SIMDBenchInputTables.minMaxB,
-            aT: [SIMD8<Double>] = expT, bT: [SIMD8<Double>] = bT,
+            a: SIMD8<Double> = SIMDBenchInputTables.boundedSignedSeed,
+            b: SIMD8<Double> = SIMDBenchInputTables.binaryRhsSeed,
+            aT: [SIMD8<Double>] = boundedT, bT: [SIMD8<Double>] = rhsT,
             _ s: S.Type
         ) -> SIMDBenchmarkOutcome {
             Self.runBinaryOp(op, spec: spec, aInit: a, bInit: b, aTable: aT, bTable: bT, as: V.self, swift: s)
@@ -517,13 +518,15 @@ extension SIMDBenchRunner {
         return switch op {
         case .pow:
             run(
-                a: SIMDBenchInputTables.powBase, b: SIMDBenchInputTables.powExp,
+                a: SIMDBenchInputTables.powBaseSeed, b: SIMDBenchInputTables.powExpSeed,
                 aT: SIMDBenchInputTables.powBaseTable, bT: SIMDBenchInputTables.powExpTable,
                 SwiftBenchPow.self
             )
 
         case .atan2:
-            run(a: SIMDBenchInputTables.trigInput, aT: SIMDBenchInputTables.trigTable, SwiftBenchAtan2.self)
+            run(
+                a: SIMDBenchInputTables.trigPoleSafeSeed, aT: SIMDBenchInputTables.trigPoleSafeTable,
+                SwiftBenchAtan2.self)
 
         case .hypot: run(SwiftBenchHypot.self)
         case .min: run(SwiftBenchMin.self)
@@ -575,7 +578,7 @@ extension SIMDBenchRunner {
         _ op: SIMDDualUnaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
     ) -> SIMDBenchmarkOutcome {
         let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
-        let trigT = SIMDBenchInputTables.trigTable
+        let trigT = SIMDBenchInputTables.trigPoleSafeTable
         return switch op {
         case .sincos: Self.runDualOp(op, spec: spec, table: trigT, as: V.self, swift: SwiftBenchSincos.self)
         case .sincospi: Self.runDualOp(op, spec: spec, table: trigT, as: V.self, swift: SwiftBenchSincospi.self)
@@ -591,7 +594,8 @@ extension SIMDBenchRunner {
         swift _: S.Type
     ) -> SIMDBenchmarkOutcome {
         let srcTable =
-            spec.mode == .divergent ? table : SIMDBenchInputTables.coherentTable(from: SIMDBenchInputTables.trigInput)
+            spec.mode == .divergent
+            ? table : SIMDBenchInputTables.coherentTable(from: SIMDBenchInputTables.trigPoleSafeSeed)
         let buf = V.tableFrom8(srcTable)
         let ref = Self.makeDualRefPlan(op, table: buf)
         let initPair = V.applyDualUnary(S.self, buf[0])
@@ -624,20 +628,19 @@ extension SIMDBenchRunner {
         _ op: SIMDTernaryOperation, mode: SIMDBenchMode, isQuick: Bool, as _: V.Type
     ) -> SIMDBenchmarkOutcome {
         let spec = WidthBenchSpec(op.rawValue, mode: mode, isQuick: isQuick)
-        let lo = SIMD8<Double>(repeating: -3.0)
-        let hi = SIMD8<Double>(repeating: 4.0)
-        let expT = SIMDBenchInputTables.expTable
-        let loT = SIMDBenchInputTables.ternaryLoTable
-        let hiT = SIMDBenchInputTables.ternaryHiTable
-        let tT = SIMDBenchInputTables.ternaryTTable
+        let boundedT = SIMDBenchInputTables.boundedSignedTable
+        let loT = SIMDBenchInputTables.rangeLoTable
+        let hiT = SIMDBenchInputTables.rangeHiTable
+        let tT = SIMDBenchInputTables.unitIntervalTable
         func run<S: SIMDBenchTernaryKernel>(
-            b: SIMD8<Double> = lo, c: SIMD8<Double> = hi,
+            b: SIMD8<Double> = SIMDBenchInputTables.rangeLoSeed,
+            c: SIMD8<Double> = SIMDBenchInputTables.rangeHiSeed,
             bT: [SIMD8<Double>] = loT, cT: [SIMD8<Double>] = hiT,
             _ s: S.Type
         ) -> SIMDBenchmarkOutcome {
             Self.runTernaryOp(
-                op, spec: spec, inputs: (SIMDBenchInputTables.expInput, b, c), tables: (expT, bT, cT), as: V.self,
-                swift: s
+                op, spec: spec, inputs: (SIMDBenchInputTables.boundedSignedSeed, b, c), tables: (boundedT, bT, cT),
+                as: V.self, swift: s
             )
         }
         return switch op {
@@ -646,8 +649,8 @@ extension SIMDBenchRunner {
 
         case .mix:
             run(
-                b: SIMDBenchInputTables.minMaxB, c: SIMDBenchInputTables.unitTurns,
-                bT: SIMDBenchInputTables.binaryBTable, cT: tT,
+                b: SIMDBenchInputTables.binaryRhsSeed, c: SIMDBenchInputTables.unitIntervalSeed,
+                bT: SIMDBenchInputTables.binaryRhsTable, cT: tT,
                 SwiftBenchMix.self
             )
 
