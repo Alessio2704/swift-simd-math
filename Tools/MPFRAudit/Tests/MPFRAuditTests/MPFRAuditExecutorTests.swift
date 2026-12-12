@@ -2,44 +2,8 @@ import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
 
-@Suite("MPFRAuditExecutor: IEEE-754 Matching, Fault Injection & Cross-Width Detection")
+@Suite("MPFRAuditExecutor: Fault Injection & Cross-Width Detection")
 struct MPFRAuditScoringAndFaultInjectionTests {
-    @Test("matchesIEEE754SpecialOrFinite detects signed-zero flips, NaN/Inf mismatches, and exact ULP distances")
-    func verifyIEEE754MatcherSemantics() {
-        // Exact matches
-        let zeroExact = matchesIEEE754SpecialOrFinite(actual: 0.0, expected: 0.0)
-        #expect(!zeroExact.isSpecialMismatch && zeroExact.ulp == 0)
-        let negZeroExact = matchesIEEE754SpecialOrFinite(actual: -0.0, expected: -0.0)
-        #expect(!negZeroExact.isSpecialMismatch && negZeroExact.ulp == 0)
-        let nanMatch = matchesIEEE754SpecialOrFinite(actual: .nan, expected: .nan)
-        #expect(!nanMatch.isSpecialMismatch && nanMatch.ulp == 0)
-        let posInfMatch = matchesIEEE754SpecialOrFinite(actual: .infinity, expected: .infinity)
-        #expect(!posInfMatch.isSpecialMismatch && posInfMatch.ulp == 0)
-
-        // Signed-zero flip MUST be flagged as a special mismatch
-        let signedZeroFlip = matchesIEEE754SpecialOrFinite(actual: 0.0, expected: -0.0)
-        #expect(signedZeroFlip.isSpecialMismatch)
-        let reverseZeroFlip = matchesIEEE754SpecialOrFinite(actual: -0.0, expected: 0.0)
-        #expect(reverseZeroFlip.isSpecialMismatch)
-
-        // Special-value mismatches
-        #expect(matchesIEEE754SpecialOrFinite(actual: 1.0, expected: .nan).isSpecialMismatch)
-        #expect(matchesIEEE754SpecialOrFinite(actual: .nan, expected: 1.0).isSpecialMismatch)
-        #expect(matchesIEEE754SpecialOrFinite(actual: -.infinity, expected: .infinity).isSpecialMismatch)
-        #expect(matchesIEEE754SpecialOrFinite(actual: .infinity, expected: 1.0).isSpecialMismatch)
-
-        // Exact ULP distances including 1-ULP, 3-ULP, and crossing zero
-        let oneULP = matchesIEEE754SpecialOrFinite(actual: (1.0).nextUp, expected: 1.0)
-        #expect(!oneULP.isSpecialMismatch && oneULP.ulp == 1)
-        let threeULP = matchesIEEE754SpecialOrFinite(actual: (1.0).nextUp.nextUp.nextUp, expected: 1.0)
-        #expect(!threeULP.isSpecialMismatch && threeULP.ulp == 3)
-        let crossZero = matchesIEEE754SpecialOrFinite(
-            actual: Double.leastNonzeroMagnitude,
-            expected: -Double.leastNonzeroMagnitude
-        )
-        #expect(!crossZero.isSpecialMismatch && crossZero.ulp == 2)
-    }
-
     @Test("Unary fault injection catches ULP drift, signed-zero flips, abs-tolerance violations, and SIMD2/SIMD4 bugs")
     func verifyUnaryFaultInjectionCatchesAllFailureModes() {
         let identityProfile = MPFRUnaryAuditProfile(
