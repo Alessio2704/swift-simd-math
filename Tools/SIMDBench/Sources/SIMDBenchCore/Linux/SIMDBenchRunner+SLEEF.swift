@@ -117,7 +117,7 @@
             as _: V.Type
         ) -> SIMDBenchRefPlan<V> {
             let lanes = V.benchWidth.laneCount
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let mask = Int64(SIMDBenchInputTables.tableMask)
             let refInit = Self.measureCBuf(lanes: lanes, iters: 1, mask: mask, flat: flat, cLoop: cLoop, as: V.self).0
             return SIMDBenchRefPlan(
                 baseline: baseline,
@@ -138,7 +138,7 @@
             as _: V.Type
         ) -> SIMDBenchRefPlan<V> {
             let lanes = V.benchWidth.laneCount
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let mask = Int64(SIMDBenchInputTables.tableMask)
             let refInit = Self.measureCBufBinary(
                 lanes: lanes, iters: 1, mask: mask, aFlat: aFlat, bFlat: bFlat, cLoop: cLoop, as: V.self
             ).0
@@ -164,7 +164,7 @@
             as _: V.Type
         ) -> SIMDBenchRefPlan<V> {
             let lanes = V.benchWidth.laneCount
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let mask = Int64(SIMDBenchInputTables.tableMask)
             let refInit = Self.measureCBufTernary(
                 lanes: lanes, iters: 1, mask: mask, aFlat: aFlat, bFlat: bFlat, cFlat: cFlat, cLoop: cLoop, as: V.self
             ).0
@@ -189,7 +189,7 @@
             as _: V.Type
         ) -> SIMDBenchDualRefPlan<V> {
             let lanes = V.benchWidth.laneCount
-            let mask = Int64(SIMDBenchDivergentTables.tableMask)
+            let mask = Int64(SIMDBenchInputTables.tableMask)
             let refInit = Self.measureCBufDual(lanes: lanes, iters: 1, mask: mask, flat: flat, cLoop: cLoop, as: V.self)
                 .0
             return SIMDBenchDualRefPlan(

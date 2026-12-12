@@ -1,0 +1,174 @@
+import Foundation
+import SwiftSIMDMathTestSupport
+
+enum SIMDBenchInputTables {
+    private static let tableCount = 1024
+    static let tableMask = 1023
+
+    static let expInput = SIMD8<Double>(-8.5, -3.2, -0.7, 0.1, 0.9, 2.4, 5.1, 11.3)
+    static let logInput = SIMD8<Double>(0.01, 0.3, 0.9, 1.3, 1.7, 4.2, 18.5, 250.0)
+    static let trigInput = SIMD8<Double>(-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5)
+    static let unitTurns = SIMD8<Double>(0.05, 0.18, 0.31, 0.44, 0.57, 0.69, 0.82, 0.94)
+    static let powBase = SIMD8<Double>(0.25, 0.7, 1.3, 2.1, 3.5, 5.0, 8.2, 14.0)
+    static let powExp = SIMD8<Double>(-2.3, -0.5, 0.25, 0.5, 1.5, 2.0, 2.5, 3.0)
+    static let minMaxB = SIMD8<Double>(-4.0, 1.0, -1.0, 0.5, -0.5, 3.0, -2.0, 8.0)
+    static let unitSigned = SIMD8<Double>(-0.92, -0.63, -0.31, -0.08, 0.12, 0.37, 0.68, 0.91)
+    static let acoshInput = SIMD8<Double>(1.05, 1.3, 1.8, 2.7, 4.5, 9.2, 24.0, 110.0)
+    static let erfInput = SIMD8<Double>(-2.6, -1.3, -0.5, -0.1, 0.2, 0.6, 1.4, 2.9)
+    static let gammaInput = SIMD8<Double>(0.7, 1.2, 1.8, 2.6, 3.9, 5.4, 7.2, 12.5)
+
+    private static func nextUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
+        lo + (hi - lo) * rng.nextUnitDouble()
+    }
+
+    private static func nextSigned(_ rng: inout DeterministicSplitMix64, _ mag: Double) -> Double {
+        (rng.nextUInt64() & 1) == 0 ? Self.nextUniform(&rng, 0.0, mag) : -Self.nextUniform(&rng, 0.0, mag)
+    }
+
+    private static func nextLogUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
+        Foundation.exp(Self.nextUniform(&rng, Foundation.log(lo), Foundation.log(hi)))
+    }
+
+    private static func buildTable(
+        seed: UInt64,
+        laneGen: (inout DeterministicSplitMix64, Int) -> Double
+    ) -> [SIMD8<Double>] {
+        var rng = DeterministicSplitMix64(seed: seed)
+        var table: [SIMD8<Double>] = []
+        table.reserveCapacity(tableCount)
+        for idx in 0..<tableCount {
+            var v = SIMD8<Double>.zero
+            for lane in 0..<8 {
+                v[lane] = laneGen(&rng, idx &* 8 &+ lane)
+            }
+            table.append(v)
+        }
+        return table
+    }
+
+    static let expTable: [SIMD8<Double>] = Self.buildTable(seed: 0x1111_2222_3333_4444) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 25.0)
+        default: Self.nextSigned(&rng, 100.0)
+        }
+    }
+
+    static let logTable: [SIMD8<Double>] = Self.buildTable(seed: 0x2222_3333_4444_5555) { rng, _ in
+        switch rng.nextUInt64() % 3 {
+        case 0: Self.nextUniform(&rng, 0.5, 2.0)
+        case 1: Self.nextLogUniform(&rng, 1.0e-6, 1.0e6)
+        default: Self.nextLogUniform(&rng, 1.0e-100, 1.0e100)
+        }
+    }
+
+    static let unitSignedTable: [SIMD8<Double>] = Self.buildTable(seed: 0x3333_4444_5555_6666) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: return Self.nextSigned(&rng, 1.0e-4)
+        case 1: return Self.nextSigned(&rng, 0.25)
+        case 2: return Self.nextSigned(&rng, 0.85)
+
+        default:
+            let sign = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+            return sign * Self.nextUniform(&rng, 0.85, 0.9999)
+        }
+    }
+
+    static let trigTable: [SIMD8<Double>] = Self.buildTable(seed: 0x4444_5555_6666_7777) { rng, _ in
+        let raw: Double =
+            switch rng.nextUInt64() & 3 {
+            case 0: Self.nextSigned(&rng, 0.78)
+            case 1: Self.nextSigned(&rng, 10.0)
+            case 2: Self.nextSigned(&rng, 1.0e4)
+            default: Self.nextSigned(&rng, 1.0e5)
+            }
+        // Keep lanes clear of half-integer poles (tanpi) and odd pi/2 multiples (tan).
+        let distHalf = Swift.abs(raw - (raw - 0.5).rounded() - 0.5)
+        let kPi = (raw / (.pi * 0.5)).rounded()
+        let distPiHalf =
+            Swift.abs(kPi).truncatingRemainder(dividingBy: 2.0) == 1.0
+            ? Swift.abs(raw - kPi * (.pi * 0.5)) : 1.0
+        if distHalf < 0.05 || distPiHalf < 0.05 {
+            return raw + 0.13
+        }
+        return raw
+    }
+
+    static let acoshTable: [SIMD8<Double>] = Self.buildTable(seed: 0x5555_6666_7777_8888) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextUniform(&rng, 1.0001, 1.5)
+        case 1: Self.nextUniform(&rng, 1.5, 10.0)
+        case 2: Self.nextLogUniform(&rng, 10.0, 1.0e4)
+        default: Self.nextLogUniform(&rng, 1.0e4, 1.0e10)
+        }
+    }
+
+    static let erfTable: [SIMD8<Double>] = Self.buildTable(seed: 0x6666_7777_8888_9999) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: return Self.nextSigned(&rng, 0.85)
+        case 1: return Self.nextSigned(&rng, 4.0)
+
+        case 2:
+            let sign = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+            return sign * Self.nextUniform(&rng, 4.0, 12.0)
+
+        default: return Self.nextUniform(&rng, 12.0, 26.8)
+        }
+    }
+
+    static let gammaTable: [SIMD8<Double>] = Self.buildTable(seed: 0x7777_8888_9999_AAAA) { rng, _ in
+        switch rng.nextUInt64() % 5 {
+        case 0:
+            let k = Double((rng.nextUInt64() % 4) + 1)
+            return -(k - Self.nextUniform(&rng, 0.12, 0.88))
+
+        case 1: return Self.nextUniform(&rng, 0.15, 1.0)
+        case 2: return Self.nextUniform(&rng, 1.0, 3.0)
+        case 3: return Self.nextUniform(&rng, 3.0, 12.0)
+        default: return Self.nextUniform(&rng, 12.0, 100.0)
+        }
+    }
+
+    static let powBaseTable: [SIMD8<Double>] = Self.buildTable(seed: 0x8888_9999_AAAA_BBBB) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextUniform(&rng, 0.05, 0.95)
+        case 1: Self.nextUniform(&rng, 0.95, 1.05)
+        case 2: Self.nextUniform(&rng, 1.05, 8.0)
+        default: Self.nextUniform(&rng, 8.0, 50.0)
+        }
+    }
+
+    static let powExpTable: [SIMD8<Double>] = Self.buildTable(seed: 0x9999_AAAA_BBBB_CCCC) { rng, _ in
+        Self.nextSigned(&rng, 8.0)
+    }
+
+    static let binaryBTable: [SIMD8<Double>] = Self.buildTable(seed: 0xAAAA_BBBB_CCCC_DDDD) { rng, _ in
+        Self.nextSigned(&rng, 50.0)
+    }
+
+    static let ternaryLoTable: [SIMD8<Double>] = Self.buildTable(seed: 0xBBBB_CCCC_DDDD_EEEE) { rng, _ in
+        Self.nextUniform(&rng, -10.0, 0.0)
+    }
+
+    static let ternaryHiTable: [SIMD8<Double>] = Self.buildTable(seed: 0xCCCC_DDDD_EEEE_FFFF) { rng, i in
+        ternaryLoTable[i >> 3][i & 7] + Self.nextUniform(&rng, 1.0, 20.0)
+    }
+
+    static let ternaryTTable: [SIMD8<Double>] = Self.buildTable(seed: 0xDDDD_EEEE_FFFF_0000) { rng, _ in
+        rng.nextUnitDouble()
+    }
+
+    static func coherentTable(from initV: SIMD8<Double>) -> [SIMD8<Double>] {
+        var table: [SIMD8<Double>] = []
+        table.reserveCapacity(tableCount)
+        for idx in 0..<tableCount {
+            table.append(initV + SIMD8<Double>(repeating: Double(idx) * 1.0e-9))
+        }
+        return table
+    }
+
+    static func constantTable(from value: SIMD8<Double>) -> [SIMD8<Double>] {
+        [SIMD8<Double>](repeating: value, count: tableCount)
+    }
+}
