@@ -127,9 +127,175 @@ struct SIMDMathCatalogCoverageTests {
             "Catalog enum cases missing public static func definitions in Sources/SwiftSIMDMath: \(missingFromSources)"
         )
     }
+
+    @Test("Every operation's coldPathContract matches source branch structure and criticalAnchors")
+    func verifyColdPathContractsMatchSourcesAndAnchors() throws {
+        let sourcesDir = Self.swiftSIMDMathSourcesDirectory()
+        let swiftFiles = Self.collectSwiftSourceFiles(in: sourcesDir)
+        let discovery = try Self.discoverBranchedOperations(in: swiftFiles)
+
+        for category in SIMDOperationCategory.allCases {
+            switch category {
+            case .unary:
+                for op in SIMDUnaryOperation.allCases {
+                    Self.verifyColdContract(
+                        name: op.rawValue, contract: op.coldPathContract,
+                        anchors: op.criticalAnchors,
+                        branchedOpsInSource: discovery.branchedOps,
+                        coldHelperOpsInSource: discovery.coldHelperOps
+                    )
+                }
+
+            case .binary:
+                for op in SIMDBinaryOperation.allCases {
+                    Self.verifyColdContract(
+                        name: op.rawValue, contract: op.coldPathContract,
+                        anchors: op.criticalAnchors,
+                        branchedOpsInSource: discovery.branchedOps,
+                        coldHelperOpsInSource: discovery.coldHelperOps
+                    )
+                }
+
+            case .ternary:
+                for op in SIMDTernaryOperation.allCases {
+                    Self.verifyColdContract(
+                        name: op.rawValue, contract: op.coldPathContract,
+                        anchors: op.criticalAnchors,
+                        branchedOpsInSource: discovery.branchedOps,
+                        coldHelperOpsInSource: discovery.coldHelperOps
+                    )
+                }
+
+            case .dualUnary:
+                for op in SIMDDualUnaryOperation.allCases {
+                    Self.verifyColdContract(
+                        name: op.rawValue, contract: op.coldPathContract,
+                        anchors: op.criticalAnchors,
+                        branchedOpsInSource: discovery.branchedOps,
+                        coldHelperOpsInSource: discovery.coldHelperOps
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyColdContract<Input>(
+        name: String,
+        contract: SIMDColdPathContract<Input>,
+        anchors: [Input],
+        branchedOpsInSource: Set<String>,
+        coldHelperOpsInSource: Set<String>
+    ) {
+        if branchedOpsInSource.contains(name) {
+            #expect(
+                !contract.isBranchless,
+                "Operation '\(name)' contains a cold/regime branch in Sources/SwiftSIMDMath and cannot be .branchless"
+            )
+        } else {
+            #expect(
+                contract.isBranchless,
+                "Operation '\(name)' has no cold/regime branch in Sources/SwiftSIMDMath and should be .branchless"
+            )
+        }
+        if case .finiteRegimes = contract {
+            let regimes = contract.allFiniteRegimes
+            #expect(!regimes.isEmpty, "Operation '\(name)' finiteRegimes must not be empty")
+            if coldHelperOpsInSource.contains(name) {
+                #expect(
+                    !contract.coldRegimes.isEmpty,
+                    "Operation '\(name)' defines a *Cold helper and must declare at least one cold regime"
+                )
+            }
+            for predicate in regimes {
+                #expect(!predicate.name.isEmpty, "Operation '\(name)' cold-path predicate must be named")
+                let matched = anchors.contains { predicate.matches($0) }
+                #expect(
+                    matched,
+                    "Operation '\(name)' cold-path predicate '\(predicate.name)' did not match any criticalAnchor"
+                )
+            }
+        }
+    }
 }
 
 extension SIMDMathCatalogCoverageTests {
+    private static func discoverBranchedOperations(
+        in files: [URL]
+    ) throws -> (branchedOps: Set<String>, coldHelperOps: Set<String>) {
+        let coldHelperRegex = try NSRegularExpression(pattern: #"static\s+func\s+([A-Za-z_][A-Za-z0-9_]*)Cold\s*\("#)
+        let publicFuncRegex = try NSRegularExpression(
+            pattern: #"(?:public\s+static|static\s+public|public)\s+func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\("#
+        )
+        let callRegex = try NSRegularExpression(pattern: #"([A-Za-z_][A-Za-z0-9_]*)\s*\("#)
+
+        var coldHelperOps: Set<String> = []
+        var branchedOps: Set<String> = []
+        var calleesByOp: [String: Set<String>] = [:]
+
+        for file in files {
+            let stripped = try Self.stripComments(from: String(contentsOf: file, encoding: .utf8))
+            let nsText = stripped as NSString
+            let fullRange = NSRange(location: 0, length: nsText.length)
+
+            for match in coldHelperRegex.matches(in: stripped, range: fullRange) {
+                let opName = nsText.substring(with: match.range(at: 1))
+                coldHelperOps.insert(opName)
+                branchedOps.insert(opName)
+            }
+
+            for match in publicFuncRegex.matches(in: stripped, range: fullRange) {
+                let opName = nsText.substring(with: match.range(at: 1))
+                guard let body = Self.extractBraceBody(in: nsText, startingAfter: match.range.upperBound) else {
+                    continue
+                }
+                if body.contains("_slowPath") || body.contains("if any(") || body.contains("if !all(") {
+                    branchedOps.insert(opName)
+                }
+                let nsBody = body as NSString
+                let bodyRange = NSRange(location: 0, length: nsBody.length)
+                var callees = calleesByOp[opName] ?? []
+                for callMatch in callRegex.matches(in: body, range: bodyRange) {
+                    let callee = nsBody.substring(with: callMatch.range(at: 1))
+                    if callee != opName { callees.insert(callee) }
+                }
+                calleesByOp[opName] = callees
+            }
+        }
+
+        var changed = true
+        while changed {
+            changed = false
+            for (opName, callees) in calleesByOp where !branchedOps.contains(opName) {
+                if !callees.isDisjoint(with: branchedOps) {
+                    branchedOps.insert(opName)
+                    changed = true
+                }
+            }
+        }
+        return (branchedOps: branchedOps, coldHelperOps: coldHelperOps)
+    }
+
+    private static func extractBraceBody(in nsText: NSString, startingAfter offset: Int) -> String? {
+        let searchRange = NSRange(location: offset, length: nsText.length - offset)
+        let openRange = nsText.range(of: "{", options: [], range: searchRange)
+        guard openRange.location != NSNotFound else { return nil }
+        var depth = 0
+        var idx = openRange.location
+        while idx < nsText.length {
+            let ch = nsText.character(at: idx)
+            if ch == 0x7B {
+                depth += 1
+            } else if ch == 0x7D {
+                depth -= 1
+                if depth == 0 {
+                    return nsText.substring(
+                        with: NSRange(location: openRange.location, length: idx - openRange.location + 1))
+                }
+            }
+            idx += 1
+        }
+        return nil
+    }
     private static func catalogNames(for category: SIMDOperationCategory) -> Set<String> {
         switch category {
         case .unary: Set(SIMDUnaryOperation.allCases.map(\.rawValue))

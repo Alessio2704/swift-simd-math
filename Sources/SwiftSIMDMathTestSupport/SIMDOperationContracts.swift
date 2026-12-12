@@ -1,3 +1,5 @@
+import SwiftSIMDMath
+
 // MARK: - Shared Domain & Codomain Contracts
 
 /// Mathematical domain of a unary operation over finite `Double` inputs.
@@ -55,6 +57,46 @@ public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
     public init(absThreshold: Double, absTolerance: Double) {
         self.absThreshold = absThreshold
         self.absTolerance = absTolerance
+    }
+}
+
+/// Named input predicate identifying a distinct numerical regime or cold path.
+public struct SIMDColdPathPredicate<Input>: Sendable {
+    public let name: String
+    private let matcher: @Sendable (Input) -> Bool
+
+    public init(_ name: String, matches: @escaping @Sendable (Input) -> Bool) {
+        self.name = name
+        self.matcher = matches
+    }
+
+    public func matches(_ input: Input) -> Bool {
+        matcher(input)
+    }
+}
+
+/// Compile-time exhaustive cold-path classification for an operation.
+public enum SIMDColdPathContract<Input>: Sendable {
+    /// Purely branchless implementation with no cold-path branch.
+    case branchless
+    /// Cold path exists only for non-finite or accumulator-overflowing outputs (`±Inf`, `NaN`, or `>= 1e307`).
+    case nonFiniteOrOverflowOnly
+    /// Finite, accumulator-safe cold and/or fast piecewise regimes that divergent benchmark tables must cover.
+    case finiteRegimes(cold: [SIMDColdPathPredicate<Input>] = [], fast: [SIMDColdPathPredicate<Input>] = [])
+
+    public var isBranchless: Bool {
+        if case .branchless = self { return true }
+        return false
+    }
+
+    public var coldRegimes: [SIMDColdPathPredicate<Input>] {
+        if case .finiteRegimes(let cold, _) = self { return cold }
+        return []
+    }
+
+    public var allFiniteRegimes: [SIMDColdPathPredicate<Input>] {
+        if case let .finiteRegimes(cold, fast) = self { return cold + fast }
+        return []
     }
 }
 
@@ -256,6 +298,90 @@ extension SIMDUnaryOperation {
             [-100.5, -10.5, -2.7467848223885483, -1.5, -0.5, 0.5, 1.0, 1.5, 2.0, 8.0, 1.0e100]
         }
     }
+
+    public var coldPathContract: SIMDColdPathContract<Double> {
+        switch self {
+        case .exp, .expm1:
+            .finiteRegimes(cold: [.init("expCold(|x| >= 708)") { Swift.abs($0) >= 708.0 }])
+
+        case .exp2:
+            .finiteRegimes(cold: [.init("exp2Cold(|x| >= 1022)") { Swift.abs($0) >= 1022.0 }])
+
+        case .exp10:
+            .finiteRegimes(cold: [.init("exp10Cold(|x| >= 307)") { Swift.abs($0) >= 307.0 }])
+
+        case .log, .log2, .log10:
+            .finiteRegimes(cold: [
+                .init("logCold(subnormal)") { $0 > 0.0 && $0 < Double.leastNormalMagnitude }
+            ])
+
+        case .log1p, .sinh, .cosh, .atanh:
+            .nonFiniteOrOverflowOnly
+
+        case .sin, .cos, .tan:
+            .finiteRegimes(cold: [.init("payneHanek(|x| >= 2^19)") { Swift.abs($0) >= 524_288.0 }])
+
+        case .sinpi, .cospi:
+            .finiteRegimes(cold: [.init("piTrigCold(|x| >= 2^51)") { Swift.abs($0) >= 0x1.0p51 }])
+
+        case .tanpi:
+            .finiteRegimes(cold: [.init("tanpiCold(|x| >= 2^50)") { Swift.abs($0) >= 0x1.0p50 }])
+
+        case .cbrt:
+            .finiteRegimes(cold: [
+                .init("cbrtCold(subnormal)") { x in
+                    let ax = Swift.abs(x)
+                    return ax > 0.0 && ax < Double.leastNormalMagnitude
+                }
+            ])
+
+        case .tanh:
+            .finiteRegimes(cold: [.init("tanhCold(|x| >= 352)") { Swift.abs($0) >= 352.0 }])
+
+        case .asinh:
+            .finiteRegimes(cold: [.init("asinhCold(|x| >= 2^28)") { Swift.abs($0) >= 0x1.0p28 }])
+
+        case .acosh:
+            .finiteRegimes(cold: [.init("acoshCold(x >= 2^28)") { $0 >= 0x1.0p28 }])
+
+        case .erf:
+            .finiteRegimes(fast: [
+                .init("small(|x| < 0.84375)") { Swift.abs($0) < 0.84375 },
+                .init("mid(0.84375 <= |x| < 6)") { x in
+                    let a = Swift.abs(x)
+                    return a >= 0.84375 && a < 6.0
+                },
+                .init("asymptotic(|x| >= 6)") { Swift.abs($0) >= 6.0 }
+            ])
+
+        case .erfc:
+            .finiteRegimes(
+                cold: [.init("subnormalTail(26.5 <= x < 27.35)") { $0 >= 26.5 && $0 < 27.35 }],
+                fast: [
+                    .init("small(|x| < 0.84)") { Swift.abs($0) < 0.84 },
+                    .init("tail(0.84 <= x < 27.35)") { $0 >= 0.84 && $0 < 27.35 }
+                ]
+            )
+
+        case .tgamma:
+            .finiteRegimes(
+                cold: [.init("tgammaCold(x < 0.5)") { $0 < 0.5 }],
+                fast: [.init("fastPositive(0.5 <= x <= 171.624)") { $0 >= 0.5 && $0 <= 171.624 }]
+            )
+
+        case .lgamma:
+            .finiteRegimes(
+                cold: [.init("lgammaCold(x <= 0)") { $0 <= 0.0 }],
+                fast: [
+                    .init("fastSmall(0 < x < 8)") { $0 > 0.0 && $0 < 8.0 },
+                    .init("fastStirling(x >= 8)") { $0 >= 8.0 }
+                ]
+            )
+
+        case .asin, .acos, .atan, .abs, .sign, .fract:
+            .branchless
+        }
+    }
 }
 
 // MARK: - Compile-Time Exhaustive Multi-Arity Operation Contracts (Zero default: Branches)
@@ -316,6 +442,43 @@ extension SIMDBinaryOperation {
             [(1.0.nextDown, 1.0), (1.0, 1.0), (1.0.nextUp, 1.0), (-0.0, 0.0), (.nan, 0.0)]
         }
     }
+
+    public var coldPathContract: SIMDColdPathContract<(Double, Double)> {
+        switch self {
+        case .pow:
+            .finiteRegimes(cold: [
+                .init("powColdBase(x <= 0 or subnormal)") { x, _ in
+                    x <= 0.0 || x < Double.leastNormalMagnitude
+                },
+                .init("powColdScale(|y*log2(x)| >= 1021)") { x, y in
+                    x > 0.0 && Swift.abs(y * SIMDMath.log2(x)) >= 1021.0
+                }
+            ])
+
+        case .atan2:
+            .finiteRegimes(cold: [
+                .init("atan2Cold(subnormal or >= 2^1021)") { y, x in
+                    let ay = Swift.abs(y)
+                    let ax = Swift.abs(x)
+                    return ay < Double.leastNormalMagnitude || ax < Double.leastNormalMagnitude
+                        || ay >= 0x1.0p1021 || ax >= 0x1.0p1021
+                }
+            ])
+
+        case .hypot:
+            .finiteRegimes(cold: [
+                .init("hypotColdSmall(max < 2^-450)") { x, y in
+                    Swift.max(Swift.abs(x), Swift.abs(y)) < 0x1.0p-450
+                },
+                .init("hypotColdLarge(max >= 2^500)") { x, y in
+                    Swift.max(Swift.abs(x), Swift.abs(y)) >= 0x1.0p500
+                }
+            ])
+
+        case .min, .max, .minimum, .maximum, .step:
+            .branchless
+        }
+    }
 }
 
 extension SIMDTernaryOperation {
@@ -350,6 +513,13 @@ extension SIMDTernaryOperation {
             [(-1.0, 0.0, 1.0), (0.25, 0.0, 1.0), (0.5, 0.0, 1.0), (2.0, 0.0, 1.0)]
         }
     }
+
+    public var coldPathContract: SIMDColdPathContract<(Double, Double, Double)> {
+        switch self {
+        case .clamp, .clampPropagating, .mix, .smoothstep:
+            .branchless
+        }
+    }
 }
 
 extension SIMDDualUnaryOperation {
@@ -375,6 +545,16 @@ extension SIMDDualUnaryOperation {
         switch self {
         case .sincos: SIMDDomainSamplers.trigCriticalAnchors
         case .sincospi: SIMDDomainSamplers.piTrigCriticalAnchors
+        }
+    }
+
+    public var coldPathContract: SIMDColdPathContract<Double> {
+        switch self {
+        case .sincos:
+            .finiteRegimes(cold: [.init("payneHanek(|x| >= 2^19)") { Swift.abs($0) >= 524_288.0 }])
+
+        case .sincospi:
+            .finiteRegimes(cold: [.init("sincospiCold(|x| >= 2^50)") { Swift.abs($0) >= 0x1.0p50 }])
         }
     }
 }

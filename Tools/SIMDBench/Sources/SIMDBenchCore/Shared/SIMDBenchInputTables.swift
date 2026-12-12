@@ -6,7 +6,7 @@ import SwiftSIMDMathTestSupport
 /// - `*Seed`: single starting `SIMD8<Double>` vectors expanded by `coherentTable(from:)` with `+ idx * 1e-9`
 ///   perturbations for `.coherent` fast-path sweeps.
 /// - `*Table`: pre-built 1,024-vector arrays generated via `DeterministicSplitMix64` where each lane independently
-///   samples multiple numerical regimes for `.divergent` mixed-path benchmarks.
+///   samples multiple numerical regimes (including every finite cold path) for `.divergent` mixed-path benchmarks.
 enum SIMDBenchInputTables {
     private static let tableCount = 1024
     static let tableMask = 1023
@@ -27,16 +27,24 @@ enum SIMDBenchInputTables {
     static let rangeLoSeed = SIMD8<Double>(repeating: -3.0)
     static let rangeHiSeed = SIMD8<Double>(repeating: 4.0)
 
+    private static func nextSign(_ rng: inout DeterministicSplitMix64) -> Double {
+        (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+    }
+
     private static func nextUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
         lo + (hi - lo) * rng.nextUnitDouble()
     }
 
     private static func nextSigned(_ rng: inout DeterministicSplitMix64, _ mag: Double) -> Double {
-        (rng.nextUInt64() & 1) == 0 ? Self.nextUniform(&rng, 0.0, mag) : -Self.nextUniform(&rng, 0.0, mag)
+        Self.nextSign(&rng) * Self.nextUniform(&rng, 0.0, mag)
     }
 
     private static func nextLogUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
         Foundation.exp(Self.nextUniform(&rng, Foundation.log(lo), Foundation.log(hi)))
+    }
+
+    private static func nextSubnormal(_ rng: inout DeterministicSplitMix64) -> Double {
+        rng.nextFiniteDouble(exponent: -1023 - Int(rng.nextUInt64() % 50))
     }
 
     private static func buildDivergentTable(
@@ -56,8 +64,21 @@ enum SIMDBenchInputTables {
         return table
     }
 
-    // MARK: - Divergent Mode 1,024-Vector Tables (*Table)
+    // MARK: - Coherent Table Builder
 
+    static func coherentTable(from initV: SIMD8<Double>) -> [SIMD8<Double>] {
+        var table: [SIMD8<Double>] = []
+        table.reserveCapacity(tableCount)
+        for idx in 0..<tableCount {
+            table.append(initV + SIMD8<Double>(repeating: Double(idx) * 1.0e-9))
+        }
+        return table
+    }
+}
+
+// MARK: - Divergent Mode 1,024-Vector Tables (*Table)
+
+extension SIMDBenchInputTables {
     static let boundedSignedTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1111_2222_3333_4444) { rng, _ in
         switch rng.nextUInt64() & 3 {
         case 0: Self.nextSigned(&rng, 0.25)
@@ -67,23 +88,75 @@ enum SIMDBenchInputTables {
         }
     }
 
+    static let expColdTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1212_2323_3434_4545) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 25.0)
+        default: Self.nextUniform(&rng, -745.0, -708.0)
+        }
+    }
+
+    static let exp2Table: [SIMD8<Double>] = Self.buildDivergentTable(0x1313_2424_3535_4646) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 25.0)
+        default: Self.nextUniform(&rng, -1074.0, -1022.0)
+        }
+    }
+
+    static let exp10Table: [SIMD8<Double>] = Self.buildDivergentTable(0x1414_2525_3636_4747) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 25.0)
+        default: Self.nextUniform(&rng, -323.0, -307.0)
+        }
+    }
+
+    static let tanhTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1515_2626_3737_4848) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 25.0)
+        default: Self.nextSign(&rng) * Self.nextUniform(&rng, 352.0, 1000.0)
+        }
+    }
+
+    static let asinhTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1616_2727_3838_4949) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 100.0)
+        default: Self.nextSign(&rng) * Self.nextLogUniform(&rng, 3.0e8, 1.0e12)
+        }
+    }
+
+    static let cbrtTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1717_2828_3939_4A4A) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: Self.nextSigned(&rng, 0.25)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSigned(&rng, 100.0)
+        default: Self.nextSign(&rng) * Self.nextSubnormal(&rng)
+        }
+    }
+
     static let positiveRealTable: [SIMD8<Double>] = Self.buildDivergentTable(0x2222_3333_4444_5555) { rng, _ in
-        switch rng.nextUInt64() % 3 {
+        switch rng.nextUInt64() & 3 {
         case 0: Self.nextUniform(&rng, 0.5, 2.0)
         case 1: Self.nextLogUniform(&rng, 1.0e-6, 1.0e6)
-        default: Self.nextLogUniform(&rng, 1.0e-100, 1.0e100)
+        case 2: Self.nextLogUniform(&rng, 1.0e-100, 1.0e100)
+        default: Self.nextSubnormal(&rng)
         }
     }
 
     static let openUnitSignedTable: [SIMD8<Double>] = Self.buildDivergentTable(0x3333_4444_5555_6666) { rng, _ in
         switch rng.nextUInt64() & 3 {
-        case 0: return Self.nextSigned(&rng, 1.0e-4)
-        case 1: return Self.nextSigned(&rng, 0.25)
-        case 2: return Self.nextSigned(&rng, 0.85)
-
-        default:
-            let sign = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
-            return sign * Self.nextUniform(&rng, 0.85, 0.9999)
+        case 0: Self.nextSigned(&rng, 1.0e-4)
+        case 1: Self.nextSigned(&rng, 0.25)
+        case 2: Self.nextSigned(&rng, 0.85)
+        default: Self.nextSign(&rng) * Self.nextUniform(&rng, 0.85, 0.9999)
         }
     }
 
@@ -93,18 +166,28 @@ enum SIMDBenchInputTables {
             case 0: Self.nextSigned(&rng, 0.78)
             case 1: Self.nextSigned(&rng, 10.0)
             case 2: Self.nextSigned(&rng, 1.0e4)
-            default: Self.nextSigned(&rng, 1.0e5)
+            default: Self.nextSign(&rng) * Self.nextLogUniform(&rng, 5.5e5, 1.0e7)
             }
-        // Keep lanes clear of half-integer poles (tanpi) and odd pi/2 multiples (tan).
-        let distHalf = Swift.abs(raw - (raw - 0.5).rounded() - 0.5)
         let kPi = (raw / (.pi * 0.5)).rounded()
         let distPiHalf =
             Swift.abs(kPi).truncatingRemainder(dividingBy: 2.0) == 1.0
             ? Swift.abs(raw - kPi * (.pi * 0.5)) : 1.0
-        if distHalf < 0.05 || distPiHalf < 0.05 {
-            return raw + 0.13
+        return distPiHalf < 0.05 ? raw + 0.13 : raw
+    }
+
+    static let piTrigPoleSafeTable: [SIMD8<Double>] = Self.buildDivergentTable(0x4545_5656_6767_7878) { rng, _ in
+        let bucket = rng.nextUInt64() & 3
+        if bucket == 3 {
+            return Self.nextSign(&rng) * Self.nextUniform(&rng, 0x1.0p52, 0x1.0p54).rounded(.down)
         }
-        return raw
+        let raw: Double =
+            switch bucket {
+            case 0: Self.nextSigned(&rng, 0.78)
+            case 1: Self.nextSigned(&rng, 10.0)
+            default: Self.nextSigned(&rng, 1.0e4)
+            }
+        let distHalf = Swift.abs(raw - (raw - 0.5).rounded() - 0.5)
+        return distHalf < 0.05 ? raw + 0.13 : raw
     }
 
     static let aboveOneTable: [SIMD8<Double>] = Self.buildDivergentTable(0x5555_6666_7777_8888) { rng, _ in
@@ -118,14 +201,10 @@ enum SIMDBenchInputTables {
 
     static let erfTable: [SIMD8<Double>] = Self.buildDivergentTable(0x6666_7777_8888_9999) { rng, _ in
         switch rng.nextUInt64() & 3 {
-        case 0: return Self.nextSigned(&rng, 0.85)
-        case 1: return Self.nextSigned(&rng, 4.0)
-
-        case 2:
-            let sign = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
-            return sign * Self.nextUniform(&rng, 4.0, 12.0)
-
-        default: return Self.nextUniform(&rng, 12.0, 26.8)
+        case 0: Self.nextSigned(&rng, 0.85)
+        case 1: Self.nextSigned(&rng, 4.0)
+        case 2: Self.nextSign(&rng) * Self.nextUniform(&rng, 4.0, 12.0)
+        default: Self.nextUniform(&rng, 12.0, 26.8)
         }
     }
 
@@ -144,15 +223,68 @@ enum SIMDBenchInputTables {
 
     static let powBaseTable: [SIMD8<Double>] = Self.buildDivergentTable(0x8888_9999_AAAA_BBBB) { rng, _ in
         switch rng.nextUInt64() & 3 {
-        case 0: Self.nextUniform(&rng, 0.05, 0.95)
-        case 1: Self.nextUniform(&rng, 0.95, 1.05)
-        case 2: Self.nextUniform(&rng, 1.05, 8.0)
-        default: Self.nextUniform(&rng, 8.0, 50.0)
+        case 0: return Self.nextUniform(&rng, 0.05, 0.95)
+        case 1: return Self.nextUniform(&rng, 0.95, 1.05)
+        case 2: return Self.nextUniform(&rng, 1.05, 50.0)
+
+        default:
+            if (rng.nextUInt64() & 1) == 0 {
+                return Self.nextUniform(&rng, -50.0, -0.05)
+            }
+            return Self.nextSubnormal(&rng)
         }
     }
 
-    static let powExpTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9999_AAAA_BBBB_CCCC) { rng, _ in
-        Self.nextSigned(&rng, 8.0)
+    static let powExpTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9999_AAAA_BBBB_CCCC) { rng, i in
+        let base = powBaseTable[i >> 3][i & 7]
+        if base < 0.0 {
+            let k = Int(rng.nextUInt64() % 8) - 4
+            return Double(k == 0 ? 1 : k)
+        }
+        if base < Double.leastNormalMagnitude {
+            return Self.nextUniform(&rng, 0.1, 0.5)
+        }
+        if base < 0.5, (rng.nextUInt64() & 3) == 0 {
+            return 1040.0 / (-Foundation.log2(base))
+        }
+        return Self.nextSigned(&rng, 8.0)
+    }
+
+    static let atan2YTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9A9A_ABAB_BCBC_CDCD) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: return Self.nextSigned(&rng, 0.78)
+        case 1: return Self.nextSigned(&rng, 10.0)
+        case 2: return Self.nextSigned(&rng, 1.0e4)
+
+        default:
+            let mag = (rng.nextUInt64() & 1) == 0 ? Self.nextSubnormal(&rng) : Self.nextUniform(&rng, 5.0e307, 1.0e308)
+            return Self.nextSign(&rng) * mag
+        }
+    }
+
+    static let hypotXTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9B9B_ACAC_BDBD_CECE) { rng, _ in
+        switch rng.nextUInt64() & 3 {
+        case 0: return Self.nextSigned(&rng, 0.25)
+        case 1: return Self.nextSigned(&rng, 10.0)
+        case 2: return Self.nextSigned(&rng, 100.0)
+
+        default:
+            let mag =
+                (rng.nextUInt64() & 1) == 0
+                ? Self.nextLogUniform(&rng, 1.0e-220, 1.0e-150) : Self.nextLogUniform(&rng, 1.0e155, 1.0e170)
+            return Self.nextSign(&rng) * mag
+        }
+    }
+
+    static let hypotYTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9C9C_ADAD_BEBE_CFCF) { rng, i in
+        let ax = Swift.abs(hypotXTable[i >> 3][i & 7])
+        if ax < 0x1.0p-450 {
+            return Self.nextSign(&rng) * Self.nextLogUniform(&rng, 1.0e-220, 1.0e-150)
+        }
+        if ax >= 0x1.0p500 {
+            return Self.nextSign(&rng) * Self.nextLogUniform(&rng, 1.0e155, 1.0e170)
+        }
+        return Self.nextSigned(&rng, 50.0)
     }
 
     static let binaryRhsTable: [SIMD8<Double>] = Self.buildDivergentTable(0xAAAA_BBBB_CCCC_DDDD) { rng, _ in
@@ -169,16 +301,5 @@ enum SIMDBenchInputTables {
 
     static let unitIntervalTable: [SIMD8<Double>] = Self.buildDivergentTable(0xDDDD_EEEE_FFFF_0000) { rng, _ in
         rng.nextUnitDouble()
-    }
-
-    // MARK: - Coherent Table Builder
-
-    static func coherentTable(from initV: SIMD8<Double>) -> [SIMD8<Double>] {
-        var table: [SIMD8<Double>] = []
-        table.reserveCapacity(tableCount)
-        for idx in 0..<tableCount {
-            table.append(initV + SIMD8<Double>(repeating: Double(idx) * 1.0e-9))
-        }
-        return table
     }
 }

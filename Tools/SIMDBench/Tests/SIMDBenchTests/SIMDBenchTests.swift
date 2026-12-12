@@ -189,3 +189,125 @@ struct SIMDBenchTests {
         #expect(SIMDBenchParity.evaluateOutcome(lowButValidOutcome, minRatio: 0.90))
     }
 }
+
+extension SIMDBenchTests {
+    @Test(
+        "Every operation's divergent table triggers all declared coldPathContract regimes across all SIMD widths",
+        arguments: SIMDOperationCategory.allCases
+    )
+    func verifyDivergentTablesCoverColdPaths(category: SIMDOperationCategory) {
+        switch category {
+        case .unary:
+            for op in SIMDUnaryOperation.allCases {
+                let table = SIMDBenchRunner.divergentUnaryTable(for: op)
+                Self.verifyRegimes(op.rawValue, contract: op.coldPathContract) { laneCount, predicate in
+                    table.contains { vec in (0..<laneCount).contains { lane in predicate.matches(vec[lane]) } }
+                }
+            }
+
+        case .binary:
+            for op in SIMDBinaryOperation.allCases {
+                let tables = SIMDBenchRunner.divergentBinaryTables(for: op)
+                Self.verifyRegimes(op.rawValue, contract: op.coldPathContract) { laneCount, predicate in
+                    zip(tables.a, tables.b).contains { vecA, vecB in
+                        (0..<laneCount).contains { lane in predicate.matches((vecA[lane], vecB[lane])) }
+                    }
+                }
+            }
+
+        case .ternary:
+            for op in SIMDTernaryOperation.allCases {
+                let tables = SIMDBenchRunner.divergentTernaryTables(for: op)
+                Self.verifyRegimes(op.rawValue, contract: op.coldPathContract) { laneCount, predicate in
+                    tables.a.indices.contains { idx in
+                        (0..<laneCount).contains { lane in
+                            predicate.matches((tables.a[idx][lane], tables.b[idx][lane], tables.c[idx][lane]))
+                        }
+                    }
+                }
+            }
+
+        case .dualUnary:
+            for op in SIMDDualUnaryOperation.allCases {
+                let table = SIMDBenchRunner.divergentDualUnaryTable(for: op)
+                Self.verifyRegimes(op.rawValue, contract: op.coldPathContract) { laneCount, predicate in
+                    table.contains { vec in (0..<laneCount).contains { lane in predicate.matches(vec[lane]) } }
+                }
+            }
+        }
+    }
+
+    private static func verifyRegimes<Input>(
+        _ opName: String,
+        contract: SIMDColdPathContract<Input>,
+        hasMatch: (Int, SIMDColdPathPredicate<Input>) -> Bool
+    ) {
+        for predicate in contract.allFiniteRegimes {
+            for width in SIMDVectorWidth.allCases {
+                #expect(
+                    hasMatch(width.laneCount, predicate),
+                    "\(opName) divergent table for \(width.swiftTypeName) missed cold/regime '\(predicate.name)'"
+                )
+            }
+        }
+    }
+
+    @Test(
+        "Every operation's coherent table stays strictly off all cold paths across all SIMD widths",
+        arguments: SIMDOperationCategory.allCases
+    )
+    func verifyCoherentTablesAvoidColdPaths(category: SIMDOperationCategory) {
+        switch category {
+        case .unary:
+            for op in SIMDUnaryOperation.allCases {
+                let table = SIMDBenchRunner.coherentUnaryTable(for: op)
+                Self.verifyNoColdHits(op.rawValue, contract: op.coldPathContract) { predicate in
+                    table.contains { vec in (0..<8).contains { lane in predicate.matches(vec[lane]) } }
+                }
+            }
+
+        case .binary:
+            for op in SIMDBinaryOperation.allCases {
+                let tables = SIMDBenchRunner.coherentBinaryTables(for: op)
+                Self.verifyNoColdHits(op.rawValue, contract: op.coldPathContract) { predicate in
+                    zip(tables.a, tables.b).contains { vecA, vecB in
+                        (0..<8).contains { lane in predicate.matches((vecA[lane], vecB[lane])) }
+                    }
+                }
+            }
+
+        case .ternary:
+            for op in SIMDTernaryOperation.allCases {
+                let tables = SIMDBenchRunner.coherentTernaryTables(for: op)
+                Self.verifyNoColdHits(op.rawValue, contract: op.coldPathContract) { predicate in
+                    tables.a.indices.contains { idx in
+                        (0..<8).contains { lane in
+                            predicate.matches((tables.a[idx][lane], tables.b[idx][lane], tables.c[idx][lane]))
+                        }
+                    }
+                }
+            }
+
+        case .dualUnary:
+            for op in SIMDDualUnaryOperation.allCases {
+                let table = SIMDBenchRunner.coherentDualUnaryTable(for: op)
+                Self.verifyNoColdHits(op.rawValue, contract: op.coldPathContract) { predicate in
+                    table.contains { vec in (0..<8).contains { lane in predicate.matches(vec[lane]) } }
+                }
+            }
+        }
+    }
+
+    private static func verifyNoColdHits<Input>(
+        _ opName: String,
+        contract: SIMDColdPathContract<Input>,
+        hasMatch: (SIMDColdPathPredicate<Input>) -> Bool
+    ) {
+        for predicate in contract.coldRegimes {
+            #expect(
+                !hasMatch(predicate),
+                "\(opName) coherent table unexpectedly hit cold path '\(predicate.name)'"
+            )
+        }
+    }
+}
