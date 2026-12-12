@@ -1,3 +1,4 @@
+import Foundation
 public import SwiftSIMDMathTestSupport
 
 // MARK: - Parallel Multi-Width SIMD2 / SIMD4 / SIMD8 MPFR Audit Executor
@@ -14,37 +15,30 @@ public enum MPFRAuditExecutor: Sendable {
     ) async -> [MPFRAuditOperationScorecard] {
         switch category {
         case .unary:
-            await Self.auditCategoryOperations(SIMDUnaryOperation.allCases, samplesPerOp: samplesPerOp) { op, chunked in
-                await Self.auditUnary(op, samplesPerOp: samplesPerOp, chunked: chunked)
+            await Self.auditCategoryOperations(SIMDUnaryOperation.allCases) { op in
+                await Self.auditUnary(op, samplesPerOp: samplesPerOp)
             }
 
         case .binary:
-            await Self.auditCategoryOperations(
-                SIMDBinaryOperation.allCases, samplesPerOp: samplesPerOp
-            ) { op, chunked in
-                await Self.auditBinary(op, samplesPerOp: samplesPerOp, chunked: chunked)
+            await Self.auditCategoryOperations(SIMDBinaryOperation.allCases) { op in
+                await Self.auditBinary(op, samplesPerOp: samplesPerOp)
             }
 
         case .ternary:
-            await Self.auditCategoryOperations(
-                SIMDTernaryOperation.allCases, samplesPerOp: samplesPerOp
-            ) { op, chunked in
-                await Self.auditTernary(op, samplesPerOp: samplesPerOp, chunked: chunked)
+            await Self.auditCategoryOperations(SIMDTernaryOperation.allCases) { op in
+                await Self.auditTernary(op, samplesPerOp: samplesPerOp)
             }
 
         case .dualUnary:
-            await Self.auditCategoryOperations(
-                SIMDDualUnaryOperation.allCases, samplesPerOp: samplesPerOp
-            ) { op, chunked in
-                await Self.auditDualUnary(op, samplesPerOp: samplesPerOp, chunked: chunked)
+            await Self.auditCategoryOperations(SIMDDualUnaryOperation.allCases) { op in
+                await Self.auditDualUnary(op, samplesPerOp: samplesPerOp)
             }
         }
     }
 
     public static func auditUnary(
         _ operation: SIMDUnaryOperation,
-        samplesPerOp: Int,
-        chunked: Bool = true
+        samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
         return await Self.runAudit(
@@ -53,8 +47,7 @@ public enum MPFRAuditExecutor: Sendable {
             arity: 1,
             anchors: profile.goldenAnchors,
             samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp,
-            chunked: chunked
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditUnarySlice(
                 inputs: slice,
@@ -71,8 +64,7 @@ public enum MPFRAuditExecutor: Sendable {
 
     public static func auditBinary(
         _ operation: SIMDBinaryOperation,
-        samplesPerOp: Int,
-        chunked: Bool = true
+        samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
         return await Self.runAudit(
@@ -81,8 +73,7 @@ public enum MPFRAuditExecutor: Sendable {
             arity: 2,
             anchors: profile.goldenAnchors,
             samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp,
-            chunked: chunked
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditBinarySlice(
                 pairs: slice,
@@ -99,8 +90,7 @@ public enum MPFRAuditExecutor: Sendable {
 
     public static func auditTernary(
         _ operation: SIMDTernaryOperation,
-        samplesPerOp: Int,
-        chunked: Bool = true
+        samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
         return await Self.runAudit(
@@ -109,8 +99,7 @@ public enum MPFRAuditExecutor: Sendable {
             arity: 3,
             anchors: profile.goldenAnchors,
             samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp,
-            chunked: chunked
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditTernarySlice(
                 triplets: slice,
@@ -127,8 +116,7 @@ public enum MPFRAuditExecutor: Sendable {
 
     public static func auditDualUnary(
         _ operation: SIMDDualUnaryOperation,
-        samplesPerOp: Int,
-        chunked: Bool = true
+        samplesPerOp: Int
     ) async -> MPFRAuditOperationScorecard {
         let profile = operation.mpfrAuditProfile
         return await Self.runAudit(
@@ -137,8 +125,7 @@ public enum MPFRAuditExecutor: Sendable {
             arity: 1,
             anchors: profile.goldenAnchors,
             samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp,
-            chunked: chunked
+            samplesPerOp: samplesPerOp
         ) { slice in
             Self.auditDualUnarySlice(
                 inputs: slice,
@@ -264,24 +251,29 @@ package struct MPFRAuditChunkResult: Sendable {
 }
 
 extension MPFRAuditExecutor {
-    private static let parallelChunkSize = 131_072
+    private static let minParallelChunkSize = 1024
+    private static let maxParallelChunkSize = 131_072
 
-    private static func auditCategoryOperations<Op: Hashable & Sendable>(
+    package static func adaptiveChunkSize(
+        for itemCount: Int,
+        processorCount: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) -> Int {
+        let targetChunks = Swift.max(1, processorCount) * 2
+        let raw = itemCount / targetChunks
+        let clamped = Swift.min(Self.maxParallelChunkSize, Swift.max(Self.minParallelChunkSize, raw))
+        return Swift.max(8, (clamped / 8) * 8)
+    }
+
+    private static func auditCategoryOperations<Op>(
         _ operations: [Op],
-        samplesPerOp: Int,
-        run: @escaping @Sendable (Op, _ chunked: Bool) async -> MPFRAuditOperationScorecard
+        run: (Op) async -> MPFRAuditOperationScorecard
     ) async -> [MPFRAuditOperationScorecard] {
-        if samplesPerOp > Self.parallelChunkSize {
-            var cards: [MPFRAuditOperationScorecard] = []
-            cards.reserveCapacity(operations.count)
-            for op in operations {
-                cards.append(await run(op, true))
-            }
-            return cards
+        var cards: [MPFRAuditOperationScorecard] = []
+        cards.reserveCapacity(operations.count)
+        for op in operations {
+            cards.append(await run(op))
         }
-        return await Self.auditParallel(operations) { op in
-            await run(op, false)
-        }
+        return cards
     }
 
     private static func runAudit<Element: Sendable>(
@@ -291,19 +283,12 @@ extension MPFRAuditExecutor {
         anchors: [Element],
         samples: [Element],
         samplesPerOp: Int,
-        chunked: Bool,
         runSlice: @escaping @Sendable (ArraySlice<Element>) -> MPFRAuditChunkResult
     ) async -> MPFRAuditOperationScorecard {
         guard !anchors.isEmpty, samples.count >= samplesPerOp else {
             return Self.invalidProfileScorecard(operationName: operationName, contractMaxULP: contractMaxULP)
         }
         let items = anchors + samples
-        if !chunked {
-            return Self.runSingleChunkAudit(
-                operationName: operationName, contractMaxULP: contractMaxULP, arity: arity, items: items,
-                runSlice: runSlice
-            )
-        }
         return await Self.runChunked(
             operationName: operationName, contractMaxULP: contractMaxULP, arity: arity, items: items,
             evaluateChunk: runSlice
@@ -325,21 +310,6 @@ extension MPFRAuditExecutor {
         return Self.buildScorecard(
             operationName: operationName, contractMaxULP: contractMaxULP, chunks: [chunk], arity: arity
         )
-    }
-
-    private static func auditParallel<Op: Hashable & Sendable>(
-        _ operations: [Op],
-        worker: @escaping @Sendable (Op) async -> MPFRAuditOperationScorecard
-    ) async -> [MPFRAuditOperationScorecard] {
-        let map = await withTaskGroup(of: (Op, MPFRAuditOperationScorecard).self) { group in
-            for op in operations {
-                group.addTask { (op, await worker(op)) }
-            }
-            var collected: [Op: MPFRAuditOperationScorecard] = [:]
-            for await (op, card) in group { collected[op] = card }
-            return collected
-        }
-        return operations.compactMap { map[$0] }
     }
 
     package static func invalidProfileScorecard(operationName: String, contractMaxULP: UInt64)
@@ -364,14 +334,15 @@ extension MPFRAuditExecutor {
         contractMaxULP: UInt64,
         arity: Int,
         items: [Element],
-        chunkSize: Int = Self.parallelChunkSize,
+        chunkSize: Int? = nil,
         evaluateChunk: @escaping @Sendable (ArraySlice<Element>) -> MPFRAuditChunkResult
     ) async -> MPFRAuditOperationScorecard {
         guard !items.isEmpty else {
             return buildScorecard(
                 operationName: operationName, contractMaxULP: contractMaxULP, chunks: [], arity: arity)
         }
-        let alignedSize = Swift.max(8, (chunkSize / 8) * 8)
+        let requestedChunkSize = chunkSize ?? Self.adaptiveChunkSize(for: items.count)
+        let alignedSize = Swift.max(8, (requestedChunkSize / 8) * 8)
         if items.count <= alignedSize {
             let chunk = evaluateChunk(items[...])
             return buildScorecard(
