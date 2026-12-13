@@ -43,22 +43,13 @@ extension SIMDBinaryOperation {
     private static let atan2Spec = SIMDBinarySpec(
         maxULP: 2,
         codomain: .closed((-Double.pi)...Double.pi),
-        coldPathContract: .finiteRegimes(cold: [
-            .init(
-                "atan2Cold(subnormal or >= 2^1021)",
-                anchors: [
-                    (0.0, -0.0), (-0.0, -0.0),
-                    (-4.0 * Double.leastNonzeroMagnitude, 2.0 * Double.leastNonzeroMagnitude),
-                    (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude)
-                ]
-            ) { y, x in
-                let ay = Swift.abs(y)
-                let ax = Swift.abs(x)
-                return ay < Double.leastNormalMagnitude || ax < Double.leastNormalMagnitude
-                    || ay >= 0x1.0p1021 || ax >= 0x1.0p1021
-            }
-        ]),
-        boundaryAnchors: [(1.0, 1.0), (-1.0, -1.0), (1.0e-300, 1.0e300)],
+        coldPathContract: .nonFiniteOrOverflowOnly,
+        boundaryAnchors: [
+            (0.0, -0.0), (-0.0, -0.0),
+            (-4.0 * Double.leastNonzeroMagnitude, 2.0 * Double.leastNonzeroMagnitude),
+            (1.0, 1.0), (-1.0, -1.0), (1.0e-300, 1.0e300),
+            (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude)
+        ],
         ieee754Spec: BinaryIEEE754Spec(classMatrixCases: Self.atan2ClassMatrix())
     )
 

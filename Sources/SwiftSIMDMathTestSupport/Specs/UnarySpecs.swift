@@ -112,18 +112,13 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .nonNegative,
-        coldPathContract: .finiteRegimes(cold: [
-            .init(
-                "expCold(|x| >= 708)",
-                anchors: [
-                    -746.0, -745.1332191019412, -715.785592, -708.3964185322641, -708.0,
-                    708.0, 709.782712893384,
-                    Double(bitPattern: 0x4086_2E42_FEFA_39EF),
-                    Double(bitPattern: 0xC087_4910_D52D_3052)
-                ]
-            ) { Swift.abs($0) >= 708.0 }
-        ]),
-        boundaryAnchors: [-1.0, -0.0, 0.0, 1.0],
+        coldPathContract: .branchless,
+        boundaryAnchors: [
+            -746.0, -745.1332191019412, -715.785592, -708.3964185322641, -708.0,
+            -1.0, -0.0, 0.0, 1.0, 708.0, 709.782712893384,
+            Double(bitPattern: 0x4086_2E42_FEFA_39EF),
+            Double(bitPattern: 0xC087_4910_D52D_3052)
+        ],
         ieee754Spec: expIEEE754
     )
 
@@ -131,13 +126,10 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .nonNegative,
-        coldPathContract: .finiteRegimes(cold: [
-            .init(
-                "exp2Cold(|x| >= 1022)",
-                anchors: [-1075.0, -1074.0, -1022.0, 1022.0, 1023.0, 1023.9999999999999, 1024.0]
-            ) { Swift.abs($0) >= 1022.0 }
-        ]),
-        boundaryAnchors: [-0.0, 0.0, 0.5],
+        coldPathContract: .branchless,
+        boundaryAnchors: [
+            -1075.0, -1074.0, -1022.0, -0.0, 0.0, 0.5, 1022.0, 1023.0, 1023.9999999999999, 1024.0
+        ],
         ieee754Spec: expIEEE754
     )
 
@@ -145,13 +137,11 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .nonNegative,
-        coldPathContract: .finiteRegimes(cold: [
-            .init(
-                "exp10Cold(|x| >= 307)",
-                anchors: [-324.0, -323.3062153431158, -307.6526555685888, -307.0, 307.0, 308.2547155599167, 309.0]
-            ) { Swift.abs($0) >= 307.0 }
-        ]),
-        boundaryAnchors: [-0.0, 0.0, 1.0, 22.0],
+        coldPathContract: .branchless,
+        boundaryAnchors: [
+            -324.0, -323.3062153431158, -307.6526555685888, -307.0,
+            -0.0, 0.0, 1.0, 22.0, 307.0, 308.2547155599167, 309.0
+        ],
         ieee754Spec: expIEEE754
     )
 
@@ -159,12 +149,11 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .atLeast(-1.0),
-        coldPathContract: .finiteRegimes(cold: [
-            .init("expCold(|x| >= 708)", anchors: [708.0, 709.782712893384]) { Swift.abs($0) >= 708.0 }
-        ]),
+        coldPathContract: .branchless,
         boundaryAnchors: [
             -40.0, -37.0, -0.35, -0.34657359027997264, -1.0e-12, -0.0, 0.0,
-            1.0e-12, 0.34657359027997264, 0.3760586277533662, 0.69314718
+            1.0e-12, 0.34657359027997264, 0.3760586277533662, 0.69314718,
+            708.0, 709.782712893384
         ],
         ieee754Spec: UnaryIEEE754Spec { cls in
             switch cls {
@@ -183,13 +172,10 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [
-            .init("logCold(subnormal)", anchors: [Double.leastNonzeroMagnitude]) { x in
-                x > 0.0 && x < Double.leastNormalMagnitude
-            }
-        ]),
+        coldPathContract: .branchless,
         boundaryAnchors: [
-            Double.leastNormalMagnitude, 0.5, 0.7071067811865476, 1.0.nextDown, 1.0, 1.4142135623730951, 2.0, 10.0
+            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, 0.7071067811865476,
+            1.0.nextDown, 1.0, 1.4142135623730951, 2.0, 10.0
         ],
         ieee754Spec: logIEEE754
     )
@@ -198,12 +184,10 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [
-            .init("logCold(subnormal)", anchors: [Double.leastNonzeroMagnitude]) { x in
-                x > 0.0 && x < Double.leastNormalMagnitude
-            }
-        ]),
-        boundaryAnchors: [Double.leastNormalMagnitude, 0.5, 1.0.nextDown, 1.0, 2.0, 0x1.0p500],
+        coldPathContract: .branchless,
+        boundaryAnchors: [
+            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, 1.0.nextDown, 1.0, 2.0, 0x1.0p500
+        ],
         ieee754Spec: logIEEE754
     )
 
@@ -211,12 +195,10 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [
-            .init("logCold(subnormal)", anchors: [Double.leastNonzeroMagnitude]) { x in
-                x > 0.0 && x < Double.leastNormalMagnitude
-            }
-        ]),
-        boundaryAnchors: [Double.leastNormalMagnitude, 0.1, 1.0.nextDown, 1.0, 10.0, 1.0e100],
+        coldPathContract: .branchless,
+        boundaryAnchors: [
+            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.1, 1.0.nextDown, 1.0, 10.0, 1.0e100
+        ],
         ieee754Spec: logIEEE754
     )
 
@@ -252,8 +234,8 @@ extension SIMDUnaryOperation {
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
         coldPathContract: .finiteRegimes(cold: [
-            .init("payneHanek(|x| >= 2^19)", anchors: SIMDSharedSpecAnchors.trigPayneHanekAnchors) { x in
-                Swift.abs(x) >= 524_288.0
+            .init("payneHanek(|x| >= 2^27)", anchors: SIMDSharedSpecAnchors.trigPayneHanekAnchors) { x in
+                Swift.abs(x) >= 0x1.0p27
             }
         ]),
         boundaryAnchors: SIMDSharedSpecAnchors.trigFastAnchors,
@@ -265,8 +247,8 @@ extension SIMDUnaryOperation {
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
         coldPathContract: .finiteRegimes(cold: [
-            .init("payneHanek(|x| >= 2^19)", anchors: SIMDSharedSpecAnchors.trigPayneHanekAnchors) { x in
-                Swift.abs(x) >= 524_288.0
+            .init("payneHanek(|x| >= 2^27)", anchors: SIMDSharedSpecAnchors.trigPayneHanekAnchors) { x in
+                Swift.abs(x) >= 0x1.0p27
             }
         ]),
         boundaryAnchors: SIMDSharedSpecAnchors.trigFastAnchors,
@@ -278,8 +260,8 @@ extension SIMDUnaryOperation {
         domain: .allFinite,
         codomain: .unbounded,
         coldPathContract: .finiteRegimes(cold: [
-            .init("payneHanek(|x| >= 2^19)", anchors: SIMDSharedSpecAnchors.trigPayneHanekAnchors) { x in
-                Swift.abs(x) >= 524_288.0
+            .init("payneHanek(|x| >= 2^27)", anchors: SIMDSharedSpecAnchors.trigPayneHanekAnchors) { x in
+                Swift.abs(x) >= 0x1.0p27
             }
         ]),
         boundaryAnchors: SIMDSharedSpecAnchors.trigFastAnchors,
@@ -290,12 +272,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        coldPathContract: .finiteRegimes(cold: [
-            .init("piTrigCold(|x| >= 2^51)", anchors: SIMDSharedSpecAnchors.piTrigCold51Anchors) { x in
-                Swift.abs(x) >= 0x1.0p51
-            }
-        ]),
-        boundaryAnchors: SIMDSharedSpecAnchors.piTrigFast51Anchors,
+        coldPathContract: .branchless,
+        boundaryAnchors: SIMDSharedSpecAnchors.piTrigAnchors,
         ieee754Spec: sinIEEE754
     )
 
@@ -303,12 +281,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        coldPathContract: .finiteRegimes(cold: [
-            .init("piTrigCold(|x| >= 2^51)", anchors: SIMDSharedSpecAnchors.piTrigCold51Anchors) { x in
-                Swift.abs(x) >= 0x1.0p51
-            }
-        ]),
-        boundaryAnchors: SIMDSharedSpecAnchors.piTrigFast51Anchors,
+        coldPathContract: .branchless,
+        boundaryAnchors: SIMDSharedSpecAnchors.piTrigAnchors,
         ieee754Spec: cosIEEE754
     )
 
@@ -316,12 +290,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [
-            .init("tanpiCold(|x| >= 2^50)", anchors: SIMDSharedSpecAnchors.piTrigCold50Anchors) { x in
-                Swift.abs(x) >= 0x1.0p50
-            }
-        ]),
-        boundaryAnchors: SIMDSharedSpecAnchors.piTrigFast50Anchors,
+        coldPathContract: .branchless,
+        boundaryAnchors: SIMDSharedSpecAnchors.piTrigAnchors,
         ieee754Spec: UnaryIEEE754Spec { cls in
             switch cls {
             case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN: .nan
@@ -417,15 +387,10 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [
-            .init("cbrtCold(subnormal)", anchors: [-Double.leastNonzeroMagnitude]) { x in
-                let ax = Swift.abs(x)
-                return ax > 0.0 && ax < Double.leastNormalMagnitude
-            }
-        ]),
+        coldPathContract: .branchless,
         boundaryAnchors: [
-            -Double.greatestFiniteMagnitude, -Double.leastNormalMagnitude, -0.0, 0.0,
-            Double.leastNormalMagnitude, 1.0, 2.0, 4.0, 8.0, 27.0, 64.0,
+            -Double.greatestFiniteMagnitude, -Double.leastNormalMagnitude, -Double.leastNonzeroMagnitude,
+            -0.0, 0.0, Double.leastNormalMagnitude, 1.0, 2.0, 4.0, 8.0, 27.0, 64.0,
             0x1.0p300, 8.455e+266, 2.364e+284, 6.492e+298, Double.greatestFiniteMagnitude
         ],
         ieee754Spec: UnaryIEEE754Spec { cls in
@@ -514,12 +479,10 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        coldPathContract: .finiteRegimes(cold: [
-            .init("tanhCold(|x| >= 352)", anchors: [352.0]) { Swift.abs($0) >= 352.0 }
-        ]),
+        coldPathContract: .branchless,
         boundaryAnchors: [
             -25.0, -20.0, -0.5625, -0.5, -0.0, 0.0, 0.34657359, 0.5, 0.500000000000002,
-            0.5625, 1.0, 19.5, 20.0, 25.0
+            0.5625, 1.0, 19.5, 20.0, 25.0, 352.0
         ],
         ieee754Spec: tanhIEEE754
     )

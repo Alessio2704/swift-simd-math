@@ -344,85 +344,97 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0xF506_AC5B_262C_A1FF, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0001, expectedBits: 0xBFC5_7481_ECD0_1616, maxULP: 2, label: "anchor-5"),
+            inputBits: 0xC1A0_0000_0000_0001, expectedBits: 0x3FE8_6DCC_9155_FE18, maxULP: 2, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0000, expectedBits: 0xBFC5_7481_EC90_FDE3, maxULP: 2, label: "anchor-6"),
+            inputBits: 0xC1A0_0000_0000_0000, expectedBits: 0x3FE8_6DCC_9BAB_B0A4, maxULP: 2, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedBits: 0xBFC5_7481_EC71_71CA, maxULP: 2, label: "anchor-7"),
+            inputBits: 0x41A0_0000_0000_0000, expectedBits: 0xBFE8_6DCC_9BAB_B0A4, maxULP: 2, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0xC019_21FB_5444_2D18, expectedBits: 0x3CB1_A626_3314_5C07, maxULP: 2, label: "anchor-8"),
+            inputBits: 0x41A0_0000_0000_0001, expectedBits: 0xBFE8_6DCC_9155_FE18, maxULP: 2, label: "anchor-8"),
         UnaryGoldenVector(
-            inputBits: 0xC009_21FB_5444_2D18, expectedBits: 0xBCA1_A626_3314_5C07, maxULP: 2, label: "anchor-9"),
+            inputBits: 0x42D0_E826_CEB0_C5C0, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-9"),
         UnaryGoldenVector(
-            inputBits: 0xBFF9_21FB_5444_2D18, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-10"),
+            inputBits: 0x42E8_577C_EC54_AB80, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-10"),
         UnaryGoldenVector(
-            inputBits: 0xBFE9_21FB_5444_2D18, expectedBits: 0xBFE6_A09E_667F_3BCC, maxULP: 2, label: "anchor-11"),
+            inputBits: 0x4335_08EC_B38F_52F9, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-11"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x8000_0000_0000_0001, maxULP: 2, label: "anchor-12"),
+            inputBits: 0x4335_CBA8_9AF1_F855, expectedBits: 0x3C9B_5EBD_E2AA_E00B, maxULP: 2, label: "anchor-12"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-13"),
+            inputBits: 0x43CE_3957_08F0_5C22, expectedBits: 0x3F6F_4D7E_0FAC_98F4, maxULP: 2, label: "anchor-13"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-14"),
+            inputBits: 0x4679_397E_307C_D3AA, expectedBits: 0x3FE8_0FFC_3CC8_6C03, maxULP: 2, label: "anchor-14"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x0000_0000_0000_0001, maxULP: 2, label: "anchor-15"),
+            inputBits: 0x7506_AC5B_262C_A1FF, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-15"),
         UnaryGoldenVector(
-            inputBits: 0x3FE9_21FB_5444_2D18, expectedBits: 0x3FE6_A09E_667F_3BCC, maxULP: 2, label: "anchor-16"),
+            inputBits: 0x7FE9_21FB_5444_2D18, expectedBits: 0x3FE8_5BD7_E7A6_0DC2, maxULP: 2, label: "anchor-16"),
         UnaryGoldenVector(
-            inputBits: 0x3FF9_21FB_5444_2D18, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-17"),
+            inputBits: 0x4480_F0CF_064D_D592, expectedBits: 0xBFEB_453A_B76B_F397, maxULP: 2, label: "anchor-17"),
         UnaryGoldenVector(
-            inputBits: 0x4009_21FB_5444_2D18, expectedBits: 0x3CA1_A626_3314_5C07, maxULP: 2, label: "anchor-18"),
+            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0xBFD8_5C5E_5B92_9359, maxULP: 2, label: "anchor-18"),
         UnaryGoldenVector(
-            inputBits: 0x4019_21FB_5444_2D18, expectedBits: 0xBCB1_A626_3314_5C07, maxULP: 2, label: "anchor-19"),
+            inputBits: 0x6974_E718_D7D7_625A, expectedBits: 0xBFE4_9B64_4938_C64C, maxULP: 2, label: "anchor-19"),
         UnaryGoldenVector(
-            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedBits: 0x3FC5_7481_EC71_71CA, maxULP: 2, label: "anchor-20"),
+            inputBits: 0x7E37_E43C_8800_759C, expectedBits: 0xBFEA_2C16_B010_E385, maxULP: 2, label: "anchor-20"),
         UnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0000, expectedBits: 0x3FC5_7481_EC90_FDE3, maxULP: 2, label: "anchor-21"),
+            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x3F74_52FC_98B3_4E97, maxULP: 2, label: "anchor-21"),
         UnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0001, expectedBits: 0x3FC5_7481_ECD0_1616, maxULP: 2, label: "anchor-22"),
+            inputBits: 0xC19F_FFFF_FFFF_FFFF, expectedBits: 0x3FE8_6DCC_A0D6_89E8, maxULP: 2, label: "anchor-22"),
         UnaryGoldenVector(
-            inputBits: 0x4164_5525_B1B6_F85C, expectedBits: 0x3FEF_8459_9123_A768, maxULP: 2, label: "anchor-23"),
+            inputBits: 0xC120_0000_0000_0001, expectedBits: 0xBFC5_7481_ECD0_1616, maxULP: 2, label: "anchor-23"),
         UnaryGoldenVector(
-            inputBits: 0x42D0_E826_CEB0_C5C0, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-24"),
+            inputBits: 0xC120_0000_0000_0000, expectedBits: 0xBFC5_7481_EC90_FDE3, maxULP: 2, label: "anchor-24"),
         UnaryGoldenVector(
-            inputBits: 0x42E8_577C_EC54_AB80, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-25"),
+            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedBits: 0xBFC5_7481_EC71_71CA, maxULP: 2, label: "anchor-25"),
         UnaryGoldenVector(
-            inputBits: 0x4335_08EC_B38F_52F9, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-26"),
+            inputBits: 0xC019_21FB_5444_2D18, expectedBits: 0x3CB1_A626_3314_5C07, maxULP: 2, label: "anchor-26"),
         UnaryGoldenVector(
-            inputBits: 0x4335_CBA8_9AF1_F855, expectedBits: 0x3C9B_5EBD_E2AA_E00B, maxULP: 2, label: "anchor-27"),
+            inputBits: 0xC009_21FB_5444_2D18, expectedBits: 0xBCA1_A626_3314_5C07, maxULP: 2, label: "anchor-27"),
         UnaryGoldenVector(
-            inputBits: 0x43CE_3957_08F0_5C22, expectedBits: 0x3F6F_4D7E_0FAC_98F4, maxULP: 2, label: "anchor-28"),
+            inputBits: 0xBFF9_21FB_5444_2D18, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-28"),
         UnaryGoldenVector(
-            inputBits: 0x4679_397E_307C_D3AA, expectedBits: 0x3FE8_0FFC_3CC8_6C03, maxULP: 2, label: "anchor-29"),
+            inputBits: 0xBFE9_21FB_5444_2D18, expectedBits: 0xBFE6_A09E_667F_3BCC, maxULP: 2, label: "anchor-29"),
         UnaryGoldenVector(
-            inputBits: 0x7506_AC5B_262C_A1FF, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-30"),
+            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x8000_0000_0000_0001, maxULP: 2, label: "anchor-30"),
         UnaryGoldenVector(
-            inputBits: 0x7FE9_21FB_5444_2D18, expectedBits: 0x3FE8_5BD7_E7A6_0DC2, maxULP: 2, label: "anchor-31"),
+            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-31"),
         UnaryGoldenVector(
-            inputBits: 0x4480_F0CF_064D_D592, expectedBits: 0xBFEB_453A_B76B_F397, maxULP: 2, label: "anchor-32"),
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-32"),
         UnaryGoldenVector(
-            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0xBFD8_5C5E_5B92_9359, maxULP: 2, label: "anchor-33"),
+            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x0000_0000_0000_0001, maxULP: 2, label: "anchor-33"),
         UnaryGoldenVector(
-            inputBits: 0x6974_E718_D7D7_625A, expectedBits: 0xBFE4_9B64_4938_C64C, maxULP: 2, label: "anchor-34"),
+            inputBits: 0x3FE9_21FB_5444_2D18, expectedBits: 0x3FE6_A09E_667F_3BCC, maxULP: 2, label: "anchor-34"),
         UnaryGoldenVector(
-            inputBits: 0x7E37_E43C_8800_759C, expectedBits: 0xBFEA_2C16_B010_E385, maxULP: 2, label: "anchor-35"),
+            inputBits: 0x3FF9_21FB_5444_2D18, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-35"),
         UnaryGoldenVector(
-            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x3F74_52FC_98B3_4E97, maxULP: 2, label: "anchor-36"),
+            inputBits: 0x4009_21FB_5444_2D18, expectedBits: 0x3CA1_A626_3314_5C07, maxULP: 2, label: "anchor-36"),
         UnaryGoldenVector(
-            inputBits: 0x43CE_3957_08F0_B70B, expectedBits: 0x3FE9_F499_1674_4458, maxULP: 2, label: "worst-0"),
+            inputBits: 0x4019_21FB_5444_2D18, expectedBits: 0xBCB1_A626_3314_5C07, maxULP: 2, label: "anchor-37"),
         UnaryGoldenVector(
-            inputBits: 0x3FEE_9590_8E00_A575, expectedBits: 0x3FEA_22D2_F914_599F, maxULP: 2, label: "worst-1"),
+            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedBits: 0x3FC5_7481_EC71_71CA, maxULP: 2, label: "anchor-38"),
         UnaryGoldenVector(
-            inputBits: 0x4041_C277_2627_D7AA, expectedBits: 0xBFEA_3EFD_C64B_79BD, maxULP: 2, label: "worst-2"),
+            inputBits: 0x4120_0000_0000_0000, expectedBits: 0x3FC5_7481_EC90_FDE3, maxULP: 2, label: "anchor-39"),
         UnaryGoldenVector(
-            inputBits: 0x4086_50B5_54D1_0D66, expectedBits: 0xBFE9_F936_D5E3_4193, maxULP: 2, label: "worst-3"),
+            inputBits: 0x4120_0000_0000_0001, expectedBits: 0x3FC5_7481_ECD0_1616, maxULP: 2, label: "anchor-40"),
         UnaryGoldenVector(
-            inputBits: 0x4679_397E_307D_0429, expectedBits: 0xBFE9_D106_769E_5C2C, maxULP: 2, label: "worst-4"),
+            inputBits: 0x4164_5525_B1B6_F85C, expectedBits: 0x3FEF_8459_9123_A768, maxULP: 2, label: "anchor-41"),
         UnaryGoldenVector(
-            inputBits: 0xBFEE_9590_8E00_A575, expectedBits: 0xBFEA_22D2_F914_599F, maxULP: 2, label: "worst-5"),
+            inputBits: 0x419F_FFFF_FFFF_FFFF, expectedBits: 0xBFE8_6DCC_A0D6_89E8, maxULP: 2, label: "anchor-42"),
         UnaryGoldenVector(
-            inputBits: 0xC041_C277_2627_D7AA, expectedBits: 0x3FEA_3EFD_C64B_79BD, maxULP: 2, label: "worst-6"),
+            inputBits: 0xFFEF_FFFF_FFFF_C003, expectedBits: 0xBFE9_DAB6_15B8_1FB2, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
-            inputBits: 0xC086_50B5_54D1_0D66, expectedBits: 0x3FE9_F936_D5E3_4193, maxULP: 2, label: "worst-7")
+            inputBits: 0x4041_C277_2627_D7AA, expectedBits: 0xBFEA_3EFD_C64B_79BD, maxULP: 2, label: "worst-1"),
+        UnaryGoldenVector(
+            inputBits: 0x4335_08EC_B38F_395A, expectedBits: 0x3FE9_8FF4_A651_31CB, maxULP: 2, label: "worst-2"),
+        UnaryGoldenVector(
+            inputBits: 0x43CE_3957_08F0_B70B, expectedBits: 0x3FE9_F499_1674_4458, maxULP: 2, label: "worst-3"),
+        UnaryGoldenVector(
+            inputBits: 0x4679_397E_307C_DD15, expectedBits: 0xBFEA_273E_7284_A4DC, maxULP: 2, label: "worst-4"),
+        UnaryGoldenVector(
+            inputBits: 0x7E37_E43C_8800_6A86, expectedBits: 0x3FE7_BAB7_66B2_A04D, maxULP: 2, label: "worst-5"),
+        UnaryGoldenVector(
+            inputBits: 0x7FEF_FFFF_FFFF_C003, expectedBits: 0x3FE9_DAB6_15B8_1FB2, maxULP: 2, label: "worst-6"),
+        UnaryGoldenVector(
+            inputBits: 0xC041_C277_2627_D7AA, expectedBits: 0x3FEA_3EFD_C64B_79BD, maxULP: 2, label: "worst-7")
     ]
 
     private static let cosGoldenVectors: [UnaryGoldenVector] = [
@@ -437,69 +449,81 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0xF506_AC5B_262C_A1FF, expectedBits: 0xBC21_4AE7_2E6B_A22F, maxULP: 2, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0001, expectedBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-5"),
+            inputBits: 0xC1A0_0000_0000_0001, expectedBits: 0x3FE4_AB65_1DDE_B9E6, maxULP: 2, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0000, expectedBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-6"),
+            inputBits: 0xC1A0_0000_0000_0000, expectedBits: 0x3FE4_AB65_11A7_D39B, maxULP: 2, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-7"),
+            inputBits: 0x41A0_0000_0000_0000, expectedBits: 0x3FE4_AB65_11A7_D39B, maxULP: 2, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0xC019_21FB_5444_2D18, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-8"),
+            inputBits: 0x41A0_0000_0000_0001, expectedBits: 0x3FE4_AB65_1DDE_B9E6, maxULP: 2, label: "anchor-8"),
         UnaryGoldenVector(
-            inputBits: 0xC009_21FB_5444_2D18, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-9"),
+            inputBits: 0x42D0_E826_CEB0_C5C0, expectedBits: 0xBD00_B905_ACAC_1B51, maxULP: 2, label: "anchor-9"),
         UnaryGoldenVector(
-            inputBits: 0xBFF9_21FB_5444_2D18, expectedBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-10"),
+            inputBits: 0x42E8_577C_EC54_AB80, expectedBits: 0x3CB2_B04A_1AF8_C362, maxULP: 2, label: "anchor-10"),
         UnaryGoldenVector(
-            inputBits: 0xBFE9_21FB_5444_2D18, expectedBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-11"),
+            inputBits: 0x4335_08EC_B38F_52F9, expectedBits: 0xBCA7_B135_449C_16BF, maxULP: 2, label: "anchor-11"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-12"),
+            inputBits: 0x4335_CBA8_9AF1_F855, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-12"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-13"),
+            inputBits: 0x43CE_3957_08F0_5C22, expectedBits: 0xBFEF_FFF0_B08C_62E2, maxULP: 2, label: "anchor-13"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-14"),
+            inputBits: 0x4679_397E_307C_D3AA, expectedBits: 0xBFE5_1851_A899_0A79, maxULP: 2, label: "anchor-14"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-15"),
+            inputBits: 0x7506_AC5B_262C_A1FF, expectedBits: 0xBC21_4AE7_2E6B_A22F, maxULP: 2, label: "anchor-15"),
         UnaryGoldenVector(
-            inputBits: 0x3FE9_21FB_5444_2D18, expectedBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-16"),
+            inputBits: 0x7FE9_21FB_5444_2D18, expectedBits: 0xBFE4_C08B_34D4_2540, maxULP: 2, label: "anchor-16"),
         UnaryGoldenVector(
-            inputBits: 0x3FF9_21FB_5444_2D18, expectedBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-17"),
+            inputBits: 0x4480_F0CF_064D_D592, expectedBits: 0x3FE0_BE2C_EF01_C8F4, maxULP: 2, label: "anchor-17"),
         UnaryGoldenVector(
-            inputBits: 0x4009_21FB_5444_2D18, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-18"),
+            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x3FED_9757_4968_41F5, maxULP: 2, label: "anchor-18"),
         UnaryGoldenVector(
-            inputBits: 0x4019_21FB_5444_2D18, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-19"),
+            inputBits: 0x6974_E718_D7D7_625A, expectedBits: 0x3FE8_7B4D_F51F_679E, maxULP: 2, label: "anchor-19"),
         UnaryGoldenVector(
-            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-20"),
+            inputBits: 0x7E37_E43C_8800_759C, expectedBits: 0xBFE2_6990_22AD_C4C1, maxULP: 2, label: "anchor-20"),
         UnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0000, expectedBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-21"),
+            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0xBFEF_FFE6_2ECF_AB75, maxULP: 2, label: "anchor-21"),
         UnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0001, expectedBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-22"),
+            inputBits: 0xC19F_FFFF_FFFF_FFFF, expectedBits: 0x3FE4_AB65_0B8C_6073, maxULP: 2, label: "anchor-22"),
         UnaryGoldenVector(
-            inputBits: 0x4164_5525_B1B6_F85C, expectedBits: 0x3FC6_27D1_30AD_DB58, maxULP: 2, label: "anchor-23"),
+            inputBits: 0xC120_0000_0000_0001, expectedBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-23"),
         UnaryGoldenVector(
-            inputBits: 0x42D0_E826_CEB0_C5C0, expectedBits: 0xBD00_B905_ACAC_1B51, maxULP: 2, label: "anchor-24"),
+            inputBits: 0xC120_0000_0000_0000, expectedBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-24"),
         UnaryGoldenVector(
-            inputBits: 0x42E8_577C_EC54_AB80, expectedBits: 0x3CB2_B04A_1AF8_C362, maxULP: 2, label: "anchor-25"),
+            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-25"),
         UnaryGoldenVector(
-            inputBits: 0x4335_08EC_B38F_52F9, expectedBits: 0xBCA7_B135_449C_16BF, maxULP: 2, label: "anchor-26"),
+            inputBits: 0xC019_21FB_5444_2D18, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-26"),
         UnaryGoldenVector(
-            inputBits: 0x4335_CBA8_9AF1_F855, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-27"),
+            inputBits: 0xC009_21FB_5444_2D18, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-27"),
         UnaryGoldenVector(
-            inputBits: 0x43CE_3957_08F0_5C22, expectedBits: 0xBFEF_FFF0_B08C_62E2, maxULP: 2, label: "anchor-28"),
+            inputBits: 0xBFF9_21FB_5444_2D18, expectedBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-28"),
         UnaryGoldenVector(
-            inputBits: 0x4679_397E_307C_D3AA, expectedBits: 0xBFE5_1851_A899_0A79, maxULP: 2, label: "anchor-29"),
+            inputBits: 0xBFE9_21FB_5444_2D18, expectedBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-29"),
         UnaryGoldenVector(
-            inputBits: 0x7506_AC5B_262C_A1FF, expectedBits: 0xBC21_4AE7_2E6B_A22F, maxULP: 2, label: "anchor-30"),
+            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-30"),
         UnaryGoldenVector(
-            inputBits: 0x7FE9_21FB_5444_2D18, expectedBits: 0xBFE4_C08B_34D4_2540, maxULP: 2, label: "anchor-31"),
+            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-31"),
         UnaryGoldenVector(
-            inputBits: 0x4480_F0CF_064D_D592, expectedBits: 0x3FE0_BE2C_EF01_C8F4, maxULP: 2, label: "anchor-32"),
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-32"),
         UnaryGoldenVector(
-            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x3FED_9757_4968_41F5, maxULP: 2, label: "anchor-33"),
+            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-33"),
         UnaryGoldenVector(
-            inputBits: 0x6974_E718_D7D7_625A, expectedBits: 0x3FE8_7B4D_F51F_679E, maxULP: 2, label: "anchor-34"),
+            inputBits: 0x3FE9_21FB_5444_2D18, expectedBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-34"),
         UnaryGoldenVector(
-            inputBits: 0x7E37_E43C_8800_759C, expectedBits: 0xBFE2_6990_22AD_C4C1, maxULP: 2, label: "anchor-35"),
+            inputBits: 0x3FF9_21FB_5444_2D18, expectedBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-35"),
         UnaryGoldenVector(
-            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0xBFEF_FFE6_2ECF_AB75, maxULP: 2, label: "anchor-36"),
+            inputBits: 0x4009_21FB_5444_2D18, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-36"),
+        UnaryGoldenVector(
+            inputBits: 0x4019_21FB_5444_2D18, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-37"),
+        UnaryGoldenVector(
+            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-38"),
+        UnaryGoldenVector(
+            inputBits: 0x4120_0000_0000_0000, expectedBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-39"),
+        UnaryGoldenVector(
+            inputBits: 0x4120_0000_0000_0001, expectedBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-40"),
+        UnaryGoldenVector(
+            inputBits: 0x4164_5525_B1B6_F85C, expectedBits: 0x3FC6_27D1_30AD_DB58, maxULP: 2, label: "anchor-41"),
+        UnaryGoldenVector(
+            inputBits: 0x419F_FFFF_FFFF_FFFF, expectedBits: 0x3FE4_AB65_0B8C_6073, maxULP: 2, label: "anchor-42"),
         UnaryGoldenVector(
             inputBits: 0xE974_E718_D7D7_BF2B, expectedBits: 0xBFE8_04E2_FD09_FD56, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
@@ -507,11 +531,11 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x408B_14A1_4B90_5D2B, expectedBits: 0x3FEC_11F4_01CC_13EE, maxULP: 2, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0x42E8_577C_EC54_E456, expectedBits: 0xBFE7_E6DC_7AB1_C0EE, maxULP: 2, label: "worst-3"),
+            inputBits: 0x40CD_41DF_19B0_B141, expectedBits: 0x3FE9_DF39_632C_1511, maxULP: 2, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0x6974_E718_D7D7_BF2B, expectedBits: 0xBFE8_04E2_FD09_FD56, maxULP: 2, label: "worst-4"),
+            inputBits: 0x42D0_E826_CEB0_A168, expectedBits: 0xBFE8_4986_97C0_4F2B, maxULP: 2, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0x7FE9_21FB_5444_7EB6, expectedBits: 0xBFE9_C95F_BEC7_9DFF, maxULP: 2, label: "worst-5"),
+            inputBits: 0x6974_E718_D7D7_BF2B, expectedBits: 0xBFE8_04E2_FD09_FD56, maxULP: 2, label: "worst-5"),
         UnaryGoldenVector(
             inputBits: 0xC044_BB47_9040_A746, expectedBits: 0xBFE9_FFC4_C103_EBCF, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
@@ -530,81 +554,93 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0xF506_AC5B_262C_A1FF, expectedBits: 0x43BD_9BA9_A797_5636, maxULP: 2, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0001, expectedBits: 0xBFC5_C354_A35C_5E0F, maxULP: 2, label: "anchor-5"),
+            inputBits: 0xC1A0_0000_0000_0001, expectedBits: 0x3FF2_E8FC_07CB_61A9, maxULP: 2, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0000, expectedBits: 0xBFC5_C354_A31A_846E, maxULP: 2, label: "anchor-6"),
+            inputBits: 0xC1A0_0000_0000_0000, expectedBits: 0x3FF2_E8FC_1AF8_1D8C, maxULP: 2, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedBits: 0xBFC5_C354_A2F9_979E, maxULP: 2, label: "anchor-7"),
+            inputBits: 0x41A0_0000_0000_0000, expectedBits: 0xBFF2_E8FC_1AF8_1D8C, maxULP: 2, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0xC019_21FB_5444_2D18, expectedBits: 0x3CB1_A626_3314_5C07, maxULP: 2, label: "anchor-8"),
+            inputBits: 0x41A0_0000_0000_0001, expectedBits: 0xBFF2_E8FC_07CB_61A9, maxULP: 2, label: "anchor-8"),
         UnaryGoldenVector(
-            inputBits: 0xC009_21FB_5444_2D18, expectedBits: 0x3CA1_A626_3314_5C07, maxULP: 2, label: "anchor-9"),
+            inputBits: 0x42D0_E826_CEB0_C5C0, expectedBits: 0x42DE_9DF2_DC27_4BE0, maxULP: 2, label: "anchor-9"),
         UnaryGoldenVector(
-            inputBits: 0xBFF9_21FB_5444_2D18, expectedBits: 0xC34D_0296_7C31_CDB5, maxULP: 2, label: "anchor-10"),
+            inputBits: 0x42E8_577C_EC54_AB80, expectedBits: 0x432B_6576_3FD5_6C3A, maxULP: 2, label: "anchor-10"),
         UnaryGoldenVector(
-            inputBits: 0xBFE9_21FB_5444_2D18, expectedBits: 0xBFEF_FFFF_FFFF_FFFF, maxULP: 2, label: "anchor-11"),
+            inputBits: 0x4335_08EC_B38F_52F9, expectedBits: 0xC335_9C47_CAC0_2BC6, maxULP: 2, label: "anchor-11"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x8000_0000_0000_0001, maxULP: 2, label: "anchor-12"),
+            inputBits: 0x4335_CBA8_9AF1_F855, expectedBits: 0xBC9B_5EBD_E2AA_E00B, maxULP: 2, label: "anchor-12"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-13"),
+            inputBits: 0x43CE_3957_08F0_5C22, expectedBits: 0xBF6F_4D8D_09BF_421A, maxULP: 2, label: "anchor-13"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-14"),
+            inputBits: 0x4679_397E_307C_D3AA, expectedBits: 0xBFF2_402F_DB3A_7EA1, maxULP: 2, label: "anchor-14"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x0000_0000_0000_0001, maxULP: 2, label: "anchor-15"),
+            inputBits: 0x7506_AC5B_262C_A1FF, expectedBits: 0xC3BD_9BA9_A797_5636, maxULP: 2, label: "anchor-15"),
         UnaryGoldenVector(
-            inputBits: 0x3FE9_21FB_5444_2D18, expectedBits: 0x3FEF_FFFF_FFFF_FFFF, maxULP: 2, label: "anchor-16"),
+            inputBits: 0x7FE9_21FB_5444_2D18, expectedBits: 0xBFF2_C7DE_7630_721F, maxULP: 2, label: "anchor-16"),
         UnaryGoldenVector(
-            inputBits: 0x3FF9_21FB_5444_2D18, expectedBits: 0x434D_0296_7C31_CDB5, maxULP: 2, label: "anchor-17"),
+            inputBits: 0x4480_F0CF_064D_D592, expectedBits: 0xBFFA_0F79_C1B6_B257, maxULP: 2, label: "anchor-17"),
         UnaryGoldenVector(
-            inputBits: 0x4009_21FB_5444_2D18, expectedBits: 0xBCA1_A626_3314_5C07, maxULP: 2, label: "anchor-18"),
+            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0xBFDA_5807_D6F7_6F7D, maxULP: 2, label: "anchor-18"),
         UnaryGoldenVector(
-            inputBits: 0x4019_21FB_5444_2D18, expectedBits: 0xBCB1_A626_3314_5C07, maxULP: 2, label: "anchor-19"),
+            inputBits: 0x6974_E718_D7D7_625A, expectedBits: 0xBFEA_EF78_45D4_1E88, maxULP: 2, label: "anchor-19"),
         UnaryGoldenVector(
-            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedBits: 0x3FC5_C354_A2F9_979E, maxULP: 2, label: "anchor-20"),
+            inputBits: 0x7E37_E43C_8800_759C, expectedBits: 0x3FF6_BE41_1F37_AC77, maxULP: 2, label: "anchor-20"),
         UnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0000, expectedBits: 0x3FC5_C354_A31A_846E, maxULP: 2, label: "anchor-21"),
+            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0xBF74_530C_FE72_9484, maxULP: 2, label: "anchor-21"),
         UnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0001, expectedBits: 0x3FC5_C354_A35C_5E0F, maxULP: 2, label: "anchor-22"),
+            inputBits: 0xC19F_FFFF_FFFF_FFFF, expectedBits: 0x3FF2_E8FC_248E_7B85, maxULP: 2, label: "anchor-22"),
         UnaryGoldenVector(
-            inputBits: 0x4164_5525_B1B6_F85C, expectedBits: 0x4016_C2B2_7B5A_4B31, maxULP: 2, label: "anchor-23"),
+            inputBits: 0xC120_0000_0000_0001, expectedBits: 0xBFC5_C354_A35C_5E0F, maxULP: 2, label: "anchor-23"),
         UnaryGoldenVector(
-            inputBits: 0x42D0_E826_CEB0_C5C0, expectedBits: 0x42DE_9DF2_DC27_4BE0, maxULP: 2, label: "anchor-24"),
+            inputBits: 0xC120_0000_0000_0000, expectedBits: 0xBFC5_C354_A31A_846E, maxULP: 2, label: "anchor-24"),
         UnaryGoldenVector(
-            inputBits: 0x42E8_577C_EC54_AB80, expectedBits: 0x432B_6576_3FD5_6C3A, maxULP: 2, label: "anchor-25"),
+            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedBits: 0xBFC5_C354_A2F9_979E, maxULP: 2, label: "anchor-25"),
         UnaryGoldenVector(
-            inputBits: 0x4335_08EC_B38F_52F9, expectedBits: 0xC335_9C47_CAC0_2BC6, maxULP: 2, label: "anchor-26"),
+            inputBits: 0xC019_21FB_5444_2D18, expectedBits: 0x3CB1_A626_3314_5C07, maxULP: 2, label: "anchor-26"),
         UnaryGoldenVector(
-            inputBits: 0x4335_CBA8_9AF1_F855, expectedBits: 0xBC9B_5EBD_E2AA_E00B, maxULP: 2, label: "anchor-27"),
+            inputBits: 0xC009_21FB_5444_2D18, expectedBits: 0x3CA1_A626_3314_5C07, maxULP: 2, label: "anchor-27"),
         UnaryGoldenVector(
-            inputBits: 0x43CE_3957_08F0_5C22, expectedBits: 0xBF6F_4D8D_09BF_421A, maxULP: 2, label: "anchor-28"),
+            inputBits: 0xBFF9_21FB_5444_2D18, expectedBits: 0xC34D_0296_7C31_CDB5, maxULP: 2, label: "anchor-28"),
         UnaryGoldenVector(
-            inputBits: 0x4679_397E_307C_D3AA, expectedBits: 0xBFF2_402F_DB3A_7EA1, maxULP: 2, label: "anchor-29"),
+            inputBits: 0xBFE9_21FB_5444_2D18, expectedBits: 0xBFEF_FFFF_FFFF_FFFF, maxULP: 2, label: "anchor-29"),
         UnaryGoldenVector(
-            inputBits: 0x7506_AC5B_262C_A1FF, expectedBits: 0xC3BD_9BA9_A797_5636, maxULP: 2, label: "anchor-30"),
+            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x8000_0000_0000_0001, maxULP: 2, label: "anchor-30"),
         UnaryGoldenVector(
-            inputBits: 0x7FE9_21FB_5444_2D18, expectedBits: 0xBFF2_C7DE_7630_721F, maxULP: 2, label: "anchor-31"),
+            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-31"),
         UnaryGoldenVector(
-            inputBits: 0x4480_F0CF_064D_D592, expectedBits: 0xBFFA_0F79_C1B6_B257, maxULP: 2, label: "anchor-32"),
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-32"),
         UnaryGoldenVector(
-            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0xBFDA_5807_D6F7_6F7D, maxULP: 2, label: "anchor-33"),
+            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x0000_0000_0000_0001, maxULP: 2, label: "anchor-33"),
         UnaryGoldenVector(
-            inputBits: 0x6974_E718_D7D7_625A, expectedBits: 0xBFEA_EF78_45D4_1E88, maxULP: 2, label: "anchor-34"),
+            inputBits: 0x3FE9_21FB_5444_2D18, expectedBits: 0x3FEF_FFFF_FFFF_FFFF, maxULP: 2, label: "anchor-34"),
         UnaryGoldenVector(
-            inputBits: 0x7E37_E43C_8800_759C, expectedBits: 0x3FF6_BE41_1F37_AC77, maxULP: 2, label: "anchor-35"),
+            inputBits: 0x3FF9_21FB_5444_2D18, expectedBits: 0x434D_0296_7C31_CDB5, maxULP: 2, label: "anchor-35"),
         UnaryGoldenVector(
-            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0xBF74_530C_FE72_9484, maxULP: 2, label: "anchor-36"),
+            inputBits: 0x4009_21FB_5444_2D18, expectedBits: 0xBCA1_A626_3314_5C07, maxULP: 2, label: "anchor-36"),
         UnaryGoldenVector(
-            inputBits: 0x3FF0_7316_AEF8_CFEB, expectedBits: 0x3FFA_8788_F3BD_1356, maxULP: 2, label: "worst-0"),
+            inputBits: 0x4019_21FB_5444_2D18, expectedBits: 0xBCB1_A626_3314_5C07, maxULP: 2, label: "anchor-37"),
         UnaryGoldenVector(
-            inputBits: 0x4000_F9A3_9666_44DB, expectedBits: 0xBFFA_0851_4068_6F09, maxULP: 2, label: "worst-1"),
+            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedBits: 0x3FC5_C354_A2F9_979E, maxULP: 2, label: "anchor-38"),
+        UnaryGoldenVector(
+            inputBits: 0x4120_0000_0000_0000, expectedBits: 0x3FC5_C354_A31A_846E, maxULP: 2, label: "anchor-39"),
+        UnaryGoldenVector(
+            inputBits: 0x4120_0000_0000_0001, expectedBits: 0x3FC5_C354_A35C_5E0F, maxULP: 2, label: "anchor-40"),
+        UnaryGoldenVector(
+            inputBits: 0x4164_5525_B1B6_F85C, expectedBits: 0x4016_C2B2_7B5A_4B31, maxULP: 2, label: "anchor-41"),
+        UnaryGoldenVector(
+            inputBits: 0x419F_FFFF_FFFF_FFFF, expectedBits: 0xBFF2_E8FC_248E_7B85, maxULP: 2, label: "anchor-42"),
+        UnaryGoldenVector(
+            inputBits: 0xC19F_FFFF_FFFF_DB2F, expectedBits: 0x3FF2_EA5D_22F2_03FA, maxULP: 2, label: "worst-0"),
+        UnaryGoldenVector(
+            inputBits: 0x3FF0_7316_AEF8_CFEB, expectedBits: 0x3FFA_8788_F3BD_1356, maxULP: 2, label: "worst-1"),
         UnaryGoldenVector(
             inputBits: 0x4042_50CE_BE12_0377, expectedBits: 0xBFFD_149E_4534_B3A4, maxULP: 2, label: "worst-2"),
         UnaryGoldenVector(
             inputBits: 0x408B_12B8_817B_1EA3, expectedBits: 0xBFED_303F_34ED_4E31, maxULP: 2, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0xBFF0_7316_AEF8_CFEB, expectedBits: 0xBFFA_8788_F3BD_1356, maxULP: 2, label: "worst-4"),
+            inputBits: 0x419F_FFFF_FFFF_DB2F, expectedBits: 0xBFF2_EA5D_22F2_03FA, maxULP: 2, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0xC000_F9A3_9666_44DB, expectedBits: 0x3FFA_0851_4068_6F09, maxULP: 2, label: "worst-5"),
+            inputBits: 0xBFF0_7316_AEF8_CFEB, expectedBits: 0xBFFA_8788_F3BD_1356, maxULP: 2, label: "worst-5"),
         UnaryGoldenVector(
             inputBits: 0xC042_50CE_BE12_0377, expectedBits: 0x3FFD_149E_4534_B3A4, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
@@ -1095,21 +1131,17 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x4086_33CE_8FB9_F87D, expectedBits: 0x7FEF_FFFF_FFFF_FD3B, maxULP: 2, label: "anchor-17"),
         UnaryGoldenVector(
-            inputBits: 0x4021_E6D2_926A_C440, expectedBits: 0x40AE_2241_6D66_EEC4, maxULP: 2, label: "worst-0"),
+            inputBits: 0x4032_6C04_E932_4480, expectedBits: 0x4187_DF44_5E9F_1253, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
-            inputBits: 0x3E4F_0F73_D033_8666, expectedBits: 0x3E4F_0F73_D033_8666, maxULP: 2, label: "worst-1"),
+            inputBits: 0xC032_7208_A88C_4C20, expectedBits: 0xC188_708C_A1A5_BCDB, maxULP: 2, label: "worst-1"),
         UnaryGoldenVector(
-            inputBits: 0x3FBF_204D_6C51_7000, expectedBits: 0x3FBF_33F3_2EF6_6A5C, maxULP: 2, label: "worst-2"),
+            inputBits: 0x4065_A7F7_E950_E278, expectedBits: 0x4F7E_D042_805D_F2DB, maxULP: 2, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0x3FE7_1722_5BC0_EC00, expectedBits: 0x3FE9_259C_C923_87B0, maxULP: 2, label: "worst-3"),
+            inputBits: 0x4086_1FFF_FFFF_FFFA, expectedBits: 0x7FB5_86F6_BF25_FCCB, maxULP: 2, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0xBF6F_103E_04CC_4000, expectedBits: 0xBF6F_1042_E5BA_3E7A, maxULP: 2, label: "worst-4"),
+            inputBits: 0xC061_BB5B_A508_00C8, expectedBits: 0xCCA9_2A8A_B093_0062, maxULP: 2, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0xBFBD_F912_D3C6_4800, expectedBits: 0xBFBE_0A9D_BD64_426A, maxULP: 2, label: "worst-5"),
-        UnaryGoldenVector(
-            inputBits: 0xBFFF_0D56_C84C_3600, expectedBits: 0xC00B_481C_DE0C_A5AA, maxULP: 2, label: "worst-6"),
-        UnaryGoldenVector(
-            inputBits: 0xC02E_540B_6D4F_0800, expectedBits: 0xC13D_63C9_CF4A_4B33, maxULP: 2, label: "worst-7")
+            inputBits: 0xC086_1FFF_FFFF_FFFA, expectedBits: 0xFFB5_86F6_BF25_FCCB, maxULP: 2, label: "worst-5")
     ]
 
     private static let coshGoldenVectors: [UnaryGoldenVector] = [
@@ -1202,25 +1234,25 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0xFFEF_FFFF_FFFF_FFFF, expectedBits: 0xC086_33CE_8FB9_F87E, maxULP: 2, label: "anchor-0"),
         UnaryGoldenVector(
-            inputBits: 0xBFE0_0000_0000_0000, expectedBits: 0xBFDE_CC2C_AEC5_160A, maxULP: 2, label: "anchor-1"),
+            inputBits: 0x41B0_0000_0000_0000, expectedBits: 0x4034_19EC_B712_C481, maxULP: 2, label: "anchor-1"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-2"),
+            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x406C_DE73_F84A_4F2C, maxULP: 2, label: "anchor-2"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-3"),
+            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x4086_33CE_8FB9_F87E, maxULP: 2, label: "anchor-3"),
         UnaryGoldenVector(
-            inputBits: 0x3FC0_0000_0000_0000, expectedBits: 0x3FBF_EAD0_B699_6973, maxULP: 2, label: "anchor-4"),
+            inputBits: 0xBFE0_0000_0000_0000, expectedBits: 0xBFDE_CC2C_AEC5_160A, maxULP: 2, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0x3FE0_0000_0000_0000, expectedBits: 0x3FDE_CC2C_AEC5_160A, maxULP: 2, label: "anchor-5"),
+            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x3FEC_3436_6179_D427, maxULP: 2, label: "anchor-6"),
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0x4190_0000_0000_0000, expectedBits: 0x4032_B708_8723_20E2, maxULP: 2, label: "anchor-7"),
+            inputBits: 0x3FC0_0000_0000_0000, expectedBits: 0x3FBF_EAD0_B699_6973, maxULP: 2, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0x41B0_0000_0000_0000, expectedBits: 0x4034_19EC_B712_C481, maxULP: 2, label: "anchor-8"),
+            inputBits: 0x3FE0_0000_0000_0000, expectedBits: 0x3FDE_CC2C_AEC5_160A, maxULP: 2, label: "anchor-8"),
         UnaryGoldenVector(
-            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x406C_DE73_F84A_4F2C, maxULP: 2, label: "anchor-9"),
+            inputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x3FEC_3436_6179_D427, maxULP: 2, label: "anchor-9"),
         UnaryGoldenVector(
-            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x4086_33CE_8FB9_F87E, maxULP: 2, label: "anchor-10"),
+            inputBits: 0x4190_0000_0000_0000, expectedBits: 0x4032_B708_8723_20E2, maxULP: 2, label: "anchor-10"),
         UnaryGoldenVector(
             inputBits: 0xBFE0_0000_0000_0D78, expectedBits: 0xBFDE_CC2C_AEC5_2E22, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
@@ -1241,23 +1273,23 @@ extension SIMDUnaryOperation {
 
     private static let acoshGoldenVectors: [UnaryGoldenVector] = [
         UnaryGoldenVector(
-            inputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-0"),
+            inputBits: 0x41B0_0000_0000_0000, expectedBits: 0x4034_19EC_B712_C481, maxULP: 2, label: "anchor-0"),
         UnaryGoldenVector(
-            inputBits: 0x3FF0_0000_0000_0001, expectedBits: 0x3E56_A09E_667F_3BCC, maxULP: 2, label: "anchor-1"),
+            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x406C_DE73_F84A_4F2C, maxULP: 2, label: "anchor-1"),
         UnaryGoldenVector(
-            inputBits: 0x3FF0_0068_DB8B_AC71, expectedBits: 0x3F8C_F67D_7EC0_D4E5, maxULP: 2, label: "anchor-2"),
+            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x4086_33CE_8FB9_F87E, maxULP: 2, label: "anchor-2"),
         UnaryGoldenVector(
-            inputBits: 0x3FF8_0000_0000_0000, expectedBits: 0x3FEE_CC2C_AEC5_160A, maxULP: 2, label: "anchor-3"),
+            inputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-3"),
         UnaryGoldenVector(
-            inputBits: 0x4000_0000_0000_0000, expectedBits: 0x3FF5_1242_7198_0435, maxULP: 2, label: "anchor-4"),
+            inputBits: 0x3FF0_0000_0000_0001, expectedBits: 0x3E56_A09E_667F_3BCC, maxULP: 2, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0x4190_0000_0000_0000, expectedBits: 0x4032_B708_8723_20E2, maxULP: 2, label: "anchor-5"),
+            inputBits: 0x3FF0_0068_DB8B_AC71, expectedBits: 0x3F8C_F67D_7EC0_D4E5, maxULP: 2, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0x41B0_0000_0000_0000, expectedBits: 0x4034_19EC_B712_C481, maxULP: 2, label: "anchor-6"),
+            inputBits: 0x3FF8_0000_0000_0000, expectedBits: 0x3FEE_CC2C_AEC5_160A, maxULP: 2, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0x54B2_49AD_2594_C37D, expectedBits: 0x406C_DE73_F84A_4F2C, maxULP: 2, label: "anchor-7"),
+            inputBits: 0x4000_0000_0000_0000, expectedBits: 0x3FF5_1242_7198_0435, maxULP: 2, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x4086_33CE_8FB9_F87E, maxULP: 2, label: "anchor-8"),
+            inputBits: 0x4190_0000_0000_0000, expectedBits: 0x4032_B708_8723_20E2, maxULP: 2, label: "anchor-8"),
         UnaryGoldenVector(
             inputBits: 0x3FF1_3DA4_1116_C3BD, expectedBits: 0x3FD9_0B70_DAE2_7A80, maxULP: 2, label: "worst-0"),
         UnaryGoldenVector(
@@ -1309,23 +1341,23 @@ extension SIMDUnaryOperation {
 
     private static let erfGoldenVectors: [UnaryGoldenVector] = [
         UnaryGoldenVector(
-            inputBits: 0xC01A_0000_0000_0000, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-0"),
+            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-0"),
         UnaryGoldenVector(
-            inputBits: 0xC018_0000_0000_0000, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-1"),
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-1"),
         UnaryGoldenVector(
             inputBits: 0xBFFD_70A3_D70A_3D71, expectedBits: 0xBFEF_B41B_DFB6_D30E, maxULP: 2, label: "anchor-2"),
         UnaryGoldenVector(
             inputBits: 0xBFEB_0000_0000_0000, expectedBits: 0xBFE8_8D1C_D474_A2E0, maxULP: 2, label: "anchor-3"),
         UnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-4"),
+            inputBits: 0x3FEB_0000_0000_0000, expectedBits: 0x3FE8_8D1C_D474_A2E0, maxULP: 2, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-5"),
+            inputBits: 0x3FFD_70A3_D70A_3D71, expectedBits: 0x3FEF_B41B_DFB6_D30E, maxULP: 2, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0x3FEB_0000_0000_0000, expectedBits: 0x3FE8_8D1C_D474_A2E0, maxULP: 2, label: "anchor-6"),
+            inputBits: 0x4012_0000_0000_0000, expectedBits: 0x3FEF_FFFF_FFE4_FA30, maxULP: 2, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0x3FFD_70A3_D70A_3D71, expectedBits: 0x3FEF_B41B_DFB6_D30E, maxULP: 2, label: "anchor-7"),
+            inputBits: 0xC01A_0000_0000_0000, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0x4012_0000_0000_0000, expectedBits: 0x3FEF_FFFF_FFE4_FA30, maxULP: 2, label: "anchor-8"),
+            inputBits: 0xC018_0000_0000_0000, expectedBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-8"),
         UnaryGoldenVector(
             inputBits: 0x4018_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-9"),
         UnaryGoldenVector(
@@ -1350,23 +1382,23 @@ extension SIMDUnaryOperation {
 
     private static let erfcGoldenVectors: [UnaryGoldenVector] = [
         UnaryGoldenVector(
-            inputBits: 0xC018_0000_0000_0000, expectedBits: 0x4000_0000_0000_0000, maxULP: 6, label: "anchor-0"),
+            inputBits: 0x403A_8A3D_70A3_D70A, expectedBits: 0x0013_060B_1CF4_4591, maxULP: 6, label: "anchor-0"),
         UnaryGoldenVector(
-            inputBits: 0xBFEB_0000_0000_0000, expectedBits: 0x3FFC_468E_6A3A_5170, maxULP: 6, label: "anchor-1"),
+            inputBits: 0x403B_1999_9999_999A, expectedBits: 0x0000_0000_0000_01D8, maxULP: 6, label: "anchor-1"),
         UnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 6, label: "anchor-2"),
+            inputBits: 0x403B_3333_3333_3333, expectedBits: 0x0000_0000_0000_0002, maxULP: 6, label: "anchor-2"),
         UnaryGoldenVector(
-            inputBits: 0x3FEB_0000_0000_0000, expectedBits: 0x3FCD_CB8C_AE2D_747F, maxULP: 6, label: "anchor-3"),
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 6, label: "anchor-3"),
         UnaryGoldenVector(
-            inputBits: 0x3FFD_70A3_D70A_3D71, expectedBits: 0x3F82_F908_124B_3C6A, maxULP: 6, label: "anchor-4"),
+            inputBits: 0x3FEB_0000_0000_0000, expectedBits: 0x3FCD_CB8C_AE2D_747F, maxULP: 6, label: "anchor-4"),
         UnaryGoldenVector(
-            inputBits: 0x4012_0000_0000_0000, expectedBits: 0x3DEB_05CF_E2E9_9435, maxULP: 6, label: "anchor-5"),
+            inputBits: 0x3FFD_70A3_D70A_3D71, expectedBits: 0x3F82_F908_124B_3C6A, maxULP: 6, label: "anchor-5"),
         UnaryGoldenVector(
-            inputBits: 0x403A_8A3D_70A3_D70A, expectedBits: 0x0013_060B_1CF4_4591, maxULP: 6, label: "anchor-6"),
+            inputBits: 0x4012_0000_0000_0000, expectedBits: 0x3DEB_05CF_E2E9_9435, maxULP: 6, label: "anchor-6"),
         UnaryGoldenVector(
-            inputBits: 0x403B_1999_9999_999A, expectedBits: 0x0000_0000_0000_01D8, maxULP: 6, label: "anchor-7"),
+            inputBits: 0xC018_0000_0000_0000, expectedBits: 0x4000_0000_0000_0000, maxULP: 6, label: "anchor-7"),
         UnaryGoldenVector(
-            inputBits: 0x403B_3333_3333_3333, expectedBits: 0x0000_0000_0000_0002, maxULP: 6, label: "anchor-8"),
+            inputBits: 0xBFEB_0000_0000_0000, expectedBits: 0x3FFC_468E_6A3A_5170, maxULP: 6, label: "anchor-8"),
         UnaryGoldenVector(
             inputBits: 0x403B_5999_9999_999A, expectedBits: 0x0000_0000_0000_0000, maxULP: 6, label: "anchor-9"),
         UnaryGoldenVector(
@@ -1485,17 +1517,17 @@ extension SIMDBinaryOperation {
 
     private static let powGoldenVectors: [BinaryGoldenVector] = [
         BinaryGoldenVector(
+            firstInputBits: 0xC000_0000_0000_0000, secondInputBits: 0xC008_0000_0000_0000,
+            expectedBits: 0xBFC0_0000_0000_0000, maxULP: 2, label: "anchor-0"),
+        BinaryGoldenVector(
             firstInputBits: 0x4000_0000_0000_0000, secondInputBits: 0x408F_F800_0000_0000,
-            expectedBits: 0x7FE0_0000_0000_0000, maxULP: 2, label: "anchor-0"),
+            expectedBits: 0x7FE0_0000_0000_0000, maxULP: 2, label: "anchor-1"),
         BinaryGoldenVector(
             firstInputBits: 0x4000_0000_0000_0000, secondInputBits: 0xC090_C800_0000_0000,
-            expectedBits: 0x0000_0000_0000_0001, maxULP: 2, label: "anchor-1"),
+            expectedBits: 0x0000_0000_0000_0001, maxULP: 2, label: "anchor-2"),
         BinaryGoldenVector(
             firstInputBits: 0x3FF0_0000_0000_0001, secondInputBits: 0x43AB_C16D_674E_C800,
-            expectedBits: 0x53F4_4A12_826F_5073, maxULP: 2, label: "anchor-2"),
-        BinaryGoldenVector(
-            firstInputBits: 0xC000_0000_0000_0000, secondInputBits: 0xC008_0000_0000_0000,
-            expectedBits: 0xBFC0_0000_0000_0000, maxULP: 2, label: "anchor-3"),
+            expectedBits: 0x53F4_4A12_826F_5073, maxULP: 2, label: "anchor-3"),
         BinaryGoldenVector(
             firstInputBits: 0x3FF0_0000_0000_0000, secondInputBits: 0x7FF0_0000_0000_0001,
             expectedBits: 0x7FF8_0000_0000_0000, maxULP: 2, label: "anchor-4"),
@@ -1533,26 +1565,26 @@ extension SIMDBinaryOperation {
 
     private static let atan2GoldenVectors: [BinaryGoldenVector] = [
         BinaryGoldenVector(
-            firstInputBits: 0x3FF0_0000_0000_0000, secondInputBits: 0x3FF0_0000_0000_0000,
-            expectedBits: 0x3FE9_21FB_5444_2D18, maxULP: 2, label: "anchor-0"),
-        BinaryGoldenVector(
-            firstInputBits: 0xBFF0_0000_0000_0000, secondInputBits: 0xBFF0_0000_0000_0000,
-            expectedBits: 0xC002_D97C_7F33_21D2, maxULP: 2, label: "anchor-1"),
-        BinaryGoldenVector(
             firstInputBits: 0x0000_0000_0000_0000, secondInputBits: 0x8000_0000_0000_0000,
-            expectedBits: 0x4009_21FB_5444_2D18, maxULP: 2, label: "anchor-2"),
+            expectedBits: 0x4009_21FB_5444_2D18, maxULP: 2, label: "anchor-0"),
         BinaryGoldenVector(
             firstInputBits: 0x8000_0000_0000_0000, secondInputBits: 0x8000_0000_0000_0000,
-            expectedBits: 0xC009_21FB_5444_2D18, maxULP: 2, label: "anchor-3"),
+            expectedBits: 0xC009_21FB_5444_2D18, maxULP: 2, label: "anchor-1"),
         BinaryGoldenVector(
             firstInputBits: 0x8000_0000_0000_0004, secondInputBits: 0x0000_0000_0000_0002,
-            expectedBits: 0xBFF1_B6E1_92EB_BE44, maxULP: 2, label: "anchor-4"),
+            expectedBits: 0xBFF1_B6E1_92EB_BE44, maxULP: 2, label: "anchor-2"),
         BinaryGoldenVector(
-            firstInputBits: 0x7FEF_FFFF_FFFF_FFFF, secondInputBits: 0x7FEF_FFFF_FFFF_FFFF,
-            expectedBits: 0x3FE9_21FB_5444_2D18, maxULP: 2, label: "anchor-5"),
+            firstInputBits: 0x3FF0_0000_0000_0000, secondInputBits: 0x3FF0_0000_0000_0000,
+            expectedBits: 0x3FE9_21FB_5444_2D18, maxULP: 2, label: "anchor-3"),
+        BinaryGoldenVector(
+            firstInputBits: 0xBFF0_0000_0000_0000, secondInputBits: 0xBFF0_0000_0000_0000,
+            expectedBits: 0xC002_D97C_7F33_21D2, maxULP: 2, label: "anchor-4"),
         BinaryGoldenVector(
             firstInputBits: 0x01A5_6E1F_C2F8_F359, secondInputBits: 0x7E37_E43C_8800_759C,
-            expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-6"),
+            expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-5"),
+        BinaryGoldenVector(
+            firstInputBits: 0x7FEF_FFFF_FFFF_FFFF, secondInputBits: 0x7FEF_FFFF_FFFF_FFFF,
+            expectedBits: 0x3FE9_21FB_5444_2D18, maxULP: 2, label: "anchor-6"),
         BinaryGoldenVector(
             firstInputBits: 0xE1C1_6694_0A27_400D, secondInputBits: 0x61D3_731C_D6E8_BCD5,
             expectedBits: 0xBFDA_EB93_87C2_0037, maxULP: 2, label: "worst-0"),
@@ -1581,20 +1613,20 @@ extension SIMDBinaryOperation {
 
     private static let hypotGoldenVectors: [BinaryGoldenVector] = [
         BinaryGoldenVector(
-            firstInputBits: 0x4008_0000_0000_0000, secondInputBits: 0x4010_0000_0000_0000,
-            expectedBits: 0x4014_0000_0000_0000, maxULP: 1, label: "anchor-0"),
+            firstInputBits: 0x0000_0000_0000_0001, secondInputBits: 0x0000_0000_0000_0001,
+            expectedBits: 0x0000_0000_0000_0001, maxULP: 1, label: "anchor-0"),
         BinaryGoldenVector(
             firstInputBits: 0x5F30_0000_0000_0000, secondInputBits: 0x5F30_0000_0000_0000,
             expectedBits: 0x5F36_A09E_667F_3BCD, maxULP: 1, label: "anchor-1"),
         BinaryGoldenVector(
-            firstInputBits: 0x23D0_0000_0000_0000, secondInputBits: 0x23D0_0000_0000_0000,
-            expectedBits: 0x23D6_A09E_667F_3BCD, maxULP: 1, label: "anchor-2"),
-        BinaryGoldenVector(
             firstInputBits: 0x7FE1_CCF3_85EB_C8A0, secondInputBits: 0x7FE1_CCF3_85EB_C8A0,
-            expectedBits: 0x7FE9_2C80_954C_51F5, maxULP: 1, label: "anchor-3"),
+            expectedBits: 0x7FE9_2C80_954C_51F5, maxULP: 1, label: "anchor-2"),
         BinaryGoldenVector(
-            firstInputBits: 0x0000_0000_0000_0001, secondInputBits: 0x0000_0000_0000_0001,
-            expectedBits: 0x0000_0000_0000_0001, maxULP: 1, label: "anchor-4"),
+            firstInputBits: 0x4008_0000_0000_0000, secondInputBits: 0x4010_0000_0000_0000,
+            expectedBits: 0x4014_0000_0000_0000, maxULP: 1, label: "anchor-3"),
+        BinaryGoldenVector(
+            firstInputBits: 0x23D0_0000_0000_0000, secondInputBits: 0x23D0_0000_0000_0000,
+            expectedBits: 0x23D6_A09E_667F_3BCD, maxULP: 1, label: "anchor-4"),
         BinaryGoldenVector(
             firstInputBits: 0x7FF0_0000_0000_0000, secondInputBits: 0x7FF8_0000_0000_0000,
             expectedBits: 0x7FF0_0000_0000_0000, maxULP: 1, label: "anchor-5"),
@@ -1930,125 +1962,143 @@ extension SIMDDualUnaryOperation {
             inputBits: 0xF506_AC5B_262C_A1FF, expectedFirstBits: 0xBFF0_0000_0000_0000,
             expectedSecondBits: 0xBC21_4AE7_2E6B_A22F, maxULP: 2, label: "anchor-4"),
         DualUnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0001, expectedFirstBits: 0xBFC5_7481_ECD0_1616,
-            expectedSecondBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-5"),
+            inputBits: 0xC1A0_0000_0000_0001, expectedFirstBits: 0x3FE8_6DCC_9155_FE18,
+            expectedSecondBits: 0x3FE4_AB65_1DDE_B9E6, maxULP: 2, label: "anchor-5"),
         DualUnaryGoldenVector(
-            inputBits: 0xC120_0000_0000_0000, expectedFirstBits: 0xBFC5_7481_EC90_FDE3,
-            expectedSecondBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-6"),
+            inputBits: 0xC1A0_0000_0000_0000, expectedFirstBits: 0x3FE8_6DCC_9BAB_B0A4,
+            expectedSecondBits: 0x3FE4_AB65_11A7_D39B, maxULP: 2, label: "anchor-6"),
         DualUnaryGoldenVector(
-            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedFirstBits: 0xBFC5_7481_EC71_71CA,
-            expectedSecondBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-7"),
+            inputBits: 0x41A0_0000_0000_0000, expectedFirstBits: 0xBFE8_6DCC_9BAB_B0A4,
+            expectedSecondBits: 0x3FE4_AB65_11A7_D39B, maxULP: 2, label: "anchor-7"),
         DualUnaryGoldenVector(
-            inputBits: 0xC019_21FB_5444_2D18, expectedFirstBits: 0x3CB1_A626_3314_5C07,
-            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-8"),
-        DualUnaryGoldenVector(
-            inputBits: 0xC009_21FB_5444_2D18, expectedFirstBits: 0xBCA1_A626_3314_5C07,
-            expectedSecondBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-9"),
-        DualUnaryGoldenVector(
-            inputBits: 0xBFF9_21FB_5444_2D18, expectedFirstBits: 0xBFF0_0000_0000_0000,
-            expectedSecondBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-10"),
-        DualUnaryGoldenVector(
-            inputBits: 0xBFE9_21FB_5444_2D18, expectedFirstBits: 0xBFE6_A09E_667F_3BCC,
-            expectedSecondBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-11"),
-        DualUnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0001, expectedFirstBits: 0x8000_0000_0000_0001,
-            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-12"),
-        DualUnaryGoldenVector(
-            inputBits: 0x8000_0000_0000_0000, expectedFirstBits: 0x8000_0000_0000_0000,
-            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-13"),
-        DualUnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0000, expectedFirstBits: 0x0000_0000_0000_0000,
-            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-14"),
-        DualUnaryGoldenVector(
-            inputBits: 0x0000_0000_0000_0001, expectedFirstBits: 0x0000_0000_0000_0001,
-            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-15"),
-        DualUnaryGoldenVector(
-            inputBits: 0x3FE9_21FB_5444_2D18, expectedFirstBits: 0x3FE6_A09E_667F_3BCC,
-            expectedSecondBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-16"),
-        DualUnaryGoldenVector(
-            inputBits: 0x3FF9_21FB_5444_2D18, expectedFirstBits: 0x3FF0_0000_0000_0000,
-            expectedSecondBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-17"),
-        DualUnaryGoldenVector(
-            inputBits: 0x4009_21FB_5444_2D18, expectedFirstBits: 0x3CA1_A626_3314_5C07,
-            expectedSecondBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-18"),
-        DualUnaryGoldenVector(
-            inputBits: 0x4019_21FB_5444_2D18, expectedFirstBits: 0xBCB1_A626_3314_5C07,
-            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-19"),
-        DualUnaryGoldenVector(
-            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedFirstBits: 0x3FC5_7481_EC71_71CA,
-            expectedSecondBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-20"),
-        DualUnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0000, expectedFirstBits: 0x3FC5_7481_EC90_FDE3,
-            expectedSecondBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-21"),
-        DualUnaryGoldenVector(
-            inputBits: 0x4120_0000_0000_0001, expectedFirstBits: 0x3FC5_7481_ECD0_1616,
-            expectedSecondBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-22"),
-        DualUnaryGoldenVector(
-            inputBits: 0x4164_5525_B1B6_F85C, expectedFirstBits: 0x3FEF_8459_9123_A768,
-            expectedSecondBits: 0x3FC6_27D1_30AD_DB58, maxULP: 2, label: "anchor-23"),
+            inputBits: 0x41A0_0000_0000_0001, expectedFirstBits: 0xBFE8_6DCC_9155_FE18,
+            expectedSecondBits: 0x3FE4_AB65_1DDE_B9E6, maxULP: 2, label: "anchor-8"),
         DualUnaryGoldenVector(
             inputBits: 0x42D0_E826_CEB0_C5C0, expectedFirstBits: 0xBFF0_0000_0000_0000,
-            expectedSecondBits: 0xBD00_B905_ACAC_1B51, maxULP: 2, label: "anchor-24"),
+            expectedSecondBits: 0xBD00_B905_ACAC_1B51, maxULP: 2, label: "anchor-9"),
         DualUnaryGoldenVector(
             inputBits: 0x42E8_577C_EC54_AB80, expectedFirstBits: 0x3FF0_0000_0000_0000,
-            expectedSecondBits: 0x3CB2_B04A_1AF8_C362, maxULP: 2, label: "anchor-25"),
+            expectedSecondBits: 0x3CB2_B04A_1AF8_C362, maxULP: 2, label: "anchor-10"),
         DualUnaryGoldenVector(
             inputBits: 0x4335_08EC_B38F_52F9, expectedFirstBits: 0x3FF0_0000_0000_0000,
-            expectedSecondBits: 0xBCA7_B135_449C_16BF, maxULP: 2, label: "anchor-26"),
+            expectedSecondBits: 0xBCA7_B135_449C_16BF, maxULP: 2, label: "anchor-11"),
         DualUnaryGoldenVector(
             inputBits: 0x4335_CBA8_9AF1_F855, expectedFirstBits: 0x3C9B_5EBD_E2AA_E00B,
-            expectedSecondBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-27"),
+            expectedSecondBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-12"),
         DualUnaryGoldenVector(
             inputBits: 0x43CE_3957_08F0_5C22, expectedFirstBits: 0x3F6F_4D7E_0FAC_98F4,
-            expectedSecondBits: 0xBFEF_FFF0_B08C_62E2, maxULP: 2, label: "anchor-28"),
+            expectedSecondBits: 0xBFEF_FFF0_B08C_62E2, maxULP: 2, label: "anchor-13"),
         DualUnaryGoldenVector(
             inputBits: 0x4679_397E_307C_D3AA, expectedFirstBits: 0x3FE8_0FFC_3CC8_6C03,
-            expectedSecondBits: 0xBFE5_1851_A899_0A79, maxULP: 2, label: "anchor-29"),
+            expectedSecondBits: 0xBFE5_1851_A899_0A79, maxULP: 2, label: "anchor-14"),
         DualUnaryGoldenVector(
             inputBits: 0x7506_AC5B_262C_A1FF, expectedFirstBits: 0x3FF0_0000_0000_0000,
-            expectedSecondBits: 0xBC21_4AE7_2E6B_A22F, maxULP: 2, label: "anchor-30"),
+            expectedSecondBits: 0xBC21_4AE7_2E6B_A22F, maxULP: 2, label: "anchor-15"),
         DualUnaryGoldenVector(
             inputBits: 0x7FE9_21FB_5444_2D18, expectedFirstBits: 0x3FE8_5BD7_E7A6_0DC2,
-            expectedSecondBits: 0xBFE4_C08B_34D4_2540, maxULP: 2, label: "anchor-31"),
+            expectedSecondBits: 0xBFE4_C08B_34D4_2540, maxULP: 2, label: "anchor-16"),
         DualUnaryGoldenVector(
             inputBits: 0x4480_F0CF_064D_D592, expectedFirstBits: 0xBFEB_453A_B76B_F397,
-            expectedSecondBits: 0x3FE0_BE2C_EF01_C8F4, maxULP: 2, label: "anchor-32"),
+            expectedSecondBits: 0x3FE0_BE2C_EF01_C8F4, maxULP: 2, label: "anchor-17"),
         DualUnaryGoldenVector(
             inputBits: 0x54B2_49AD_2594_C37D, expectedFirstBits: 0xBFD8_5C5E_5B92_9359,
-            expectedSecondBits: 0x3FED_9757_4968_41F5, maxULP: 2, label: "anchor-33"),
+            expectedSecondBits: 0x3FED_9757_4968_41F5, maxULP: 2, label: "anchor-18"),
         DualUnaryGoldenVector(
             inputBits: 0x6974_E718_D7D7_625A, expectedFirstBits: 0xBFE4_9B64_4938_C64C,
-            expectedSecondBits: 0x3FE8_7B4D_F51F_679E, maxULP: 2, label: "anchor-34"),
+            expectedSecondBits: 0x3FE8_7B4D_F51F_679E, maxULP: 2, label: "anchor-19"),
         DualUnaryGoldenVector(
             inputBits: 0x7E37_E43C_8800_759C, expectedFirstBits: 0xBFEA_2C16_B010_E385,
-            expectedSecondBits: 0xBFE2_6990_22AD_C4C1, maxULP: 2, label: "anchor-35"),
+            expectedSecondBits: 0xBFE2_6990_22AD_C4C1, maxULP: 2, label: "anchor-20"),
         DualUnaryGoldenVector(
             inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedFirstBits: 0x3F74_52FC_98B3_4E97,
-            expectedSecondBits: 0xBFEF_FFE6_2ECF_AB75, maxULP: 2, label: "anchor-36"),
+            expectedSecondBits: 0xBFEF_FFE6_2ECF_AB75, maxULP: 2, label: "anchor-21"),
         DualUnaryGoldenVector(
-            inputBits: 0xE974_E718_D7D7_BF2B, expectedFirstBits: 0xBFE5_24F3_E297_A99E,
-            expectedSecondBits: 0xBFE8_04E2_FD09_FD56, maxULP: 2, label: "worst-0"),
+            inputBits: 0xC19F_FFFF_FFFF_FFFF, expectedFirstBits: 0x3FE8_6DCC_A0D6_89E8,
+            expectedSecondBits: 0x3FE4_AB65_0B8C_6073, maxULP: 2, label: "anchor-22"),
         DualUnaryGoldenVector(
-            inputBits: 0x405A_8BA9_5134_AEF8, expectedFirstBits: 0xBFE2_E71C_C6B4_5CF4,
-            expectedSecondBits: 0x3FE9_D1FB_4202_25A2, maxULP: 2, label: "worst-1"),
+            inputBits: 0xC120_0000_0000_0001, expectedFirstBits: 0xBFC5_7481_ECD0_1616,
+            expectedSecondBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-23"),
         DualUnaryGoldenVector(
-            inputBits: 0x42E8_577C_EC54_E456, expectedFirstBits: 0xBFE5_46DE_E9E5_BB0B,
-            expectedSecondBits: 0xBFE7_E6DC_7AB1_C0EE, maxULP: 2, label: "worst-2"),
+            inputBits: 0xC120_0000_0000_0000, expectedFirstBits: 0xBFC5_7481_EC90_FDE3,
+            expectedSecondBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-24"),
+        DualUnaryGoldenVector(
+            inputBits: 0xC11F_FFFF_FFFF_FFFF, expectedFirstBits: 0xBFC5_7481_EC71_71CA,
+            expectedSecondBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-25"),
+        DualUnaryGoldenVector(
+            inputBits: 0xC019_21FB_5444_2D18, expectedFirstBits: 0x3CB1_A626_3314_5C07,
+            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-26"),
+        DualUnaryGoldenVector(
+            inputBits: 0xC009_21FB_5444_2D18, expectedFirstBits: 0xBCA1_A626_3314_5C07,
+            expectedSecondBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-27"),
+        DualUnaryGoldenVector(
+            inputBits: 0xBFF9_21FB_5444_2D18, expectedFirstBits: 0xBFF0_0000_0000_0000,
+            expectedSecondBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-28"),
+        DualUnaryGoldenVector(
+            inputBits: 0xBFE9_21FB_5444_2D18, expectedFirstBits: 0xBFE6_A09E_667F_3BCC,
+            expectedSecondBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-29"),
+        DualUnaryGoldenVector(
+            inputBits: 0x8000_0000_0000_0001, expectedFirstBits: 0x8000_0000_0000_0001,
+            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-30"),
+        DualUnaryGoldenVector(
+            inputBits: 0x8000_0000_0000_0000, expectedFirstBits: 0x8000_0000_0000_0000,
+            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-31"),
+        DualUnaryGoldenVector(
+            inputBits: 0x0000_0000_0000_0000, expectedFirstBits: 0x0000_0000_0000_0000,
+            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-32"),
+        DualUnaryGoldenVector(
+            inputBits: 0x0000_0000_0000_0001, expectedFirstBits: 0x0000_0000_0000_0001,
+            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-33"),
+        DualUnaryGoldenVector(
+            inputBits: 0x3FE9_21FB_5444_2D18, expectedFirstBits: 0x3FE6_A09E_667F_3BCC,
+            expectedSecondBits: 0x3FE6_A09E_667F_3BCD, maxULP: 2, label: "anchor-34"),
+        DualUnaryGoldenVector(
+            inputBits: 0x3FF9_21FB_5444_2D18, expectedFirstBits: 0x3FF0_0000_0000_0000,
+            expectedSecondBits: 0x3C91_A626_3314_5C07, maxULP: 2, label: "anchor-35"),
+        DualUnaryGoldenVector(
+            inputBits: 0x4009_21FB_5444_2D18, expectedFirstBits: 0x3CA1_A626_3314_5C07,
+            expectedSecondBits: 0xBFF0_0000_0000_0000, maxULP: 2, label: "anchor-36"),
+        DualUnaryGoldenVector(
+            inputBits: 0x4019_21FB_5444_2D18, expectedFirstBits: 0xBCB1_A626_3314_5C07,
+            expectedSecondBits: 0x3FF0_0000_0000_0000, maxULP: 2, label: "anchor-37"),
+        DualUnaryGoldenVector(
+            inputBits: 0x411F_FFFF_FFFF_FFFF, expectedFirstBits: 0x3FC5_7481_EC71_71CA,
+            expectedSecondBits: 0x3FEF_8C19_86CB_BF43, maxULP: 2, label: "anchor-38"),
+        DualUnaryGoldenVector(
+            inputBits: 0x4120_0000_0000_0000, expectedFirstBits: 0x3FC5_7481_EC90_FDE3,
+            expectedSecondBits: 0x3FEF_8C19_86CA_67FA, maxULP: 2, label: "anchor-39"),
+        DualUnaryGoldenVector(
+            inputBits: 0x4120_0000_0000_0001, expectedFirstBits: 0x3FC5_7481_ECD0_1616,
+            expectedSecondBits: 0x3FEF_8C19_86C7_B96A, maxULP: 2, label: "anchor-40"),
+        DualUnaryGoldenVector(
+            inputBits: 0x4164_5525_B1B6_F85C, expectedFirstBits: 0x3FEF_8459_9123_A768,
+            expectedSecondBits: 0x3FC6_27D1_30AD_DB58, maxULP: 2, label: "anchor-41"),
+        DualUnaryGoldenVector(
+            inputBits: 0x419F_FFFF_FFFF_FFFF, expectedFirstBits: 0xBFE8_6DCC_A0D6_89E8,
+            expectedSecondBits: 0x3FE4_AB65_0B8C_6073, maxULP: 2, label: "anchor-42"),
+        DualUnaryGoldenVector(
+            inputBits: 0xFFEF_FFFF_FFFF_C003, expectedFirstBits: 0xBFE9_DAB6_15B8_1FB2,
+            expectedSecondBits: 0xBFE2_DB2A_532C_55EB, maxULP: 2, label: "worst-0"),
+        DualUnaryGoldenVector(
+            inputBits: 0x42D0_E826_CEB0_A168, expectedFirstBits: 0xBFE4_D5F8_5B70_34D6,
+            expectedSecondBits: 0xBFE8_4986_97C0_4F2B, maxULP: 2, label: "worst-1"),
+        DualUnaryGoldenVector(
+            inputBits: 0x4335_08EC_B38F_395A, expectedFirstBits: 0x3FE9_8FF4_A651_31CB,
+            expectedSecondBits: 0xBFE3_4008_6C44_2F95, maxULP: 2, label: "worst-2"),
         DualUnaryGoldenVector(
             inputBits: 0x43CE_3957_08F0_B70B, expectedFirstBits: 0x3FE9_F499_1674_4458,
             expectedSecondBits: 0x3FE2_B778_3B29_E1F0, maxULP: 2, label: "worst-3"),
         DualUnaryGoldenVector(
-            inputBits: 0x4679_397E_307D_0429, expectedFirstBits: 0xBFE9_D106_769E_5C2C,
-            expectedSecondBits: 0x3FE2_E86B_156E_D443, maxULP: 2, label: "worst-4"),
+            inputBits: 0x4679_397E_307C_DD15, expectedFirstBits: 0xBFEA_273E_7284_A4DC,
+            expectedSecondBits: 0xBFE2_7071_26C0_1630, maxULP: 2, label: "worst-4"),
         DualUnaryGoldenVector(
             inputBits: 0x6974_E718_D7D7_BF2B, expectedFirstBits: 0x3FE5_24F3_E297_A99E,
             expectedSecondBits: 0xBFE8_04E2_FD09_FD56, maxULP: 2, label: "worst-5"),
         DualUnaryGoldenVector(
-            inputBits: 0x7FE9_21FB_5444_7EB6, expectedFirstBits: 0xBFE2_F2D9_0F4B_C954,
-            expectedSecondBits: 0xBFE9_C95F_BEC7_9DFF, maxULP: 2, label: "worst-6"),
+            inputBits: 0x7E37_E43C_8800_6A86, expectedFirstBits: 0x3FE7_BAB7_66B2_A04D,
+            expectedSecondBits: 0x3FE5_780F_91D8_FEBE, maxULP: 2, label: "worst-6"),
         DualUnaryGoldenVector(
-            inputBits: 0xC05A_8BA9_5134_AEF8, expectedFirstBits: 0x3FE2_E71C_C6B4_5CF4,
-            expectedSecondBits: 0x3FE9_D1FB_4202_25A2, maxULP: 2, label: "worst-7")
+            inputBits: 0xE974_E718_D7D7_BF2B, expectedFirstBits: 0xBFE5_24F3_E297_A99E,
+            expectedSecondBits: 0xBFE8_04E2_FD09_FD56, maxULP: 2, label: "worst-7")
     ]
 
     private static let sincospiGoldenVectors: [DualUnaryGoldenVector] = [

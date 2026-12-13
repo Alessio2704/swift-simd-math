@@ -166,7 +166,7 @@ extension SIMDBenchInputTables {
             case 0: Self.nextSigned(&rng, 0.78)
             case 1: Self.nextSigned(&rng, 10.0)
             case 2: Self.nextSigned(&rng, 1.0e4)
-            default: Self.nextSign(&rng) * Self.nextLogUniform(&rng, 5.5e5, 1.0e7)
+            default: Self.nextSign(&rng) * Self.nextLogUniform(&rng, 1.35e8, 2.0e9)
             }
         let kPi = (raw / (.pi * 0.5)).rounded()
         let distPiHalf =

@@ -144,7 +144,7 @@ extension SIMDMath {
                 SIMD2<Double>(repeating: 0.5).addingProduct(-err, SIMD2<Double>(repeating: 1.0 / 6.0))
             )
         let negAHi2 = -(aHi * aHi)
-        let expMain = allowSubnormal ? expCold(negAHi2) : expFast(negAHi2)
+        let expMain = allowSubnormal ? exp(negAHi2) : expFast(negAHi2)
         let prod = expMain * scaled
         return prod.addingProduct(prod, negDelta)
     }

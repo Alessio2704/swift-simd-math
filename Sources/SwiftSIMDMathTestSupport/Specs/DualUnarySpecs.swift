@@ -30,12 +30,8 @@ extension SIMDDualUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: (first: .closed(-1.0...1.0), second: .closed(-1.0...1.0)),
-        coldPathContract: .finiteRegimes(cold: [
-            .init("sincospiCold(|x| >= 2^50)", anchors: SIMDSharedSpecAnchors.piTrigCold50Anchors) { x in
-                Swift.abs(x) >= 0x1.0p50
-            }
-        ]),
-        boundaryAnchors: SIMDSharedSpecAnchors.piTrigFast50Anchors,
+        coldPathContract: .branchless,
+        boundaryAnchors: SIMDSharedSpecAnchors.piTrigAnchors,
         ieee754Spec: DualUnaryIEEE754Spec { cls in
             DualExpectedResult(
                 first: SIMDUnaryOperation.sinpi.spec.ieee754Spec.classExpectation(cls),

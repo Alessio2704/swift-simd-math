@@ -6,7 +6,8 @@ extension SIMDMath {
     @inline(__always)
     public static func sincos(_ x: SIMD2<Double>) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        if _slowPath(any((absBits &- 1) .>= 0x411F_FFFF_FFFF_FFFF)) {
+        let overflow = (absBits &- SIMD2<UInt64>(repeating: 1)) .>= SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
+        if _slowPath(any(overflow)) {
             return sincosCold(x)
         }
         return sincosFast(x)
@@ -15,12 +16,26 @@ extension SIMDMath {
     /// Evaluates IEEE-754 `sin(x)` on `SIMD2<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
-    public static func sin(_ x: SIMD2<Double>) -> SIMD2<Double> { sincos(x).sin }
+    public static func sin(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let overflow = (absBits &- SIMD2<UInt64>(repeating: 1)) .>= SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
+        if _slowPath(any(overflow)) {
+            return sinCold(x)
+        }
+        return sincosFast(x).sin
+    }
 
     /// Evaluates IEEE-754 `cos(x)` on `SIMD2<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
-    public static func cos(_ x: SIMD2<Double>) -> SIMD2<Double> { sincos(x).cos }
+    public static func cos(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let overflow = (absBits &- SIMD2<UInt64>(repeating: 1)) .>= SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
+        if _slowPath(any(overflow)) {
+            return cosCold(x)
+        }
+        return sincosFast(x).cos
+    }
 
     // MARK: - Fast FMA Cody-Waite & Estrin Kernels
 
@@ -85,108 +100,46 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func sincos(_ x: SIMD4<Double>) -> (sin: SIMD4<Double>, cos: SIMD4<Double>) {
-        let absBits = unsafeBitCast(x, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        if _slowPath(any((absBits &- 1) .>= 0x411F_FFFF_FFFF_FFFF)) {
-            return sincosCold(x)
-        }
-        return sincosFast(x)
+        let lo = sincos(x.lowHalf)
+        let hi = sincos(x.highHalf)
+        return (SIMD4<Double>(lowHalf: lo.sin, highHalf: hi.sin), SIMD4<Double>(lowHalf: lo.cos, highHalf: hi.cos))
     }
 
     /// Evaluates IEEE-754 simultaneous `sin(x), cos(x)` on `SIMD8<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func sincos(_ x: SIMD8<Double>) -> (sin: SIMD8<Double>, cos: SIMD8<Double>) {
-        let lo = x.lowHalf
-        let hi = x.highHalf
-        let absLo = unsafeBitCast(lo, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let absHi = unsafeBitCast(hi, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        if _slowPath(any(((absLo &- 1) .>= 0x411F_FFFF_FFFF_FFFF) .| ((absHi &- 1) .>= 0x411F_FFFF_FFFF_FFFF))) {
-            let (s0, c0) = sincos(lo)
-            let (s1, c1) = sincos(hi)
-            return (SIMD8<Double>(lowHalf: s0, highHalf: s1), SIMD8<Double>(lowHalf: c0, highHalf: c1))
-        }
-        let (s0, c0) = sincosFast(lo)
-        let (s1, c1) = sincosFast(hi)
-        return (SIMD8<Double>(lowHalf: s0, highHalf: s1), SIMD8<Double>(lowHalf: c0, highHalf: c1))
+        let lo = sincos(x.lowHalf)
+        let hi = sincos(x.highHalf)
+        return (SIMD8<Double>(lowHalf: lo.sin, highHalf: hi.sin), SIMD8<Double>(lowHalf: lo.cos, highHalf: hi.cos))
     }
 
     /// Evaluates IEEE-754 `sin(x)` on `SIMD4<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
-    public static func sin(_ x: SIMD4<Double>) -> SIMD4<Double> { sincos(x).sin }
+    public static func sin(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(lowHalf: sin(x.lowHalf), highHalf: sin(x.highHalf))
+    }
 
     /// Evaluates IEEE-754 `cos(x)` on `SIMD4<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
-    public static func cos(_ x: SIMD4<Double>) -> SIMD4<Double> { sincos(x).cos }
+    public static func cos(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(lowHalf: cos(x.lowHalf), highHalf: cos(x.highHalf))
+    }
 
     /// Evaluates IEEE-754 `sin(x)` on `SIMD8<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
-    public static func sin(_ x: SIMD8<Double>) -> SIMD8<Double> { sincos(x).sin }
+    public static func sin(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(lowHalf: sin(x.lowHalf), highHalf: sin(x.highHalf))
+    }
 
     /// Evaluates IEEE-754 `cos(x)` on `SIMD8<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
-    public static func cos(_ x: SIMD8<Double>) -> SIMD8<Double> { sincos(x).cos }
-
-    // MARK: - Fast FMA Cody-Waite & Estrin Kernels
-
-    @inlinable
-    @inline(__always)
-    static func sincosFast(_ x: SIMD4<Double>) -> (sin: SIMD4<Double>, cos: SIMD4<Double>) {
-        let invHalfPi = SIMD4<Double>(repeating: 6.36619772367581382e-01)
-        let halfPi1 = SIMD4<Double>(repeating: 1.57079632679489656e+00)
-        let halfPi2 = SIMD4<Double>(repeating: 6.12323399573676604e-17)
-        let halfPi3 = SIMD4<Double>(repeating: -1.49738490485916983e-33)
-
-        let y = x * invHalfPi
-        let q = y.rounded(.toNearestOrAwayFromZero)
-        let r = x.addingProduct(-q, halfPi1).addingProduct(-q, halfPi2).addingProduct(-q, halfPi3)
-        return evaluateReducedSinCos(r: r, q: q)
-    }
-
-    @inlinable
-    @inline(__always)
-    static func evaluateReducedSinCos(
-        r: SIMD4<Double>,
-        q: SIMD4<Double>
-    ) -> (sin: SIMD4<Double>, cos: SIMD4<Double>) {
-        let r2 = r * r
-        let r4 = r2 * r2
-
-        let ps01 = SIMD4<Double>(repeating: -1.66666666666666435e-01)
-            .addingProduct(r2, SIMD4<Double>(repeating: 8.33333333332367254e-03))
-        let ps23 = SIMD4<Double>(repeating: -1.98412698301532724e-04)
-            .addingProduct(r2, SIMD4<Double>(repeating: 2.75573136551872668e-06))
-        let ps45 = SIMD4<Double>(repeating: -2.50507351186882901e-08)
-            .addingProduct(r2, SIMD4<Double>(repeating: 1.58947432838633983e-10))
-        let ps = ps01.addingProduct(r4, ps23.addingProduct(r4, ps45))
-        let sinR = r.addingProduct(r * r2, ps)
-
-        let pc01 = SIMD4<Double>(repeating: -4.99999999999996336e-01)
-            .addingProduct(r2, SIMD4<Double>(repeating: 4.16666666665218982e-02))
-        let pc23 = SIMD4<Double>(repeating: -1.38888888722309752e-03)
-            .addingProduct(r2, SIMD4<Double>(repeating: 2.48015789564113583e-05))
-        let pc45 = SIMD4<Double>(repeating: -2.75552610933629672e-07)
-            .addingProduct(r2, SIMD4<Double>(repeating: 2.06304656433169899e-09))
-        let pc = pc01.addingProduct(r4, pc23.addingProduct(r4, pc45))
-        let cosR = SIMD4<Double>(repeating: 1.0).addingProduct(r2, pc)
-
-        let magic = SIMD4<Double>(repeating: 6_755_399_441_055_744.0)
-        let qInt = unsafeBitCast(q + magic, to: SIMD4<Int64>.self)
-        let swapMask = (qInt & SIMD4<Int64>(repeating: 1)) .!= .zero
-
-        let rawSin = sinR.replacing(with: cosR, where: swapMask)
-        let rawCos = cosR.replacing(with: sinR, where: swapMask)
-
-        let two = SIMD4<Int64>(repeating: 2)
-        let sinSign = (qInt & two) &<< 62
-        let cosSign = ((qInt &+ 1) & two) &<< 62
-
-        let sBits = unsafeBitCast(rawSin, to: SIMD4<Int64>.self) ^ sinSign
-        let cBits = unsafeBitCast(rawCos, to: SIMD4<Int64>.self) ^ cosSign
-        return (unsafeBitCast(sBits, to: SIMD4<Double>.self), unsafeBitCast(cBits, to: SIMD4<Double>.self))
+    public static func cos(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(lowHalf: cos(x.lowHalf), highHalf: cos(x.highHalf))
     }
 
     /// First 1,280 fractional bits of `2 / pi` in big-endian `UInt64` limbs.
@@ -198,54 +151,111 @@ extension SIMDMath {
         0x3D07_39F7_8A52_92EA, 0x6BFB_5FB1_1F8D_5D08, 0x5603_3046_FC7B_6BAB, 0xF0CF_BC20_9AF4_361D
     ]
 
+    @inlinable
+    @inline(__always)
+    static func evaluateReducedSinCosWithLo(
+        r: SIMD2<Double>,
+        rLo: SIMD2<Double>,
+        q: SIMD2<Double>
+    ) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
+        let r2 = r * r
+        let r4 = r2 * r2
+
+        let ps01 = SIMD2<Double>(repeating: -1.66666666666666435e-01)
+            .addingProduct(r2, SIMD2<Double>(repeating: 8.33333333332367254e-03))
+        let ps23 = SIMD2<Double>(repeating: -1.98412698301532724e-04)
+            .addingProduct(r2, SIMD2<Double>(repeating: 2.75573136551872668e-06))
+        let ps45 = SIMD2<Double>(repeating: -2.50507351186882901e-08)
+            .addingProduct(r2, SIMD2<Double>(repeating: 1.58947432838633983e-10))
+        let ps = ps01.addingProduct(r4, ps23.addingProduct(r4, ps45))
+        let rawSin = r.addingProduct(r * r2, ps)
+
+        let pc01 = SIMD2<Double>(repeating: -4.99999999999996336e-01)
+            .addingProduct(r2, SIMD2<Double>(repeating: 4.16666666665218982e-02))
+        let pc23 = SIMD2<Double>(repeating: -1.38888888722309752e-03)
+            .addingProduct(r2, SIMD2<Double>(repeating: 2.48015789564113583e-05))
+        let pc45 = SIMD2<Double>(repeating: -2.75552610933629672e-07)
+            .addingProduct(r2, SIMD2<Double>(repeating: 2.06304656433169899e-09))
+        let pc = pc01.addingProduct(r4, pc23.addingProduct(r4, pc45))
+        let rawCos = SIMD2<Double>(repeating: 1.0).addingProduct(r2, pc)
+
+        let sinR = rawSin.addingProduct(rLo, rawCos)
+        let cosR = rawCos.addingProduct(-rLo, rawSin)
+
+        let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
+        let qInt = unsafeBitCast(q + magic, to: SIMD2<Int64>.self)
+        let swapMask = (qInt & SIMD2<Int64>(repeating: 1)) .!= .zero
+
+        let rawSinOut = sinR.replacing(with: cosR, where: swapMask)
+        let rawCosOut = cosR.replacing(with: sinR, where: swapMask)
+
+        let two = SIMD2<Int64>(repeating: 2)
+        let sinSign = (qInt & two) &<< 62
+        let cosSign = ((qInt &+ 1) & two) &<< 62
+
+        let sBits = unsafeBitCast(rawSinOut, to: SIMD2<Int64>.self) ^ sinSign
+        let cBits = unsafeBitCast(rawCosOut, to: SIMD2<Int64>.self) ^ cosSign
+        return (unsafeBitCast(sBits, to: SIMD2<Double>.self), unsafeBitCast(cBits, to: SIMD2<Double>.self))
+    }
+
+    @inline(__always)
+    private static func reduceTrigCold(
+        _ x: SIMD2<Double>,
+        absBits: SIMD2<UInt64>
+    ) -> (rHi: SIMD2<Double>, rLo: SIMD2<Double>, q: SIMD2<Double>) {
+        let isFast = (absBits &- SIMD2<UInt64>(repeating: 1)) .< SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
+        let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
+        var q = (safeX * SIMD2<Double>(repeating: 6.36619772367581382e-01)).rounded(.toNearestOrAwayFromZero)
+        var rHi =
+            safeX
+            .addingProduct(-q, SIMD2<Double>(repeating: 1.57079632679489656e+00))
+            .addingProduct(-q, SIMD2<Double>(repeating: 6.12323399573676604e-17))
+            .addingProduct(-q, SIMD2<Double>(repeating: -1.49738490485916983e-33))
+        var rLo = SIMD2<Double>.zero
+        for lane in 0..<2 where !isFast[lane] {
+            let v = x[lane]
+            if v != 0.0, v.isFinite {
+                let (hi, lo, qi) = payneHanekReduceHiLo(v)
+                rHi[lane] = hi
+                rLo[lane] = lo
+                q[lane] = Double(qi)
+            }
+        }
+        return (rHi, rLo, q)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func sinCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let (rHi, rLo, q) = reduceTrigCold(x, absBits: absBits)
+        var sinOut = evaluateReducedSinCosWithLo(r: rHi, rLo: rLo, q: q).sin
+        sinOut = sinOut.replacing(with: x, where: x .== .zero)
+        return sinOut.replacing(with: x - x, where: absBits .>= SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000))
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func cosCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let (rHi, rLo, q) = reduceTrigCold(x, absBits: absBits)
+        var cosOut = evaluateReducedSinCosWithLo(r: rHi, rLo: rLo, q: q).cos
+        cosOut = cosOut.replacing(with: SIMD2<Double>(repeating: 1.0), where: x .== .zero)
+        return cosOut.replacing(with: x - x, where: absBits .>= SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000))
+    }
+
     @usableFromInline
     @inline(never)
     static func sincosCold(_ x: SIMD2<Double>) -> (sin: SIMD2<Double>, cos: SIMD2<Double>) {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let isFast = (absBits &- 1) .< 0x411F_FFFF_FFFF_FFFF
-        var sinOut = SIMD2<Double>.zero
-        var cosOut = SIMD2<Double>.zero
-        if any(isFast) {
-            let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
-            (sinOut, cosOut) = sincosFast(safeX)
-        }
-
-        for lane in 0..<2 where !isFast[lane] {
-            let (s, c) = sincosColdScalar(x[lane])
-            sinOut[lane] = s
-            cosOut[lane] = c
-        }
-        return (sinOut, cosOut)
-    }
-
-    @usableFromInline
-    @inline(never)
-    static func sincosCold(_ x: SIMD4<Double>) -> (sin: SIMD4<Double>, cos: SIMD4<Double>) {
-        let absBits = unsafeBitCast(x, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let isFast = (absBits &- 1) .< 0x411F_FFFF_FFFF_FFFF
-        let safeX = x.replacing(with: SIMD4<Double>(repeating: 1.0), where: .!isFast)
-        var (sinOut, cosOut) = sincosFast(safeX)
-
-        for lane in 0..<4 where !isFast[lane] {
-            let (s, c) = sincosColdScalar(x[lane])
-            sinOut[lane] = s
-            cosOut[lane] = c
-        }
-        return (sinOut, cosOut)
-    }
-
-    // MARK: - Scalar Cold Handler & 1280-Bit Payne-Hanek Reduction
-
-    private static func sincosColdScalar(_ x: Double) -> (sin: Double, cos: Double) {
-        if x == 0.0 {
-            return (x, 1.0)
-        }
-        if !x.isFinite {
-            let nan = x - x
-            return (nan, nan)
-        }
-        let (rHi, rLo, q) = payneHanekReduceHiLo(x)
-        return evaluateScalarSinCos(rHi: rHi, rLo: rLo, quadrant: q)
+        let (rHi, rLo, q) = reduceTrigCold(x, absBits: absBits)
+        var (sinOut, cosOut) = evaluateReducedSinCosWithLo(r: rHi, rLo: rLo, q: q)
+        let isZero = x .== .zero
+        sinOut = sinOut.replacing(with: x, where: isZero)
+        cosOut = cosOut.replacing(with: SIMD2<Double>(repeating: 1.0), where: isZero)
+        let isNonFinite = absBits .>= SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000)
+        let nan = x - x
+        return (sinOut.replacing(with: nan, where: isNonFinite), cosOut.replacing(with: nan, where: isNonFinite))
     }
 
     private static func payneHanekReduceHiLo(_ x: Double) -> (rHi: Double, rLo: Double, quadrant: UInt64) {
@@ -256,7 +266,12 @@ extension SIMDMath {
         let p = exp - 52
         let j0 = p >= 2 ? (p - 2) >> 6 : 0
 
-        let prod = multiplyMantissaByFourWords(mant: mant, startIndex: j0)
+        let prod: Limb5
+        if j0 == 0 {
+            prod = multiplyMantissaByConstantPrefix(mant: mant)
+        } else {
+            prod = multiplyMantissaByFourWords(mant: mant, startIndex: j0)
+        }
         let binaryPoint = 64 * (j0 + 4) - p
 
         var q = extract64(from: prod, at: binaryPoint) & 3
@@ -292,6 +307,7 @@ extension SIMDMath {
         let p3: UInt64
         let p4: UInt64
 
+        @inline(__always)
         func limb(_ idx: Int) -> UInt64 {
             switch idx {
             case 0: p0
@@ -302,6 +318,23 @@ extension SIMDMath {
             default: 0
             }
         }
+    }
+
+    @inline(__always)
+    private static func multiplyMantissaByConstantPrefix(mant: UInt64) -> Limb5 {
+        let m3 = mant.multipliedFullWidth(by: 0xFE51_63AB_DEBB_C561)
+        let m2 = mant.multipliedFullWidth(by: 0xDB62_9599_3C43_9041)
+        let (p1, c1) = m2.low.addingReportingOverflow(m3.high)
+        let carry2 = m2.high &+ (c1 ? 1 : 0)
+
+        let m1 = mant.multipliedFullWidth(by: 0xFC27_57D1_F534_DDC0)
+        let (p2, c2) = m1.low.addingReportingOverflow(carry2)
+        let carry1 = m1.high &+ (c2 ? 1 : 0)
+
+        let m0 = mant.multipliedFullWidth(by: 0xA2F9_836E_4E44_1529)
+        let (p3, c3) = m0.low.addingReportingOverflow(carry1)
+        let p4 = m0.high &+ (c3 ? 1 : 0)
+        return Limb5(p0: m3.low, p1: p1, p2: p2, p3: p3, p4: p4)
     }
 
     private static func multiplyMantissaByFourWords(mant: UInt64, startIndex j0: Int) -> Limb5 {
@@ -325,6 +358,7 @@ extension SIMDMath {
         return Limb5(p0: m3.low, p1: p1, p2: p2, p3: p3, p4: p4)
     }
 
+    @inline(__always)
     private static func extract64(from prod: Limb5, at bitIndex: Int) -> UInt64 {
         let word = bitIndex >> 6
         let shift = bitIndex & 63
@@ -378,53 +412,23 @@ extension SIMDMath {
         return (rHi, rLo)
     }
 
-    private static func evaluateScalarSinCos(rHi r: Double, rLo: Double, quadrant q: UInt64) -> (
-        sin: Double, cos: Double
-    ) {
-        let r2 = r * r
-        var ps = 1.58947432838633983e-10
-        ps = (-2.50507351186882901e-08).addingProduct(r2, ps)
-        ps = (2.75573136551872668e-06).addingProduct(r2, ps)
-        ps = (-1.98412698301532724e-04).addingProduct(r2, ps)
-        ps = (8.33333333332367254e-03).addingProduct(r2, ps)
-        ps = (-1.66666666666666435e-01).addingProduct(r2, ps)
-        let rawSin = r.addingProduct(r * r2, ps)
-
-        var pc = 2.06304656433169899e-09
-        pc = (-2.75552610933629672e-07).addingProduct(r2, pc)
-        pc = (2.48015789564113583e-05).addingProduct(r2, pc)
-        pc = (-1.38888888722309752e-03).addingProduct(r2, pc)
-        pc = (4.16666666665218982e-02).addingProduct(r2, pc)
-        pc = (-4.99999999999996336e-01).addingProduct(r2, pc)
-        let rawCos = 1.0.addingProduct(r2, pc)
-
-        let sinR = rawSin.addingProduct(rLo, rawCos)
-        let cosR = rawCos.addingProduct(-rLo, rawSin)
-
-        let swap = (q & 1) != 0
-        let outSin = swap ? cosR : sinR
-        let outCos = swap ? sinR : cosR
-        let sinSign = (q & 2) << 62
-        let cosSign = ((q &+ 1) & 2) << 62
-        return (Double(bitPattern: outSin.bitPattern ^ sinSign), Double(bitPattern: outCos.bitPattern ^ cosSign))
-    }
-
     /// Evaluates IEEE-754 `tan(x)` on `SIMD2<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func tan(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        tan(SIMD4<Double>(lowHalf: x, highHalf: x)).lowHalf
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let overflow = (absBits &- SIMD2<UInt64>(repeating: 1)) .>= SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
+        if _slowPath(any(overflow)) {
+            return tanCold(x)
+        }
+        return tanFast(x)
     }
 
     /// Evaluates IEEE-754 `tan(x)` on `SIMD4<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func tan(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        let absBits = unsafeBitCast(x, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        if _slowPath(any((absBits &- 1) .>= 0x411F_FFFF_FFFF_FFFF)) {
-            return tanCold(x)
-        }
-        return tanFast(x)
+        SIMD4<Double>(lowHalf: tan(x.lowHalf), highHalf: tan(x.highHalf))
     }
 
     /// Evaluates IEEE-754 `tan(x)` on `SIMD8<Double>` (`<= 2 ULP`).
@@ -438,11 +442,11 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func tanFast(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        let invHalfPi = SIMD4<Double>(repeating: 6.36619772367581382e-01)
-        let halfPi1 = SIMD4<Double>(repeating: 1.57079632679489656e+00)
-        let halfPi2 = SIMD4<Double>(repeating: 6.12323399573676604e-17)
-        let halfPi3 = SIMD4<Double>(repeating: -1.49738490485916983e-33)
+    static func tanFast(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let invHalfPi = SIMD2<Double>(repeating: 6.36619772367581382e-01)
+        let halfPi1 = SIMD2<Double>(repeating: 1.57079632679489656e+00)
+        let halfPi2 = SIMD2<Double>(repeating: 6.12323399573676604e-17)
+        let halfPi3 = SIMD2<Double>(repeating: -1.49738490485916983e-33)
 
         let q = (x * invHalfPi).rounded(.toNearestOrAwayFromZero)
         let r = x.addingProduct(-q, halfPi1).addingProduct(-q, halfPi2).addingProduct(-q, halfPi3)
@@ -450,41 +454,39 @@ extension SIMDMath {
         let u = r * r
         let u2 = u * u
         let u4 = u2 * u2
-        let p01 = SIMD4<Double>(repeating: -3.33333333333333315e-01)
-            .addingProduct(u, SIMD4<Double>(repeating: -2.22222222222223792e-02))
-        let p23 = SIMD4<Double>(repeating: -2.11640211639373479e-03)
-            .addingProduct(u, SIMD4<Double>(repeating: -2.11640211813618619e-04))
-        let p45 = SIMD4<Double>(repeating: -2.13777973369386974e-05)
-            .addingProduct(u, SIMD4<Double>(repeating: -2.16441520973364275e-06))
-        let p67 = SIMD4<Double>(repeating: -2.19219640324982525e-07)
-            .addingProduct(u, SIMD4<Double>(repeating: -2.23039397371981415e-08))
-        let p89 = SIMD4<Double>(repeating: -2.13117846969655881e-09)
-            .addingProduct(u, SIMD4<Double>(repeating: -3.14084100006416884e-10))
+        let p01 = SIMD2<Double>(repeating: -3.33333333333333315e-01)
+            .addingProduct(u, SIMD2<Double>(repeating: -2.22222222222223792e-02))
+        let p23 = SIMD2<Double>(repeating: -2.11640211639373479e-03)
+            .addingProduct(u, SIMD2<Double>(repeating: -2.11640211813618619e-04))
+        let p45 = SIMD2<Double>(repeating: -2.13777973369386974e-05)
+            .addingProduct(u, SIMD2<Double>(repeating: -2.16441520973364275e-06))
+        let p67 = SIMD2<Double>(repeating: -2.19219640324982525e-07)
+            .addingProduct(u, SIMD2<Double>(repeating: -2.23039397371981415e-08))
+        let p89 = SIMD2<Double>(repeating: -2.13117846969655881e-09)
+            .addingProduct(u, SIMD2<Double>(repeating: -3.14084100006416884e-10))
         let q03 = p01.addingProduct(u2, p23)
         let q47 = p45.addingProduct(u2, p67)
         let qPoly = q03.addingProduct(u4, q47.addingProduct(u4, p89))
-        let denR = SIMD4<Double>(repeating: 1.0).addingProduct(u, qPoly)
+        let denR = SIMD2<Double>(repeating: 1.0).addingProduct(u, qPoly)
 
-        let magic = SIMD4<Double>(repeating: 6_755_399_441_055_744.0)
-        let qInt = unsafeBitCast(q + magic, to: SIMD4<Int64>.self)
-        let isOdd = (qInt & SIMD4<Int64>(repeating: 1)) .!= .zero
+        let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
+        let qInt = unsafeBitCast(q + magic, to: SIMD2<Int64>.self)
+        let isOdd = (qInt & SIMD2<Int64>(repeating: 1)) .!= .zero
 
         let num = r.replacing(with: -denR, where: isOdd)
         let den = denR.replacing(with: r, where: isOdd)
         return num / den
     }
 
-    // MARK: - Cold Path (Zero, Infinity, NaN, and 1280-Bit Payne-Hanek for |x| >= 2^19)
+    // MARK: - Cold Path (Zero, Infinity, NaN, and 1280-Bit Payne-Hanek for |x| >= 2^27)
 
     @usableFromInline
     @inline(never)
-    static func tanCold(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        let absBits = unsafeBitCast(x, to: SIMD4<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let isFast = (absBits &- 1) .< 0x411F_FFFF_FFFF_FFFF
-        let safeX = x.replacing(with: SIMD4<Double>(repeating: 1.0), where: .!isFast)
-        var out = tanFast(safeX)
-
-        for lane in 0..<4 where !isFast[lane] {
+    static func tanCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let isFast = (absBits &- SIMD2<UInt64>(repeating: 1)) .< SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
+        var out = tanFast(x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast))
+        for lane in 0..<2 where !isFast[lane] {
             out[lane] = tanColdScalar(x[lane])
         }
         return out

@@ -442,16 +442,18 @@ public struct SIMDDualUnarySpec: Sendable {
 
 enum SIMDSharedSpecAnchors {
     static let trigFastAnchors: [Double] = [
-        -524_288.0.nextDown, -Double.pi * 2.0, -Double.pi, -Double.pi * 0.5, -Double.pi * 0.25,
+        -0x1.0p27.nextDown, -524_288.0.nextUp, -524_288.0, -524_288.0.nextDown,
+        -Double.pi * 2.0, -Double.pi, -Double.pi * 0.5, -Double.pi * 0.25,
         -Double.leastNonzeroMagnitude, -0.0, 0.0, Double.leastNonzeroMagnitude,
-        Double.pi * 0.25, Double.pi * 0.5, Double.pi, Double.pi * 2.0, 524_288.0.nextDown
+        Double.pi * 0.25, Double.pi * 0.5, Double.pi, Double.pi * 2.0,
+        524_288.0.nextDown, 524_288.0, 524_288.0.nextUp,
+        Double(bitPattern: 0x4164_5525_B1B6_F85C), 0x1.0p27.nextDown
     ]
 
     static let trigPayneHanekAnchors: [Double] = [
         -Double.greatestFiniteMagnitude, -1.0e200, -1.0e100, -1.0e22,
         -Double(sign: .plus, exponent: 797, significand: 6_381_956_970_095_103.0),
-        -524_288.0.nextUp, -524_288.0, 524_288.0, 524_288.0.nextUp,
-        Double(bitPattern: 0x4164_5525_B1B6_F85C),
+        -0x1.0p27.nextUp, -0x1.0p27, 0x1.0p27, 0x1.0p27.nextUp,
         7.43570781478630000e+13, 2.14112296674652000e+14,
         5.92078722874239300e+15, 6.13489952541704500e+15,
         Double(bitPattern: 0x43CE_3957_08F0_5C22),
@@ -463,19 +465,11 @@ enum SIMDSharedSpecAnchors {
         1.0e22, 1.0e100, 1.0e200, 1.0e300, Double.greatestFiniteMagnitude
     ]
 
-    static let piTrigFast50Anchors: [Double] = [
+    static let piTrigAnchors: [Double] = [
+        -Double.greatestFiniteMagnitude, -0x1.0p53, -0x1.0p52 - 1.0, -0x1.0p52, -0x1.0p52 + 0.5,
         -2.5, -1.5, -1.0, -0.5, -0.25, -Double.leastNonzeroMagnitude, -0.0, 0.0,
-        Double.leastNonzeroMagnitude, 0.25, 0.5, 1.0, 1.5, 2.5, 0x1.0p50.nextDown
-    ]
-
-    static let piTrigMid50To51Anchors: [Double] = [0x1.0p50]
-
-    static let piTrigCold51Anchors: [Double] = [
-        -Double.greatestFiniteMagnitude, -0x1.0p53, -0x1.0p52 - 1.0, -0x1.0p52,
-        -0x1.0p52 + 0.5, 0x1.0p52 - 0.5, 0x1.0p52, 0x1.0p52 + 1.0,
+        Double.leastNonzeroMagnitude, 0.25, 0.5, 1.0, 1.5, 2.5,
+        0x1.0p50.nextDown, 0x1.0p50, 0x1.0p52 - 0.5, 0x1.0p52, 0x1.0p52 + 1.0,
         0x1.0p53, Double.greatestFiniteMagnitude
     ]
-
-    static let piTrigFast51Anchors: [Double] = Self.piTrigFast50Anchors + Self.piTrigMid50To51Anchors
-    static let piTrigCold50Anchors: [Double] = Self.piTrigMid50To51Anchors + Self.piTrigCold51Anchors
 }
