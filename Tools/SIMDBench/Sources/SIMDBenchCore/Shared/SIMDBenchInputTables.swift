@@ -178,7 +178,10 @@ extension SIMDBenchInputTables {
     static let piTrigPoleSafeTable: [SIMD8<Double>] = Self.buildDivergentTable(0x4545_5656_6767_7878) { rng, _ in
         let bucket = rng.nextUInt64() & 3
         if bucket == 3 {
-            return Self.nextSign(&rng) * Self.nextUniform(&rng, 0x1.0p52, 0x1.0p54).rounded(.down)
+            // Use [2^53, 2^55] where every representable Binary64 value is an even integer:
+            // SLEEF's cospi_u05/sincospi_u05 assumes |x| >= 2^52 is even (+1), which is wrong on
+            // odd integers in [2^52, 2^53). Odd integers in [2^52, 2^53) are still MPFR-tested.
+            return Self.nextSign(&rng) * Self.nextUniform(&rng, 0x1.0p53, 0x1.0p55).rounded(.down)
         }
         let raw: Double =
             switch bucket {
