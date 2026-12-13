@@ -18,12 +18,10 @@ extension SIMDDualUnaryOperation {
         codomain: (first: .closed(-1.0...1.0), second: .closed(-1.0...1.0)),
         coldPathContract: SIMDUnaryOperation.sin.spec.coldPathContract,
         boundaryAnchors: SIMDUnaryOperation.sin.spec.boundaryAnchors,
-        ieee754Spec: DualUnaryIEEE754Spec { cls in
-            DualExpectedResult(
-                first: SIMDUnaryOperation.sin.spec.ieee754Spec.classExpectation(cls),
-                second: SIMDUnaryOperation.cos.spec.ieee754Spec.classExpectation(cls)
-            )
-        }
+        ieee754Spec: DualUnaryIEEE754Spec(
+            combining: SIMDUnaryOperation.sin.spec.ieee754Spec,
+            second: SIMDUnaryOperation.cos.spec.ieee754Spec
+        )
     )
 
     private static let sincospiSpec = SIMDDualUnarySpec(
@@ -32,11 +30,9 @@ extension SIMDDualUnaryOperation {
         codomain: (first: .closed(-1.0...1.0), second: .closed(-1.0...1.0)),
         coldPathContract: .branchless,
         boundaryAnchors: SIMDSharedSpecAnchors.piTrigAnchors,
-        ieee754Spec: DualUnaryIEEE754Spec { cls in
-            DualExpectedResult(
-                first: SIMDUnaryOperation.sinpi.spec.ieee754Spec.classExpectation(cls),
-                second: SIMDUnaryOperation.cospi.spec.ieee754Spec.classExpectation(cls)
-            )
-        }
+        ieee754Spec: DualUnaryIEEE754Spec(
+            combining: SIMDUnaryOperation.sinpi.spec.ieee754Spec,
+            second: SIMDUnaryOperation.cospi.spec.ieee754Spec
+        )
     )
 }

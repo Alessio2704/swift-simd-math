@@ -31,6 +31,11 @@ public enum SIMDExactReferenceOracles: Sendable {
         return a > b ? a : b
     }
 
+    /// Exact IEEE-754-2019 §5.5.1 `abs(x)` clearing the sign bit without quieting signaling NaNs.
+    public static func abs(_ x: Double) -> Double {
+        Double(bitPattern: x.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
+    }
+
     /// Branchless `sign(x)`: `-1.0` for `x < 0`, `+1.0` for `x > 0`, and `+0.0` for `±0.0` or `NaN`.
     public static func sign(_ x: Double) -> Double {
         if x < 0.0 { return -1.0 }

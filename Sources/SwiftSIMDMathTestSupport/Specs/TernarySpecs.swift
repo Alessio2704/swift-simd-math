@@ -19,7 +19,7 @@ extension SIMDTernaryOperation {
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [(-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0), (.nan, -1.0, 1.0)],
-        ieee754Spec: TernaryIEEE754Spec { SIMDExactReferenceOracles.clamp($0, min: $1, max: $2) }
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.clamp)
     )
 
     private static let clampPropagatingSpec = SIMDTernarySpec(
@@ -30,7 +30,7 @@ extension SIMDTernaryOperation {
             (-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0),
             (.nan, -1.0, 1.0), (0.0, .nan, 1.0), (0.0, -1.0, .nan)
         ],
-        ieee754Spec: TernaryIEEE754Spec { SIMDExactReferenceOracles.clampPropagating($0, min: $1, max: $2) }
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.clampPropagating)
     )
 
     private static let mixSpec = SIMDTernarySpec(
@@ -38,7 +38,7 @@ extension SIMDTernaryOperation {
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [(1.0, 5.0, 0.0), (1.0, 5.0, 0.5), (1.0, 5.0, 1.0), (-10.0, 20.0, 0.25)],
-        ieee754Spec: TernaryIEEE754Spec { SIMDExactReferenceOracles.mix($0, $1, t: $2) }
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.mix)
     )
 
     private static let smoothstepSpec = SIMDTernarySpec(
@@ -46,6 +46,6 @@ extension SIMDTernaryOperation {
         codomain: .closed(0.0...1.0),
         coldPathContract: .branchless,
         boundaryAnchors: [(-1.0, 0.0, 1.0), (0.25, 0.0, 1.0), (0.5, 0.0, 1.0), (2.0, 0.0, 1.0)],
-        ieee754Spec: TernaryIEEE754Spec { SIMDExactReferenceOracles.smoothstep($0, edge0: $1, edge1: $2) }
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.smoothstep)
     )
 }

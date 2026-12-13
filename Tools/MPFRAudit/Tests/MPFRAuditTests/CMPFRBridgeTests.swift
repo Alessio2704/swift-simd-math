@@ -219,7 +219,7 @@ struct CMPFRBridgeConcurrencyTests {
                 "Worker \(workerIdx) returned \(fingerprint.count) entries, expected \(baseline.count)"
             )
             for idx in 0..<baseline.count {
-                let match = ieee754BitIdenticalOrBothNaN(
+                let match = SIMDIEEE754.bitIdenticalOrBothNaN(
                     Double(bitPattern: fingerprint[idx]),
                     Double(bitPattern: baseline[idx])
                 )

@@ -2,42 +2,8 @@ import Foundation
 import SwiftSIMDMathTestSupport
 import Testing
 
-@Suite("SIMDMath Test Harness Self-Tests: IEEE-754 Matchers, Catalog Parser & Metadata")
+@Suite("SIMDMath Test Harness Self-Tests: Catalog Parser & Metadata")
 struct SIMDMathTestHarnessSelfTests {
-    @Test("ieee754ULPDistance and ieee754MatchesReference enforce ULP bounds, signed zeros, NaNs, and infinities")
-    func verifyGoldenReferenceMatchers() {
-        // Exact, 1-ULP, k-ULP, and cross-zero ULP distances
-        #expect(ieee754ULPDistance(1.0, 1.0) == 0)
-        #expect(ieee754ULPDistance(0.0, -0.0) == 0)
-        #expect(ieee754ULPDistance(1.0, (1.0).nextUp) == 1)
-        #expect(ieee754ULPDistance(1.0, (1.0).nextDown) == 1)
-        #expect(ieee754ULPDistance(0.0, Double.leastNonzeroMagnitude) == 1)
-        #expect(ieee754ULPDistance(Double.leastNormalMagnitude.nextDown, Double.leastNormalMagnitude) == 1)
-        #expect(ieee754ULPDistance(-Double.leastNonzeroMagnitude, Double.leastNonzeroMagnitude) == 2)
-
-        // ULP threshold boundary (accept <= maxULP, reject maxULP + 1)
-        let refBits = (1.0).bitPattern
-        #expect(ieee754MatchesReference((1.0).nextUp.nextUp, expectedBits: refBits, maxULP: 2))
-        #expect(!ieee754MatchesReference((1.0).nextUp.nextUp.nextUp, expectedBits: refBits, maxULP: 2))
-
-        // Signed zeros MUST match sign bit strictly
-        #expect(ieee754MatchesReference(0.0, expectedBits: (0.0).bitPattern, maxULP: 0))
-        #expect(ieee754MatchesReference(-0.0, expectedBits: (-0.0).bitPattern, maxULP: 0))
-        #expect(!ieee754MatchesReference(0.0, expectedBits: (-0.0).bitPattern, maxULP: 4))
-        #expect(!ieee754MatchesReference(-0.0, expectedBits: (0.0).bitPattern, maxULP: 4))
-
-        // NaN (quiet & signaling) and signed infinities
-        let qNaNBits = SIMDIEEE754Constants.canonicalQuietNaNBits
-        let sNaN = SIMDIEEE754Constants.canonicalSignalingNaN
-        #expect(ieee754MatchesReference(.nan, expectedBits: qNaNBits, maxULP: 0))
-        #expect(ieee754MatchesReference(sNaN, expectedBits: qNaNBits, maxULP: 0))
-        #expect(!ieee754MatchesReference(1.0, expectedBits: qNaNBits, maxULP: 4))
-        #expect(!ieee754MatchesReference(.nan, expectedBits: refBits, maxULP: 4))
-        #expect(ieee754MatchesReference(.infinity, expectedBits: Double.infinity.bitPattern, maxULP: 0))
-        #expect(!ieee754MatchesReference(-.infinity, expectedBits: Double.infinity.bitPattern, maxULP: 4))
-        #expect(!ieee754MatchesReference(.infinity, expectedBits: refBits, maxULP: 4))
-    }
-
     @Test("SIMDUnarySpec.matchesGoldenVector enforces negative near-zero absolute tolerance only where contracted")
     func verifyUnaryOperationGoldenVectorContract() {
         let negNearZero = UnaryGoldenVector(
@@ -127,6 +93,15 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(!ExpectedIEEE754Result.anyFinite.matches(.nan))
         #expect(ExpectedIEEE754Result.anySubnormal.matches(sub))
         #expect(!ExpectedIEEE754Result.anySubnormal.matches(1.0))
+
+        #expect(ExpectedIEEE754Result.nan.isNonFinite)
+        #expect(ExpectedIEEE754Result.positiveInfinity.isNonFinite)
+        #expect(ExpectedIEEE754Result.negativeInfinity.isNonFinite)
+        #expect(ExpectedIEEE754Result.exact(.infinity).isNonFinite)
+        #expect(!ExpectedIEEE754Result.anyFinite.isNonFinite)
+        #expect(!ExpectedIEEE754Result.exact(1.0).isNonFinite)
+        #expect(DualExpectedResult(first: .nan, second: .anyFinite).hasNonFinite)
+        #expect(!DualExpectedResult(first: .positiveZero, second: .exact(1.0)).hasNonFinite)
     }
 
     @Test("Catalog parser strips comments, classifies all categories, and catches missing/unknown widths & arities")
@@ -290,8 +265,9 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(window.contains(-Double.leastNonzeroMagnitude))
         #expect(window.contains { $0 < 0.0 } && window.contains { $0 > 0.0 })
 
-        #expect(ieee754BitIdenticalOrBothNaN(.nan, SIMDIEEE754Constants.canonicalSignalingNaN))
-        #expect(!ieee754BitIdenticalOrBothNaN(0.0, -0.0))
+        #expect(SIMDIEEE754.bitIdenticalOrBothNaN(.nan, SIMDIEEE754.canonicalSignalingNaN))
+        #expect(!SIMDIEEE754.bitIdenticalOrBothNaN(0.0, -0.0))
+        #expect(SIMDExactReferenceOracles.abs(-0.0).bitPattern == (0.0).bitPattern)
         #expect(SIMDExactReferenceOracles.sign(-2.0) == -1.0 && SIMDExactReferenceOracles.sign(.nan) == 0.0)
         #expect(SIMDExactReferenceOracles.fract(-0.0).bitPattern == (0.0).bitPattern)
         #expect(SIMDExactReferenceOracles.step(1.0.nextDown, edge: 1.0) == 0.0)
@@ -358,39 +334,114 @@ struct SIMDMathInvariantHarnessSelfTests {
 
 @Suite("SIMDMath Test Harness Self-Tests: IEEE-754 Special & Finite Matcher")
 struct SIMDMathSpecialOrFiniteMatcherTests {
-    @Test("matchesIEEE754SpecialOrFinite detects signed-zero flips, NaN/Inf mismatches, and exact ULP distances")
+    @Test("SIMDIEEE754.ulpDistance and matchesReference enforce ULP bounds, signed zeros, NaNs, and infinities")
+    func verifyGoldenReferenceMatchers() {
+        // Exact, 1-ULP, k-ULP, and cross-zero ULP distances
+        #expect(SIMDIEEE754.ulpDistance(1.0, 1.0) == 0)
+        #expect(SIMDIEEE754.ulpDistance(0.0, -0.0) == 0)
+        #expect(SIMDIEEE754.ulpDistance(1.0, (1.0).nextUp) == 1)
+        #expect(SIMDIEEE754.ulpDistance(1.0, (1.0).nextDown) == 1)
+        #expect(SIMDIEEE754.ulpDistance(0.0, Double.leastNonzeroMagnitude) == 1)
+        #expect(SIMDIEEE754.ulpDistance(Double.leastNormalMagnitude.nextDown, Double.leastNormalMagnitude) == 1)
+        #expect(SIMDIEEE754.ulpDistance(-Double.leastNonzeroMagnitude, Double.leastNonzeroMagnitude) == 2)
+
+        // ULP threshold boundary (accept <= maxULP, reject maxULP + 1)
+        let refBits = (1.0).bitPattern
+        #expect(SIMDIEEE754.matchesReference((1.0).nextUp.nextUp, expectedBits: refBits, maxULP: 2))
+        #expect(!SIMDIEEE754.matchesReference((1.0).nextUp.nextUp.nextUp, expectedBits: refBits, maxULP: 2))
+
+        // Signed zeros MUST match sign bit strictly
+        #expect(SIMDIEEE754.matchesReference(0.0, expectedBits: (0.0).bitPattern, maxULP: 0))
+        #expect(SIMDIEEE754.matchesReference(-0.0, expectedBits: (-0.0).bitPattern, maxULP: 0))
+        #expect(!SIMDIEEE754.matchesReference(0.0, expectedBits: (-0.0).bitPattern, maxULP: 4))
+        #expect(!SIMDIEEE754.matchesReference(-0.0, expectedBits: (0.0).bitPattern, maxULP: 4))
+
+        // NaN (quiet & signaling) and signed infinities
+        let qNaNBits = SIMDIEEE754.canonicalQuietNaNBits
+        let sNaN = SIMDIEEE754.canonicalSignalingNaN
+        #expect(SIMDIEEE754.matchesReference(.nan, expectedBits: qNaNBits, maxULP: 0))
+        #expect(SIMDIEEE754.matchesReference(sNaN, expectedBits: qNaNBits, maxULP: 0))
+        #expect(!SIMDIEEE754.matchesReference(1.0, expectedBits: qNaNBits, maxULP: 4))
+        #expect(!SIMDIEEE754.matchesReference(.nan, expectedBits: refBits, maxULP: 4))
+        #expect(SIMDIEEE754.matchesReference(.infinity, expectedBits: Double.infinity.bitPattern, maxULP: 0))
+        #expect(!SIMDIEEE754.matchesReference(-.infinity, expectedBits: Double.infinity.bitPattern, maxULP: 4))
+        #expect(!SIMDIEEE754.matchesReference(.infinity, expectedBits: refBits, maxULP: 4))
+    }
+
+    @Test("SIMDIEEE754.matchesSpecialOrFinite detects signed-zero flips, NaN/Inf mismatches, and exact ULP distances")
     func verifyIEEE754MatcherSemantics() {
         // Exact matches
-        let zeroExact = matchesIEEE754SpecialOrFinite(actual: 0.0, expected: 0.0)
+        let zeroExact = SIMDIEEE754.matchesSpecialOrFinite(actual: 0.0, expected: 0.0)
         #expect(!zeroExact.isSpecialMismatch && zeroExact.ulp == 0)
-        let negZeroExact = matchesIEEE754SpecialOrFinite(actual: -0.0, expected: -0.0)
+        let negZeroExact = SIMDIEEE754.matchesSpecialOrFinite(actual: -0.0, expected: -0.0)
         #expect(!negZeroExact.isSpecialMismatch && negZeroExact.ulp == 0)
-        let nanMatch = matchesIEEE754SpecialOrFinite(actual: .nan, expected: .nan)
+        let nanMatch = SIMDIEEE754.matchesSpecialOrFinite(actual: .nan, expected: .nan)
         #expect(!nanMatch.isSpecialMismatch && nanMatch.ulp == 0)
-        let posInfMatch = matchesIEEE754SpecialOrFinite(actual: .infinity, expected: .infinity)
+        let posInfMatch = SIMDIEEE754.matchesSpecialOrFinite(actual: .infinity, expected: .infinity)
         #expect(!posInfMatch.isSpecialMismatch && posInfMatch.ulp == 0)
 
         // Signed-zero flip MUST be flagged as a special mismatch
-        let signedZeroFlip = matchesIEEE754SpecialOrFinite(actual: 0.0, expected: -0.0)
+        let signedZeroFlip = SIMDIEEE754.matchesSpecialOrFinite(actual: 0.0, expected: -0.0)
         #expect(signedZeroFlip.isSpecialMismatch)
-        let reverseZeroFlip = matchesIEEE754SpecialOrFinite(actual: -0.0, expected: 0.0)
+        let reverseZeroFlip = SIMDIEEE754.matchesSpecialOrFinite(actual: -0.0, expected: 0.0)
         #expect(reverseZeroFlip.isSpecialMismatch)
 
         // Special-value mismatches
-        #expect(matchesIEEE754SpecialOrFinite(actual: 1.0, expected: .nan).isSpecialMismatch)
-        #expect(matchesIEEE754SpecialOrFinite(actual: .nan, expected: 1.0).isSpecialMismatch)
-        #expect(matchesIEEE754SpecialOrFinite(actual: -.infinity, expected: .infinity).isSpecialMismatch)
-        #expect(matchesIEEE754SpecialOrFinite(actual: .infinity, expected: 1.0).isSpecialMismatch)
+        #expect(SIMDIEEE754.matchesSpecialOrFinite(actual: 1.0, expected: .nan).isSpecialMismatch)
+        #expect(SIMDIEEE754.matchesSpecialOrFinite(actual: .nan, expected: 1.0).isSpecialMismatch)
+        #expect(SIMDIEEE754.matchesSpecialOrFinite(actual: -.infinity, expected: .infinity).isSpecialMismatch)
+        #expect(SIMDIEEE754.matchesSpecialOrFinite(actual: .infinity, expected: 1.0).isSpecialMismatch)
 
         // Exact ULP distances including 1-ULP, 3-ULP, and crossing zero
-        let oneULP = matchesIEEE754SpecialOrFinite(actual: (1.0).nextUp, expected: 1.0)
+        let oneULP = SIMDIEEE754.matchesSpecialOrFinite(actual: (1.0).nextUp, expected: 1.0)
         #expect(!oneULP.isSpecialMismatch && oneULP.ulp == 1)
-        let threeULP = matchesIEEE754SpecialOrFinite(actual: (1.0).nextUp.nextUp.nextUp, expected: 1.0)
+        let threeULP = SIMDIEEE754.matchesSpecialOrFinite(actual: (1.0).nextUp.nextUp.nextUp, expected: 1.0)
         #expect(!threeULP.isSpecialMismatch && threeULP.ulp == 3)
-        let crossZero = matchesIEEE754SpecialOrFinite(
+        let crossZero = SIMDIEEE754.matchesSpecialOrFinite(
             actual: Double.leastNonzeroMagnitude,
             expected: -Double.leastNonzeroMagnitude
         )
         #expect(!crossZero.isSpecialMismatch && crossZero.ulp == 2)
+    }
+
+    @Test("Binary, ternary, and dual-unary specs enforce matchesGoldenVector ULP and component contracts")
+    func verifyMultiArityGoldenVectorContract() {
+        let binVec = BinaryGoldenVector(
+            firstInputBits: (3.0).bitPattern,
+            secondInputBits: (4.0).bitPattern,
+            expectedBits: (5.0).bitPattern,
+            maxULP: 1,
+            label: "hypot-3-4"
+        )
+        #expect(SIMDBinaryOperation.hypot.spec.matchesGoldenVector(binVec, actual: (5.0).nextUp))
+        #expect(!SIMDBinaryOperation.hypot.spec.matchesGoldenVector(binVec, actual: (5.0).nextUp.nextUp))
+
+        let ternVec = TernaryGoldenVector(
+            firstInputBits: (1.0).bitPattern,
+            secondInputBits: (5.0).bitPattern,
+            thirdInputBits: (0.5).bitPattern,
+            expectedBits: (3.0).bitPattern,
+            maxULP: 0,
+            label: "mix-half"
+        )
+        #expect(SIMDTernaryOperation.mix.spec.matchesGoldenVector(ternVec, actual: 3.0))
+        #expect(!SIMDTernaryOperation.mix.spec.matchesGoldenVector(ternVec, actual: (3.0).nextUp))
+
+        let dualVec = DualUnaryGoldenVector(
+            inputBits: (0.0).bitPattern,
+            expectedFirstBits: (0.0).bitPattern,
+            expectedSecondBits: (1.0).bitPattern,
+            maxULP: 1,
+            label: "sincos-zero"
+        )
+        #expect(
+            SIMDDualUnaryOperation.sincos.spec.matchesGoldenVector(
+                dualVec, actual: DualOutput(first: 0.0, second: (1.0).nextUp)))
+        #expect(
+            !SIMDDualUnaryOperation.sincos.spec.matchesGoldenVector(
+                dualVec, actual: DualOutput(first: -0.0, second: 1.0)))
+        #expect(
+            !SIMDDualUnaryOperation.sincos.spec.matchesGoldenVector(
+                dualVec, actual: DualOutput(first: 0.0, second: (1.0).nextUp.nextUp)))
     }
 }

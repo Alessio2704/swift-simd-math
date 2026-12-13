@@ -17,7 +17,7 @@ struct SIMDMathIEEE754Tests {
                 checkHomogeneous: true,
                 evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
                 matches: { exp, out in exp.matches(out) },
-                bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
+                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
             )
 
         case .binary(let b):
@@ -29,7 +29,7 @@ struct SIMDMathIEEE754Tests {
                 checkHomogeneous: true,
                 evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
                 matches: { exp, out in exp.matches(out) },
-                bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
+                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
             )
 
         case .ternary(let t):
@@ -41,7 +41,7 @@ struct SIMDMathIEEE754Tests {
                 checkHomogeneous: false,
                 evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
                 matches: { exp, out in exp.matches(out) },
-                bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
+                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
             )
 
         case .dualUnary(let d):
@@ -54,8 +54,8 @@ struct SIMDMathIEEE754Tests {
                 evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
                 matches: { exp, out in exp.first.matches(out.first) && exp.second.matches(out.second) },
                 bitIdentical: { lhs, rhs in
-                    ieee754BitIdenticalOrBothNaN(lhs.first, rhs.first)
-                        && ieee754BitIdenticalOrBothNaN(lhs.second, rhs.second)
+                    SIMDIEEE754.bitIdenticalOrBothNaN(lhs.first, rhs.first)
+                        && SIMDIEEE754.bitIdenticalOrBothNaN(lhs.second, rhs.second)
                 }
             )
         }
@@ -70,13 +70,17 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: u.rawValue,
                 vectors: u.mpfrGoldenVectors,
-                poisonCases: u.spec.ieee754Spec.classMatrixCases,
+                poisonCases: Self.samplePoisonCases(
+                    from: u.spec.ieee754Spec.classMatrixCases,
+                    isPoison: { !$0.isNormal || $1.isNonFinite },
+                    maxCount: 24
+                ),
                 adapter: MixedPoisonAdapter(
                     vectorInput: { $0.input },
                     evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
                     matchesVector: { u.spec.matchesGoldenVector($0, actual: $1) },
                     matchesPoison: { $0.matches($1) },
-                    bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
+                    bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
                 )
             )
 
@@ -84,13 +88,17 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: b.rawValue,
                 vectors: b.mpfrGoldenVectors,
-                poisonCases: Self.sampleBinaryPoisonCases(from: b.spec.ieee754Spec.classMatrixCases),
+                poisonCases: Self.samplePoisonCases(
+                    from: b.spec.ieee754Spec.classMatrixCases,
+                    isPoison: { !$0.a.isNormal || !$0.b.isNormal || $1.isNonFinite },
+                    maxCount: 24
+                ),
                 adapter: MixedPoisonAdapter(
                     vectorInput: { BinaryInput(a: $0.firstInput, b: $0.secondInput) },
                     evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
-                    matchesVector: { ieee754MatchesReference($1, expectedBits: $0.expectedBits, maxULP: $0.maxULP) },
+                    matchesVector: { b.spec.matchesGoldenVector($0, actual: $1) },
                     matchesPoison: { $0.matches($1) },
-                    bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
+                    bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
                 )
             )
 
@@ -98,13 +106,17 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: t.rawValue,
                 vectors: t.mpfrGoldenVectors,
-                poisonCases: Self.sampleTernaryPoisonCases(from: t.spec.ieee754Spec.classMatrixCases),
+                poisonCases: Self.samplePoisonCases(
+                    from: t.spec.ieee754Spec.classMatrixCases,
+                    isPoison: { !$0.x.isNormal || !$0.lower.isNormal || !$0.upper.isNormal || $1.isNonFinite },
+                    maxCount: 27
+                ),
                 adapter: MixedPoisonAdapter(
                     vectorInput: { TernaryInput(x: $0.firstInput, lower: $0.secondInput, upper: $0.thirdInput) },
                     evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
-                    matchesVector: { ieee754MatchesReference($1, expectedBits: $0.expectedBits, maxULP: $0.maxULP) },
+                    matchesVector: { t.spec.matchesGoldenVector($0, actual: $1) },
                     matchesPoison: { $0.matches($1) },
-                    bitIdentical: { ieee754BitIdenticalOrBothNaN($0, $1) }
+                    bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
                 )
             )
 
@@ -112,20 +124,19 @@ struct SIMDMathIEEE754Tests {
             Self.verifyMixedRegimePoison(
                 name: d.rawValue,
                 vectors: d.mpfrGoldenVectors,
-                poisonCases: d.spec.ieee754Spec.classMatrixCases,
+                poisonCases: Self.samplePoisonCases(
+                    from: d.spec.ieee754Spec.classMatrixCases,
+                    isPoison: { !$0.isNormal || $1.hasNonFinite },
+                    maxCount: 24
+                ),
                 adapter: MixedPoisonAdapter(
                     vectorInput: { $0.input },
                     evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
-                    matchesVector: { vector, out in
-                        ieee754MatchesReference(
-                            out.first, expectedBits: vector.expectedFirstBits, maxULP: vector.maxULP)
-                            && ieee754MatchesReference(
-                                out.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
-                    },
+                    matchesVector: { d.spec.matchesGoldenVector($0, actual: $1) },
                     matchesPoison: { $0.first.matches($1.first) && $0.second.matches($1.second) },
                     bitIdentical: { lhs, rhs in
-                        ieee754BitIdenticalOrBothNaN(lhs.first, rhs.first)
-                            && ieee754BitIdenticalOrBothNaN(lhs.second, rhs.second)
+                        SIMDIEEE754.bitIdenticalOrBothNaN(lhs.first, rhs.first)
+                            && SIMDIEEE754.bitIdenticalOrBothNaN(lhs.second, rhs.second)
                     }
                 )
             )
@@ -255,19 +266,14 @@ extension SIMDMathIEEE754Tests {
         }
     }
 
-    private static func sampleBinaryPoisonCases(
-        from matrix: [(BinaryInput, ExpectedIEEE754Result)]
-    ) -> [(BinaryInput, ExpectedIEEE754Result)] {
-        let nonNormal = matrix.filter { !$0.0.a.isNormal || !$0.0.b.isNormal }
-        let strideStep = Swift.max(1, nonNormal.count / 24)
-        return stride(from: 0, to: nonNormal.count, by: strideStep).map { nonNormal[$0] }
-    }
-
-    private static func sampleTernaryPoisonCases(
-        from matrix: [(TernaryInput, ExpectedIEEE754Result)]
-    ) -> [(TernaryInput, ExpectedIEEE754Result)] {
-        let nonNormal = matrix.filter { !$0.0.x.isNormal || !$0.0.lower.isNormal || !$0.0.upper.isNormal }
-        let strideStep = Swift.max(1, nonNormal.count / 27)
-        return stride(from: 0, to: nonNormal.count, by: strideStep).map { nonNormal[$0] }
+    private static func samplePoisonCases<Input, Expected>(
+        from matrix: [(Input, Expected)],
+        isPoison: (Input, Expected) -> Bool,
+        maxCount: Int
+    ) -> [(Input, Expected)] {
+        let poison = matrix.filter { isPoison($0.0, $0.1) }
+        guard poison.count > maxCount else { return poison }
+        let strideStep = Swift.max(1, poison.count / maxCount)
+        return stride(from: 0, to: poison.count, by: strideStep).map { poison[$0] }
     }
 }

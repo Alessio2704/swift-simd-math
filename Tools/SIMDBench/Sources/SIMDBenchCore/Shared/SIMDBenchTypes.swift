@@ -71,7 +71,7 @@ public enum SIMDBenchParity: Sendable {
             guard s.isFinite, r.isFinite else {
                 return (false, UInt64.max)
             }
-            let ulp = ieee754ULPDistance(s, r)
+            let ulp = SIMDIEEE754.ulpDistance(s, r)
             maxObservedULP = Swift.max(maxObservedULP, ulp)
             if ulp > maxULP {
                 passed = false

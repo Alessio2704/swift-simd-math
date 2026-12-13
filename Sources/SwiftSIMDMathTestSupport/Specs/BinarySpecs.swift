@@ -33,8 +33,8 @@ extension SIMDBinaryOperation {
         ]),
         boundaryAnchors: [
             (1.0.nextUp, 1.0e18),
-            (1.0, SIMDIEEE754Constants.canonicalSignalingNaN),
-            (SIMDIEEE754Constants.canonicalSignalingNaN, 0.0),
+            (1.0, SIMDIEEE754.canonicalSignalingNaN),
+            (SIMDIEEE754.canonicalSignalingNaN, 0.0),
             (1.0, Double(bitPattern: 0x7FF8_0000_0000_0042))
         ],
         ieee754Spec: BinaryIEEE754Spec(classMatrixCases: Self.powClassMatrix())
@@ -50,7 +50,7 @@ extension SIMDBinaryOperation {
             (1.0, 1.0), (-1.0, -1.0), (1.0e-300, 1.0e300),
             (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude)
         ],
-        ieee754Spec: BinaryIEEE754Spec(classMatrixCases: Self.atan2ClassMatrix())
+        ieee754Spec: BinaryIEEE754Spec(classExpectation: Self.atan2ClassExpectation)
     )
 
     private static let hypotSpec = SIMDBinarySpec(
@@ -68,7 +68,7 @@ extension SIMDBinaryOperation {
             }
         ]),
         boundaryAnchors: [(3.0, 4.0), (0x1.0p-450, 0x1.0p-450), (.infinity, .nan)],
-        ieee754Spec: BinaryIEEE754Spec(classMatrixCases: Self.hypotClassMatrix())
+        ieee754Spec: BinaryIEEE754Spec(classExpectation: Self.hypotClassExpectation)
     )
 
     private static let minSpec = SIMDBinarySpec(
@@ -76,9 +76,9 @@ extension SIMDBinaryOperation {
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [
-            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754Constants.canonicalSignalingNaN, 3.0)
+            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
-        ieee754Spec: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMinimumNumber($0, $1) }
+        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimumNumber)
     )
 
     private static let maxSpec = SIMDBinarySpec(
@@ -86,9 +86,9 @@ extension SIMDBinaryOperation {
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [
-            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754Constants.canonicalSignalingNaN, 3.0)
+            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
-        ieee754Spec: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMaximumNumber($0, $1) }
+        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximumNumber)
     )
 
     private static let minimumSpec = SIMDBinarySpec(
@@ -97,9 +97,9 @@ extension SIMDBinaryOperation {
         coldPathContract: .branchless,
         boundaryAnchors: [
             (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
-            (SIMDIEEE754Constants.canonicalSignalingNaN, 3.0)
+            (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
-        ieee754Spec: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMinimum($0, $1) }
+        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
     )
 
     private static let maximumSpec = SIMDBinarySpec(
@@ -108,9 +108,9 @@ extension SIMDBinaryOperation {
         coldPathContract: .branchless,
         boundaryAnchors: [
             (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
-            (SIMDIEEE754Constants.canonicalSignalingNaN, 3.0)
+            (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
-        ieee754Spec: BinaryIEEE754Spec { SIMDExactReferenceOracles.ieeeMaximum($0, $1) }
+        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum)
     )
 
     private static let stepSpec = SIMDBinarySpec(
@@ -118,7 +118,7 @@ extension SIMDBinaryOperation {
         codomain: .discreteSet([0.0, 1.0]),
         coldPathContract: .branchless,
         boundaryAnchors: [(1.0.nextDown, 1.0), (1.0, 1.0), (1.0.nextUp, 1.0), (-0.0, 0.0), (.nan, 0.0)],
-        ieee754Spec: BinaryIEEE754Spec { SIMDExactReferenceOracles.step($0, edge: $1) }
+        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.step)
     )
 }
 
@@ -167,7 +167,7 @@ extension SIMDBinaryOperation {
             case .positiveLarge: 1e200
             case .positiveInfinity: .infinity
             case .quietNaN: Double(bitPattern: 0x7FF8_0000_0000_0042)
-            case .signalingNaN: SIMDIEEE754Constants.canonicalSignalingNaN
+            case .signalingNaN: SIMDIEEE754.canonicalSignalingNaN
             }
         }
     }
@@ -177,28 +177,6 @@ extension SIMDBinaryOperation {
             PowIEEE754Class.allCases.map { yCls in
                 let input = BinaryInput(a: xCls.representative, b: yCls.representative)
                 return (input, Self.powClassExpectation(xCls, yCls))
-            }
-        }
-    }
-
-    private static func atan2ClassMatrix() -> [(BinaryInput, ExpectedIEEE754Result)] {
-        IEEE754Class.allCases.flatMap { yCls in
-            IEEE754Class.allCases.map { xCls in
-                (
-                    BinaryInput(a: yCls.representative, b: xCls.representative),
-                    Self.atan2ClassExpectation(yCls, xCls)
-                )
-            }
-        }
-    }
-
-    private static func hypotClassMatrix() -> [(BinaryInput, ExpectedIEEE754Result)] {
-        IEEE754Class.allCases.flatMap { aCls in
-            IEEE754Class.allCases.map { bCls in
-                (
-                    BinaryInput(a: aCls.representative, b: bCls.representative),
-                    Self.hypotClassExpectation(aCls, bCls)
-                )
             }
         }
     }

@@ -370,17 +370,7 @@ extension SIMDUnaryOperation {
         codomain: .nonNegative,
         coldPathContract: .branchless,
         boundaryAnchors: [-Double.greatestFiniteMagnitude, -Double.leastNonzeroMagnitude, -0.0, 0.0, 1.0],
-        ieee754Spec: UnaryIEEE754Spec { cls in
-            switch cls {
-            case .negativeInfinity, .positiveInfinity: .positiveInfinity
-            case .negativeZero, .positiveZero: .positiveZero
-
-            case .negativeSubnormal, .positiveSubnormal, .negativeNormal, .positiveNormal:
-                .exact(Swift.abs(cls.representative))
-
-            case .quietNaN, .signalingNaN: .nan
-            }
-        }
+        ieee754Spec: UnaryIEEE754Spec(oracle: SIMDExactReferenceOracles.abs)
     )
 
     private static let cbrtSpec = SIMDUnarySpec(
@@ -414,13 +404,7 @@ extension SIMDUnaryOperation {
             -Double.greatestFiniteMagnitude, -Double.leastNormalMagnitude, -Double.leastNonzeroMagnitude,
             -0.0, 0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 1.0
         ],
-        ieee754Spec: UnaryIEEE754Spec { cls in
-            switch cls {
-            case .negativeInfinity, .negativeNormal, .negativeSubnormal: .exact(-1.0)
-            case .negativeZero, .positiveZero, .quietNaN, .signalingNaN: .positiveZero
-            case .positiveSubnormal, .positiveNormal, .positiveInfinity: .exact(1.0)
-            }
-        }
+        ieee754Spec: UnaryIEEE754Spec(oracle: SIMDExactReferenceOracles.sign)
     )
 
     private static let fractSpec = SIMDUnarySpec(
@@ -431,18 +415,7 @@ extension SIMDUnaryOperation {
         boundaryAnchors: [
             -0x1.0p52, -1.0, -1.0.nextUp, -Double.leastNonzeroMagnitude, -0.0, 0.0, 1.0.nextDown, 1.0, 0x1.0p52
         ],
-        ieee754Spec: UnaryIEEE754Spec { cls in
-            switch cls {
-            case .negativeInfinity, .positiveInfinity, .quietNaN, .signalingNaN, .negativeSubnormal:
-                .exact(0x1.FFFF_FFFF_FFFF_Fp-1)
-
-            case .negativeZero, .positiveZero:
-                .positiveZero
-
-            case .positiveSubnormal, .negativeNormal, .positiveNormal:
-                .exact(SIMDExactReferenceOracles.fract(cls.representative))
-            }
-        }
+        ieee754Spec: UnaryIEEE754Spec(oracle: SIMDExactReferenceOracles.fract)
     )
 
     private static let sinhSpec = SIMDUnarySpec(

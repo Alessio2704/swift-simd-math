@@ -51,7 +51,7 @@ struct SIMDMathInvariantTests {
                 #expect(op.spec.codomain.contains(ab[lane]), "\(op) codomain violated: \(ab[lane])")
                 if inv.isCommutative {
                     #expect(
-                        ieee754BitIdenticalOrBothNaN(ab[lane], ba[lane]),
+                        SIMDIEEE754.bitIdenticalOrBothNaN(ab[lane], ba[lane]),
                         "\(op) commutativity failed for (\(va[lane]), \(vb[lane]))")
                 }
             }
@@ -81,7 +81,7 @@ struct SIMDMathInvariantTests {
             for lane in 0..<4 {
                 #expect(op.spec.codomain.contains(out[lane]), "\(op) codomain violated: \(out[lane])")
                 if inv.enforcesBoundsAndIdempotence {
-                    #expect(ieee754BitIdenticalOrBothNaN(idem[lane], out[lane]), "\(op) idempotence failed")
+                    #expect(SIMDIEEE754.bitIdenticalOrBothNaN(idem[lane], out[lane]), "\(op) idempotence failed")
                     if vl[lane] <= vu[lane], !out[lane].isNaN {
                         #expect(out[lane] >= vl[lane] && out[lane] <= vu[lane], "\(op) bounds failed")
                     }
@@ -132,7 +132,7 @@ struct SIMDMathInvariantTests {
                     "\(op).second codomain violated: \(second[lane])"
                 )
                 let norm2 = first[lane] * first[lane] + second[lane] * second[lane]
-                #expect(ieee754ULPDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
+                #expect(SIMDIEEE754.ulpDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
                 #expect(negFirst[lane] == -first[lane], "\(op) first odd parity failed at x=\(v[lane])")
                 #expect(negSecond[lane] == second[lane], "\(op) second even parity failed at x=\(v[lane])")
                 #expect(

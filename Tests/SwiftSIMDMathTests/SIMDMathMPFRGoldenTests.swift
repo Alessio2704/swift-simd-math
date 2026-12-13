@@ -27,7 +27,7 @@ struct SIMDMathMPFRGoldenTests {
                 input: { BinaryInput(a: $0.firstInput, b: $0.secondInput) },
                 evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
-                    ieee754MatchesReference(out, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+                    b.spec.matchesGoldenVector(vector, actual: out)
                 }
             )
 
@@ -38,7 +38,7 @@ struct SIMDMathMPFRGoldenTests {
                 input: { TernaryInput(x: $0.firstInput, lower: $0.secondInput, upper: $0.thirdInput) },
                 evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
-                    ieee754MatchesReference(out, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+                    t.spec.matchesGoldenVector(vector, actual: out)
                 }
             )
 
@@ -49,9 +49,7 @@ struct SIMDMathMPFRGoldenTests {
                 input: { $0.input },
                 evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
-                    ieee754MatchesReference(out.first, expectedBits: vector.expectedFirstBits, maxULP: vector.maxULP)
-                        && ieee754MatchesReference(
-                            out.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
+                    d.spec.matchesGoldenVector(vector, actual: out)
                 }
             )
         }

@@ -60,7 +60,8 @@ public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
 
 // MARK: - Regime & Cold-Path Contracts
 
-/// Named input regime pairing a domain predicate with MPFR-certified representative anchors.
+/// Named runtime branch regime pairing a domain predicate (used by guard tests and divergent
+/// benchmark tables) with representative `anchors` that satisfy it and feed `criticalAnchors`.
 public struct SIMDRegime<Input: Sendable>: Sendable {
     public let name: String
     public let anchors: [Input]
@@ -77,7 +78,9 @@ public struct SIMDRegime<Input: Sendable>: Sendable {
     }
 }
 
-/// Compile-time exhaustive cold-path classification for an operation.
+/// Compile-time exhaustive classification of *when* an operation branches into slow or piecewise math
+/// (validated against `Sources/SwiftSIMDMath` and enforced by divergent benchmarks; distinct from
+/// `boundaryAnchors`, which list accuracy-critical inputs regardless of branching).
 public enum SIMDColdPathContract<Input: Sendable>: Sendable {
     /// Purely branchless implementation with no cold-path branch.
     case branchless
@@ -128,7 +131,7 @@ public enum IEEE754Class: String, CaseIterable, Sendable {
         case .positiveNormal: 2.5
         case .positiveInfinity: .infinity
         case .quietNaN: Double(bitPattern: 0x7FF8_0000_0000_0042)
-        case .signalingNaN: SIMDIEEE754Constants.canonicalSignalingNaN
+        case .signalingNaN: SIMDIEEE754.canonicalSignalingNaN
         }
     }
 }
@@ -171,7 +174,7 @@ public enum ExpectedIEEE754Result: Sendable {
             return actual == expected
 
         case let .finite(expected, maxULP):
-            return actual.isFinite && ieee754ULPDistance(actual, expected) <= maxULP
+            return actual.isFinite && SIMDIEEE754.ulpDistance(actual, expected) <= maxULP
 
         case .positiveZero:
             return actual == 0.0 && actual.sign == .plus
@@ -189,7 +192,7 @@ public enum ExpectedIEEE754Result: Sendable {
             return actual.isNaN
 
         case let .subnormal(expected, maxULP):
-            return actual.isSubnormal && ieee754ULPDistance(actual, expected) <= maxULP
+            return actual.isSubnormal && SIMDIEEE754.ulpDistance(actual, expected) <= maxULP
 
         case .anyFinite:
             return actual.isFinite
@@ -198,31 +201,17 @@ public enum ExpectedIEEE754Result: Sendable {
             return actual.isSubnormal
         }
     }
-}
 
-// MARK: - Strongly-Typed Multi-Arity Input & Output Containers
-
-public struct BinaryInput: Sendable {
-    public let a: Double
-    public let b: Double
-
-    public init(a: Double, b: Double) {
-        self.a = a
-        self.b = b
+    public var isNonFinite: Bool {
+        switch self {
+        case .exact(let expected): !expected.isFinite
+        case .positiveInfinity, .negativeInfinity, .nan: true
+        case .finite, .positiveZero, .negativeZero, .subnormal, .anyFinite, .anySubnormal: false
+        }
     }
 }
 
-public struct TernaryInput: Sendable {
-    public let x: Double
-    public let lower: Double
-    public let upper: Double
-
-    public init(x: Double, lower: Double, upper: Double) {
-        self.x = x
-        self.lower = lower
-        self.upper = upper
-    }
-}
+// MARK: - Dual Output Expected Result & Generic IEEE-754 Spec Container
 
 public struct DualExpectedResult: Sendable {
     public let first: ExpectedIEEE754Result
@@ -232,77 +221,166 @@ public struct DualExpectedResult: Sendable {
         self.first = first
         self.second = second
     }
+
+    public var hasNonFinite: Bool { first.isNonFinite || second.isNonFinite }
 }
 
-// MARK: - IEEE-754 Special-Value Matrix Spec Containers
+/// Generic IEEE-754 special-value class matrix container parameterized by input and expected-result types.
+public struct SIMDIEEE754Spec<Input: Sendable, Expected: Sendable>: Sendable {
+    public let classMatrixCases: [(Input, Expected)]
 
-public struct UnaryIEEE754Spec: Sendable {
-    public let extraPoles: [(Double, ExpectedIEEE754Result)]
-    public let classExpectation: @Sendable (IEEE754Class) -> ExpectedIEEE754Result
+    public init(classMatrixCases: [(Input, Expected)]) {
+        self.classMatrixCases = classMatrixCases
+    }
+}
 
-    public var classMatrixCases: [(Double, ExpectedIEEE754Result)] {
-        IEEE754Class.allCases.map { ($0.representative, classExpectation($0)) } + extraPoles
+public typealias UnaryIEEE754Spec = SIMDIEEE754Spec<Double, ExpectedIEEE754Result>
+public typealias BinaryIEEE754Spec = SIMDIEEE754Spec<BinaryInput, ExpectedIEEE754Result>
+public typealias TernaryIEEE754Spec = SIMDIEEE754Spec<TernaryInput, ExpectedIEEE754Result>
+public typealias DualUnaryIEEE754Spec = SIMDIEEE754Spec<Double, DualExpectedResult>
+
+extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Result {
+    public init(
+        extraPoles: [(Double, ExpectedIEEE754Result)] = [],
+        classExpectation: (IEEE754Class) -> ExpectedIEEE754Result
+    ) {
+        self.classMatrixCases = IEEE754Class.allCases.map { ($0.representative, classExpectation($0)) } + extraPoles
     }
 
     public init(
         extraPoles: [(Double, ExpectedIEEE754Result)] = [],
-        classExpectation: @escaping @Sendable (IEEE754Class) -> ExpectedIEEE754Result
+        maxULP: UInt64 = 0,
+        oracle: (Double) -> Double
     ) {
-        self.extraPoles = extraPoles
-        self.classExpectation = classExpectation
+        self.classMatrixCases =
+            IEEE754Class.allCases.map { cls in
+                let x = cls.representative
+                return (x, ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: maxULP))
+            } + extraPoles
     }
 }
 
-public struct BinaryIEEE754Spec: Sendable {
-    public let classMatrixCases: [(BinaryInput, ExpectedIEEE754Result)]
-
-    public init(classMatrixCases: [(BinaryInput, ExpectedIEEE754Result)]) {
-        self.classMatrixCases = classMatrixCases
-    }
-
-    public init(oracle: (Double, Double) -> Double) {
+extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE754Result {
+    public init(
+        extraPoles: [(BinaryInput, ExpectedIEEE754Result)] = [],
+        classExpectation: (IEEE754Class, IEEE754Class) -> ExpectedIEEE754Result
+    ) {
+        let count = IEEE754Class.allCases.count
         var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(IEEE754Class.allCases.count * IEEE754Class.allCases.count)
+        matrix.reserveCapacity(count * count + extraPoles.count)
         for aCls in IEEE754Class.allCases {
             for bCls in IEEE754Class.allCases {
                 let input = BinaryInput(a: aCls.representative, b: bCls.representative)
-                matrix.append((input, ExpectedIEEE754Result.fromOracle(oracle(input.a, input.b), maxULP: 0)))
+                matrix.append((input, classExpectation(aCls, bCls)))
             }
         }
+        matrix.append(contentsOf: extraPoles)
+        self.classMatrixCases = matrix
+    }
+
+    public init(
+        extraPoles: [(BinaryInput, ExpectedIEEE754Result)] = [],
+        maxULP: UInt64 = 0,
+        oracle: (Double, Double) -> Double
+    ) {
+        let count = IEEE754Class.allCases.count
+        var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
+        matrix.reserveCapacity(count * count + extraPoles.count)
+        for aCls in IEEE754Class.allCases {
+            for bCls in IEEE754Class.allCases {
+                let input = BinaryInput(a: aCls.representative, b: bCls.representative)
+                matrix.append((input, ExpectedIEEE754Result.fromOracle(oracle(input.a, input.b), maxULP: maxULP)))
+            }
+        }
+        matrix.append(contentsOf: extraPoles)
         self.classMatrixCases = matrix
     }
 }
 
-public struct TernaryIEEE754Spec: Sendable {
-    public let classMatrixCases: [(TernaryInput, ExpectedIEEE754Result)]
-
-    public init(oracle: (Double, Double, Double) -> Double) {
+extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE754Result {
+    public init(
+        extraPoles: [(TernaryInput, ExpectedIEEE754Result)] = [],
+        classExpectation: (IEEE754Class, IEEE754Class, IEEE754Class) -> ExpectedIEEE754Result
+    ) {
         let count = IEEE754Class.allCases.count
         var matrix: [(TernaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(count * count * count)
+        matrix.reserveCapacity(count * count * count + extraPoles.count)
+        for xCls in IEEE754Class.allCases {
+            for loCls in IEEE754Class.allCases {
+                for hiCls in IEEE754Class.allCases {
+                    let input = TernaryInput(
+                        x: xCls.representative, lower: loCls.representative, upper: hiCls.representative)
+                    matrix.append((input, classExpectation(xCls, loCls, hiCls)))
+                }
+            }
+        }
+        matrix.append(contentsOf: extraPoles)
+        self.classMatrixCases = matrix
+    }
+
+    public init(
+        extraPoles: [(TernaryInput, ExpectedIEEE754Result)] = [],
+        maxULP: UInt64 = 0,
+        oracle: (Double, Double, Double) -> Double
+    ) {
+        let count = IEEE754Class.allCases.count
+        var matrix: [(TernaryInput, ExpectedIEEE754Result)] = []
+        matrix.reserveCapacity(count * count * count + extraPoles.count)
         for xCls in IEEE754Class.allCases {
             for loCls in IEEE754Class.allCases {
                 for hiCls in IEEE754Class.allCases {
                     let input = TernaryInput(
                         x: xCls.representative, lower: loCls.representative, upper: hiCls.representative)
                     let ref = oracle(input.x, input.lower, input.upper)
-                    matrix.append((input, ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)))
+                    matrix.append((input, ExpectedIEEE754Result.fromOracle(ref, maxULP: maxULP)))
                 }
             }
         }
+        matrix.append(contentsOf: extraPoles)
         self.classMatrixCases = matrix
     }
 }
 
-public struct DualUnaryIEEE754Spec: Sendable {
-    public let classExpectation: @Sendable (IEEE754Class) -> DualExpectedResult
-
-    public var classMatrixCases: [(Double, DualExpectedResult)] {
-        IEEE754Class.allCases.map { ($0.representative, classExpectation($0)) }
+extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult {
+    public init(
+        extraPoles: [(Double, DualExpectedResult)] = [],
+        classExpectation: (IEEE754Class) -> DualExpectedResult
+    ) {
+        self.classMatrixCases = IEEE754Class.allCases.map { ($0.representative, classExpectation($0)) } + extraPoles
     }
 
-    public init(classExpectation: @escaping @Sendable (IEEE754Class) -> DualExpectedResult) {
-        self.classExpectation = classExpectation
+    public init(
+        extraPoles: [(Double, DualExpectedResult)] = [],
+        maxULP: UInt64 = 0,
+        oracle: (Double) -> DualOutput
+    ) {
+        self.classMatrixCases =
+            IEEE754Class.allCases.map { cls in
+                let x = cls.representative
+                let ref = oracle(x)
+                return (
+                    x,
+                    DualExpectedResult(
+                        first: ExpectedIEEE754Result.fromOracle(ref.first, maxULP: maxULP),
+                        second: ExpectedIEEE754Result.fromOracle(ref.second, maxULP: maxULP)
+                    )
+                )
+            } + extraPoles
+    }
+
+    public init(combining first: UnaryIEEE754Spec, second: UnaryIEEE754Spec) {
+        let classCount = IEEE754Class.allCases.count
+        precondition(
+            first.classMatrixCases.count >= classCount && second.classMatrixCases.count >= classCount,
+            "Combining UnaryIEEE754Spec requires at least \(classCount) class matrix cases"
+        )
+        self.classMatrixCases = zip(
+            first.classMatrixCases.prefix(classCount),
+            second.classMatrixCases.prefix(classCount)
+        ).map { lhs, rhs in
+            precondition(lhs.0.bitPattern == rhs.0.bitPattern, "Combined unary specs must share IEEE754Class order")
+            return (lhs.0, DualExpectedResult(first: lhs.1, second: rhs.1))
+        }
     }
 }
 
@@ -342,7 +420,7 @@ public struct SIMDUnarySpec: Sendable {
     /// Verifies `actual` against a golden vector using this operation's full accuracy contract
     /// (exact special-value semantics, ULP bound, and any negative near-zero absolute tolerance).
     public func matchesGoldenVector(_ vector: UnaryGoldenVector, actual: Double) -> Bool {
-        if ieee754MatchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP) {
+        if SIMDIEEE754.matchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP) {
             return true
         }
         guard let nearZero = self.nearZeroNegativeAbsTolerance else {
@@ -381,6 +459,11 @@ public struct SIMDBinarySpec: Sendable {
         self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
     }
+
+    /// Verifies `actual` against a golden vector using this operation's full accuracy contract.
+    public func matchesGoldenVector(_ vector: BinaryGoldenVector, actual: Double) -> Bool {
+        SIMDIEEE754.matchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
+    }
 }
 
 public struct SIMDTernarySpec: Sendable {
@@ -406,6 +489,11 @@ public struct SIMDTernarySpec: Sendable {
         self.coldPathContract = coldPathContract
         self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
+    }
+
+    /// Verifies `actual` against a golden vector using this operation's full accuracy contract.
+    public func matchesGoldenVector(_ vector: TernaryGoldenVector, actual: Double) -> Bool {
+        SIMDIEEE754.matchesReference(actual, expectedBits: vector.expectedBits, maxULP: vector.maxULP)
     }
 }
 
@@ -435,6 +523,13 @@ public struct SIMDDualUnarySpec: Sendable {
         self.coldPathContract = coldPathContract
         self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
+    }
+
+    /// Verifies `actual` against a golden vector using this operation's full accuracy contract.
+    public func matchesGoldenVector(_ vector: DualUnaryGoldenVector, actual: DualOutput) -> Bool {
+        SIMDIEEE754.matchesReference(actual.first, expectedBits: vector.expectedFirstBits, maxULP: vector.maxULP)
+            && SIMDIEEE754.matchesReference(
+                actual.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
     }
 }
 

@@ -540,7 +540,7 @@ extension MPFRAuditExecutor {
                 let x = v8[lane]
                 let actual = out8[lane]
                 let expected = profile.referenceEvaluator(x)
-                let check = matchesIEEE754SpecialOrFinite(actual: actual, expected: expected)
+                let check = SIMDIEEE754.matchesSpecialOrFinite(actual: actual, expected: expected)
                 if check.isSpecialMismatch {
                     acc.recordSpecial(
                         description: "SPECIAL x=\(x) (\(formatHexBits(x.bitPattern))) got=\(actual) exp=\(expected)",
@@ -590,7 +590,7 @@ extension MPFRAuditExecutor {
                 let a = va8[lane]
                 let b = vb8[lane]
                 let expected = profile.referenceEvaluator(a, b)
-                let check = matchesIEEE754SpecialOrFinite(actual: out8[lane], expected: expected)
+                let check = SIMDIEEE754.matchesSpecialOrFinite(actual: out8[lane], expected: expected)
                 if check.isSpecialMismatch {
                     acc.recordSpecial(
                         description: "SPECIAL (\(a), \(b)) got=\(out8[lane]) exp=\(expected)",
@@ -628,8 +628,8 @@ extension MPFRAuditExecutor {
             for lane in 0..<lanes {
                 let x = v8[lane]
                 let expected = profile.referenceEvaluator(x)
-                let checkFirst = matchesIEEE754SpecialOrFinite(actual: f8[lane], expected: expected.first)
-                let checkSecond = matchesIEEE754SpecialOrFinite(actual: s8[lane], expected: expected.second)
+                let checkFirst = SIMDIEEE754.matchesSpecialOrFinite(actual: f8[lane], expected: expected.first)
+                let checkSecond = SIMDIEEE754.matchesSpecialOrFinite(actual: s8[lane], expected: expected.second)
                 if checkFirst.isSpecialMismatch || checkSecond.isSpecialMismatch {
                     acc.recordSpecial(
                         description: "SPECIAL x=\(x) (\(formatHexBits(x.bitPattern)))",
@@ -670,7 +670,7 @@ extension MPFRAuditExecutor {
                 let lo = vl8[lane]
                 let hi = vu8[lane]
                 let expected = profile.referenceEvaluator(x, lo, hi)
-                let check = matchesIEEE754SpecialOrFinite(actual: out8[lane], expected: expected)
+                let check = SIMDIEEE754.matchesSpecialOrFinite(actual: out8[lane], expected: expected)
                 if check.isSpecialMismatch {
                     acc.recordSpecial(
                         description: "SPECIAL (\(x), \(lo), \(hi)) got=\(out8[lane]) exp=\(expected)",
@@ -753,7 +753,7 @@ extension MPFRAuditExecutor {
     @inline(__always)
     private static func countLaneMismatches(_ lhs: SIMD8<Double>, _ rhs: SIMD8<Double>, lanes: Int) -> Int {
         var errors = 0
-        for lane in 0..<lanes where !ieee754BitIdenticalOrBothNaN(lhs[lane], rhs[lane]) {
+        for lane in 0..<lanes where !SIMDIEEE754.bitIdenticalOrBothNaN(lhs[lane], rhs[lane]) {
             errors += 1
         }
         return errors
@@ -770,8 +770,8 @@ extension MPFRAuditExecutor {
         var errors = 0
         for lane in 0..<lanes {
             let ok =
-                ieee754BitIdenticalOrBothNaN(f8[lane], candFirst[lane])
-                && ieee754BitIdenticalOrBothNaN(s8[lane], candSecond[lane])
+                SIMDIEEE754.bitIdenticalOrBothNaN(f8[lane], candFirst[lane])
+                && SIMDIEEE754.bitIdenticalOrBothNaN(s8[lane], candSecond[lane])
             if !ok { errors += 1 }
         }
         return errors
@@ -814,7 +814,7 @@ extension MPFRAuditExecutor {
         Self.countCrossWidthErrors(
             lanes: lanes,
             scalarMatchesLane: { lane in
-                ieee754BitIdenticalOrBothNaN(out8[lane], evaluators.eval1(v8[lane]))
+                SIMDIEEE754.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(v8[lane]))
             },
             lanes2Errors: {
                 let r2 = Self.packLanes2(
@@ -845,7 +845,7 @@ extension MPFRAuditExecutor {
         Self.countCrossWidthErrors(
             lanes: lanes,
             scalarMatchesLane: { lane in
-                ieee754BitIdenticalOrBothNaN(out8[lane], evaluators.eval1(va8[lane], vb8[lane]))
+                SIMDIEEE754.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(va8[lane], vb8[lane]))
             },
             lanes2Errors: {
                 let r2 = Self.packLanes2(
@@ -877,7 +877,7 @@ extension MPFRAuditExecutor {
         Self.countCrossWidthErrors(
             lanes: lanes,
             scalarMatchesLane: { lane in
-                ieee754BitIdenticalOrBothNaN(out8[lane], evaluators.eval1(vx8[lane], vl8[lane], vu8[lane]))
+                SIMDIEEE754.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(vx8[lane], vl8[lane], vu8[lane]))
             },
             lanes2Errors: {
                 let r2 = Self.packLanes2(
@@ -909,8 +909,8 @@ extension MPFRAuditExecutor {
             lanes: lanes,
             scalarMatchesLane: { lane in
                 let pair = evaluators.eval1(v8[lane])
-                return ieee754BitIdenticalOrBothNaN(f8[lane], pair.first)
-                    && ieee754BitIdenticalOrBothNaN(s8[lane], pair.second)
+                return SIMDIEEE754.bitIdenticalOrBothNaN(f8[lane], pair.first)
+                    && SIMDIEEE754.bitIdenticalOrBothNaN(s8[lane], pair.second)
             },
             lanes2Errors: {
                 let ll = evaluators.eval2(v8.lowHalf.lowHalf)
