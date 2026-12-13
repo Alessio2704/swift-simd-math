@@ -2,19 +2,19 @@ import CMPFRBridge
 import Foundation
 package import SwiftSIMDMathTestSupport
 
-package struct MPFRUnaryAuditProfile: Sendable {
+package struct MPFRAuditProfile<Input: Sendable, Reference: Sendable>: Sendable {
     package let maxULP: UInt64
     package let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
-    package let referenceEvaluator: @Sendable (Double) -> Double
-    package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
-    package let goldenAnchors: [Double]
+    package let referenceEvaluator: @Sendable (Input) -> Reference
+    package let sampleGenerator: @Sendable (_ count: Int) -> [Input]
+    package let goldenAnchors: [Input]
 
     package init(
         maxULP: UInt64,
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
-        referenceEvaluator: @escaping @Sendable (Double) -> Double,
-        sampleGenerator: @escaping @Sendable (_ count: Int) -> [Double],
-        goldenAnchors: [Double]
+        referenceEvaluator: @escaping @Sendable (Input) -> Reference,
+        sampleGenerator: @escaping @Sendable (_ count: Int) -> [Input],
+        goldenAnchors: [Input]
     ) {
         self.maxULP = maxULP
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
@@ -24,62 +24,10 @@ package struct MPFRUnaryAuditProfile: Sendable {
     }
 }
 
-package struct MPFRBinaryAuditProfile: Sendable {
-    package let maxULP: UInt64
-    package let referenceEvaluator: @Sendable (Double, Double) -> Double
-    package let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double)]
-    package let goldenAnchors: [(Double, Double)]
-
-    package init(
-        maxULP: UInt64,
-        referenceEvaluator: @escaping @Sendable (Double, Double) -> Double,
-        sampleGenerator: @escaping @Sendable (_ count: Int) -> [(Double, Double)],
-        goldenAnchors: [(Double, Double)]
-    ) {
-        self.maxULP = maxULP
-        self.referenceEvaluator = referenceEvaluator
-        self.sampleGenerator = sampleGenerator
-        self.goldenAnchors = goldenAnchors
-    }
-}
-
-package struct MPFRTernaryAuditProfile: Sendable {
-    package let maxULP: UInt64
-    package let referenceEvaluator: @Sendable (Double, Double, Double) -> Double
-    package let sampleGenerator: @Sendable (_ count: Int) -> [(Double, Double, Double)]
-    package let goldenAnchors: [(Double, Double, Double)]
-
-    package init(
-        maxULP: UInt64,
-        referenceEvaluator: @escaping @Sendable (Double, Double, Double) -> Double,
-        sampleGenerator: @escaping @Sendable (_ count: Int) -> [(Double, Double, Double)],
-        goldenAnchors: [(Double, Double, Double)]
-    ) {
-        self.maxULP = maxULP
-        self.referenceEvaluator = referenceEvaluator
-        self.sampleGenerator = sampleGenerator
-        self.goldenAnchors = goldenAnchors
-    }
-}
-
-package struct MPFRDualUnaryAuditProfile: Sendable {
-    package let maxULP: UInt64
-    package let referenceEvaluator: @Sendable (Double) -> (first: Double, second: Double)
-    package let sampleGenerator: @Sendable (_ count: Int) -> [Double]
-    package let goldenAnchors: [Double]
-
-    package init(
-        maxULP: UInt64,
-        referenceEvaluator: @escaping @Sendable (Double) -> (first: Double, second: Double),
-        sampleGenerator: @escaping @Sendable (_ count: Int) -> [Double],
-        goldenAnchors: [Double]
-    ) {
-        self.maxULP = maxULP
-        self.referenceEvaluator = referenceEvaluator
-        self.sampleGenerator = sampleGenerator
-        self.goldenAnchors = goldenAnchors
-    }
-}
+package typealias MPFRUnaryAuditProfile = MPFRAuditProfile<Double, Double>
+package typealias MPFRBinaryAuditProfile = MPFRAuditProfile<(Double, Double), Double>
+package typealias MPFRTernaryAuditProfile = MPFRAuditProfile<(Double, Double, Double), Double>
+package typealias MPFRDualUnaryAuditProfile = MPFRAuditProfile<Double, (first: Double, second: Double)>
 
 extension SIMDUnaryOperation {
     /// Exhaustive MPFR certification profile for every unary operation (zero `default:` branches).
@@ -645,7 +593,7 @@ extension SIMDBinaryOperation {
 
     private static let minProfile = MPFRBinaryAuditProfile(
         maxULP: Self.min.spec.maxULP,
-        referenceEvaluator: { SIMDExactReferenceOracles.ieeeMinimumNumber($0, $1) },
+        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMinimumNumber(a, b) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB004)
             return (0..<count).map { _ in
@@ -660,7 +608,7 @@ extension SIMDBinaryOperation {
 
     private static let maxProfile = MPFRBinaryAuditProfile(
         maxULP: Self.max.spec.maxULP,
-        referenceEvaluator: { SIMDExactReferenceOracles.ieeeMaximumNumber($0, $1) },
+        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMaximumNumber(a, b) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB005)
             return (0..<count).map { _ in
@@ -675,7 +623,7 @@ extension SIMDBinaryOperation {
 
     private static let minimumProfile = MPFRBinaryAuditProfile(
         maxULP: Self.minimum.spec.maxULP,
-        referenceEvaluator: { SIMDExactReferenceOracles.ieeeMinimum($0, $1) },
+        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMinimum(a, b) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB007)
             return (0..<count).map { _ in
@@ -690,7 +638,7 @@ extension SIMDBinaryOperation {
 
     private static let maximumProfile = MPFRBinaryAuditProfile(
         maxULP: Self.maximum.spec.maxULP,
-        referenceEvaluator: { SIMDExactReferenceOracles.ieeeMaximum($0, $1) },
+        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMaximum(a, b) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB008)
             return (0..<count).map { _ in
@@ -705,7 +653,7 @@ extension SIMDBinaryOperation {
 
     private static let stepProfile = MPFRBinaryAuditProfile(
         maxULP: Self.step.spec.maxULP,
-        referenceEvaluator: { SIMDExactReferenceOracles.step($0, edge: $1) },
+        referenceEvaluator: { x, edge in SIMDExactReferenceOracles.step(x, edge: edge) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB006)
             return (0..<count).map { _ in
@@ -725,7 +673,7 @@ extension SIMDTernaryOperation {
         case .clamp:
             MPFRTernaryAuditProfile(
                 maxULP: Self.clamp.spec.maxULP,
-                referenceEvaluator: { SIMDExactReferenceOracles.clamp($0, min: $1, max: $2) },
+                referenceEvaluator: { x, lo, hi in SIMDExactReferenceOracles.clamp(x, min: lo, max: hi) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC001, count: count) },
                 goldenAnchors: Self.clamp.spec.criticalAnchors
             )
@@ -733,7 +681,7 @@ extension SIMDTernaryOperation {
         case .clampPropagating:
             MPFRTernaryAuditProfile(
                 maxULP: Self.clampPropagating.spec.maxULP,
-                referenceEvaluator: { SIMDExactReferenceOracles.clampPropagating($0, min: $1, max: $2) },
+                referenceEvaluator: { x, lo, hi in SIMDExactReferenceOracles.clampPropagating(x, min: lo, max: hi) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC004, count: count) },
                 goldenAnchors: Self.clampPropagating.spec.criticalAnchors
             )
@@ -741,7 +689,7 @@ extension SIMDTernaryOperation {
         case .mix:
             MPFRTernaryAuditProfile(
                 maxULP: Self.mix.spec.maxULP,
-                referenceEvaluator: { SIMDExactReferenceOracles.mix($0, $1, t: $2) },
+                referenceEvaluator: { a, b, t in SIMDExactReferenceOracles.mix(a, b, t: t) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC002, count: count) },
                 goldenAnchors: Self.mix.spec.criticalAnchors
             )
@@ -749,7 +697,9 @@ extension SIMDTernaryOperation {
         case .smoothstep:
             MPFRTernaryAuditProfile(
                 maxULP: Self.smoothstep.spec.maxULP,
-                referenceEvaluator: { SIMDExactReferenceOracles.smoothstep($0, edge0: $1, edge1: $2) },
+                referenceEvaluator: { x, edge0, edge1 in
+                    SIMDExactReferenceOracles.smoothstep(x, edge0: edge0, edge1: edge1)
+                },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC003, count: count) },
                 goldenAnchors: Self.smoothstep.spec.criticalAnchors
             )

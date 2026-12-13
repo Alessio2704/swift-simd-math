@@ -29,7 +29,7 @@ enum MPFRAuditMain {
         }
 
         let mpfrVersion = String(cString: mpfr_ieee754_version())
-        let totalOperationCount = MPFRAuditExecutor.totalCatalogOperationCount
+        let totalOperationCount = SIMDOperationCategory.totalOperationCount
         let startNs = DispatchTime.now().uptimeNanoseconds
         let modeLabel = isExhaustive ? "exhaustive" : (isDeep ? "deep" : (isQuick ? "quick" : "full"))
         print("=== SwiftSIMDMath GNU MPFR \(mpfrVersion) IEEE-754 Binary64 Certification ===")

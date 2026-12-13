@@ -243,10 +243,10 @@ struct CMPFRBridgeConcurrencyTests {
                     bits.append(u.mpfrAuditProfile.referenceEvaluator(x).bitPattern)
 
                 case .binary(let b):
-                    bits.append(b.mpfrAuditProfile.referenceEvaluator(x, y).bitPattern)
+                    bits.append(b.mpfrAuditProfile.referenceEvaluator((x, y)).bitPattern)
 
                 case .ternary(let t):
-                    bits.append(t.mpfrAuditProfile.referenceEvaluator(x, y, z).bitPattern)
+                    bits.append(t.mpfrAuditProfile.referenceEvaluator((x, y, z)).bitPattern)
 
                 case .dualUnary(let d):
                     let pair = d.mpfrAuditProfile.referenceEvaluator(x)
@@ -264,12 +264,12 @@ struct CMPFRBridgeConcurrencyTests {
 
             case .binary(let b):
                 for (a, c) in b.spec.criticalAnchors {
-                    bits.append(b.mpfrAuditProfile.referenceEvaluator(a, c).bitPattern)
+                    bits.append(b.mpfrAuditProfile.referenceEvaluator((a, c)).bitPattern)
                 }
 
             case .ternary(let t):
                 for (a, lo, hi) in t.spec.criticalAnchors {
-                    bits.append(t.mpfrAuditProfile.referenceEvaluator(a, lo, hi).bitPattern)
+                    bits.append(t.mpfrAuditProfile.referenceEvaluator((a, lo, hi)).bitPattern)
                 }
 
             case .dualUnary(let d):

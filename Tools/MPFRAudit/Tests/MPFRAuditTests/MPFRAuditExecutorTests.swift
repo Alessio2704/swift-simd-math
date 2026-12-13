@@ -5,7 +5,7 @@ import Testing
 @Suite("MPFRAuditExecutor: Fault Injection & Cross-Width Detection")
 struct MPFRAuditScoringAndFaultInjectionTests {
     @Test("Unary fault injection catches ULP drift, signed-zero flips, abs-tolerance violations, and SIMD2/SIMD4 bugs")
-    func verifyUnaryFaultInjectionCatchesAllFailureModes() {
+    func verifyUnaryFaultInjectionCatchesAllFailureModes() async {
         let identityProfile = MPFRUnaryAuditProfile(
             maxULP: 2,
             referenceEvaluator: { $0 },
@@ -14,57 +14,65 @@ struct MPFRAuditScoringAndFaultInjectionTests {
         )
 
         // 1. 3-ULP drift exceeds contract maxULP=2
-        let bumpTwo: (Double) -> Double = { value in value == 2.0 ? value.nextUp.nextUp.nextUp : value }
-        let ulpFail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let bumpTwo: @Sendable (Double) -> Double = { value in value == 2.0 ? value.nextUp.nextUp.nextUp : value }
+        let ulpFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "fault_ulp",
-            inputs: [1.0, 2.0, 4.0],
+            items: [1.0, 2.0, 4.0],
             profile: identityProfile,
-            eval1: bumpTwo,
-            eval2: { vec in SIMD2(bumpTwo(vec[0]), bumpTwo(vec[1])) },
-            eval4: { vec in SIMD4((0..<4).map { bumpTwo(vec[$0]) }) },
-            eval8: { vec in SIMD8((0..<8).map { bumpTwo(vec[$0]) }) }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: bumpTwo,
+                eval2: { vec in SIMD2(bumpTwo(vec[0]), bumpTwo(vec[1])) },
+                eval4: { vec in SIMD4((0..<4).map { bumpTwo(vec[$0]) }) },
+                eval8: { vec in SIMD8((0..<8).map { bumpTwo(vec[$0]) }) }
+            )
         )
         #expect(!ulpFail.passed && ulpFail.observedMaxULP == 3 && ulpFail.worstInputBitPatterns == [(2.0).bitPattern])
 
         // 2. Signed-zero flip (+0.0 returned for -0.0)
-        let signFail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let signFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "fault_signed_zero",
-            inputs: [-0.0, 1.0],
+            items: [-0.0, 1.0],
             profile: identityProfile,
-            eval1: { $0 == 0.0 ? 0.0 : $0 },
-            eval2: { SIMD2($0[0] == 0.0 ? 0.0 : $0[0], $0[1] == 0.0 ? 0.0 : $0[1]) },
-            eval4: { v in SIMD4((0..<4).map { v[$0] == 0.0 ? 0.0 : v[$0] }) },
-            eval8: { v in SIMD8((0..<8).map { v[$0] == 0.0 ? 0.0 : v[$0] }) }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { $0 == 0.0 ? 0.0 : $0 },
+                eval2: { SIMD2($0[0] == 0.0 ? 0.0 : $0[0], $0[1] == 0.0 ? 0.0 : $0[1]) },
+                eval4: { v in SIMD4((0..<4).map { v[$0] == 0.0 ? 0.0 : v[$0] }) },
+                eval8: { v in SIMD8((0..<8).map { v[$0] == 0.0 ? 0.0 : v[$0] }) }
+            )
         )
         #expect(!signFail.passed && signFail.specialValueMismatchCount == 1)
 
         // 3. SIMD2-only divergence (SIMD4 & SIMD8 agree, SIMD2 diverges)
-        let simd2Fail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let simd2Fail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "fault_simd2",
-            inputs: [1.0, 2.0, 3.0, 4.0],
+            items: [1.0, 2.0, 3.0, 4.0],
             profile: identityProfile,
-            eval1: { $0 },
-            eval2: { $0 + SIMD2(0.0, 1.0) },
-            eval4: { $0 },
-            eval8: { $0 }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { $0 },
+                eval2: { $0 + SIMD2(0.0, 1.0) },
+                eval4: { $0 },
+                eval8: { $0 }
+            )
         )
         #expect(!simd2Fail.passed && simd2Fail.crossWidthMismatchCount == 2)
 
         // 3b. Scalar Double-only divergence (SIMD2/4/8 agree, scalar Double diverges)
-        let scalarFail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let scalarFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "fault_scalar",
-            inputs: [1.0, 2.0, 3.0, 4.0],
+            items: [1.0, 2.0, 3.0, 4.0],
             profile: identityProfile,
-            eval1: { $0 + 1.0 },
-            eval2: { $0 },
-            eval4: { $0 },
-            eval8: { $0 }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { $0 + 1.0 },
+                eval2: { $0 },
+                eval4: { $0 },
+                eval8: { $0 }
+            )
         )
         #expect(!scalarFail.passed && scalarFail.crossWidthMismatchCount == 4)
     }
 
     @Test("Unary fault injection enforces near-zero abs tolerance and anti-cheat ceilings")
-    func verifyUnaryAbsToleranceAndAntiCheatGuards() {
+    func verifyUnaryAbsToleranceAndAntiCheatGuards() async {
         let identityProfile = MPFRUnaryAuditProfile(
             maxULP: 2,
             referenceEvaluator: { $0 },
@@ -82,37 +90,43 @@ struct MPFRAuditScoringAndFaultInjectionTests {
             sampleGenerator: { _ in [] },
             goldenAnchors: []
         )
-        let absPass = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let absPass = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "abs_pass",
-            inputs: [-2.5],
+            items: [-2.5],
             profile: absProfile,
-            eval1: { _ in 1.0e-15 + 1.0e-13 },
-            eval2: { _ in SIMD2(repeating: 1.0e-15 + 1.0e-13) },
-            eval4: { _ in SIMD4(repeating: 1.0e-15 + 1.0e-13) },
-            eval8: { _ in SIMD8(repeating: 1.0e-15 + 1.0e-13) }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { _ in 1.0e-15 + 1.0e-13 },
+                eval2: { _ in SIMD2(repeating: 1.0e-15 + 1.0e-13) },
+                eval4: { _ in SIMD4(repeating: 1.0e-15 + 1.0e-13) },
+                eval8: { _ in SIMD8(repeating: 1.0e-15 + 1.0e-13) }
+            )
         )
         #expect(absPass.passed)
 
-        let absFail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let absFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "abs_fail",
-            inputs: [-2.5],
+            items: [-2.5],
             profile: absProfile,
-            eval1: { _ in 1.0e-10 },
-            eval2: { _ in SIMD2(repeating: 1.0e-10) },
-            eval4: { _ in SIMD4(repeating: 1.0e-10) },
-            eval8: { _ in SIMD8(repeating: 1.0e-10) }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { _ in 1.0e-10 },
+                eval2: { _ in SIMD2(repeating: 1.0e-10) },
+                eval4: { _ in SIMD4(repeating: 1.0e-10) },
+                eval8: { _ in SIMD8(repeating: 1.0e-10) }
+            )
         )
         #expect(!absFail.passed && absFail.specialValueMismatchCount == 1)
 
         // 5. Anti-cheat: 0 evaluations and absurd maxULP ceilings MUST fail
-        let zeroEvalFail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let zeroEvalFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "cheat_zero_evals",
-            inputs: [],
+            items: [],
             profile: identityProfile,
-            eval1: { $0 },
-            eval2: { $0 },
-            eval4: { $0 },
-            eval8: { $0 }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { $0 },
+                eval2: { $0 },
+                eval4: { $0 },
+                eval8: { $0 }
+            )
         )
         #expect(!zeroEvalFail.passed && zeroEvalFail.totalEvaluations == 0)
 
@@ -122,14 +136,16 @@ struct MPFRAuditScoringAndFaultInjectionTests {
             sampleGenerator: { _ in [] },
             goldenAnchors: []
         )
-        let hugeULPFail = MPFRAuditExecutor.auditUnaryWithEvaluators(
+        let hugeULPFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "cheat_huge_ulp",
-            inputs: [1.0, 2.0],
+            items: [1.0, 2.0],
             profile: hugeULPProfile,
-            eval1: { $0 },
-            eval2: { $0 },
-            eval4: { $0 },
-            eval8: { $0 }
+            evaluators: MPFRUnaryEvaluators(
+                eval1: { $0 },
+                eval2: { $0 },
+                eval4: { $0 },
+                eval8: { $0 }
+            )
         )
         #expect(!hugeULPFail.passed)
 
@@ -141,60 +157,68 @@ struct MPFRAuditScoringAndFaultInjectionTests {
 
 extension MPFRAuditScoringAndFaultInjectionTests {
     @Test("Binary, ternary, and dual-unary fault injection catches SIMD2, SIMD4, ULP, and special-value bugs")
-    func verifyMultiArityFaultInjectionCatchesSIMD2AndULPBugs() {
+    func verifyMultiArityFaultInjectionCatchesSIMD2AndULPBugs() async {
         let binProfile = MPFRBinaryAuditProfile(
             maxULP: 0,
-            referenceEvaluator: { $0 + $1 },
+            referenceEvaluator: { a, b in a + b },
             sampleGenerator: { _ in [] },
             goldenAnchors: []
         )
-        let binSIMD2Fail = MPFRAuditExecutor.auditBinaryWithEvaluators(
+        let binSIMD2Fail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "bin_simd2_fault",
-            pairs: [(1.0, 2.0), (3.0, 4.0)],
+            items: [(1.0, 2.0), (3.0, 4.0)],
             profile: binProfile,
-            eval1: { a, b in a + b },
-            eval2: { a, b in a + b + SIMD2(1.0, 0.0) },
-            eval4: { a, b in a + b },
-            eval8: { a, b in a + b }
+            evaluators: MPFRBinaryEvaluators(
+                eval1: { a, b in a + b },
+                eval2: { a, b in a + b + SIMD2(1.0, 0.0) },
+                eval4: { a, b in a + b },
+                eval8: { a, b in a + b }
+            )
         )
         #expect(!binSIMD2Fail.passed && binSIMD2Fail.crossWidthMismatchCount == 1)
 
-        let binScalarFail = MPFRAuditExecutor.auditBinaryWithEvaluators(
+        let binScalarFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "bin_scalar_fault",
-            pairs: [(1.0, 2.0), (3.0, 4.0)],
+            items: [(1.0, 2.0), (3.0, 4.0)],
             profile: binProfile,
-            eval1: { a, b in a + b + 1.0 },
-            eval2: { a, b in a + b },
-            eval4: { a, b in a + b },
-            eval8: { a, b in a + b }
+            evaluators: MPFRBinaryEvaluators(
+                eval1: { a, b in a + b + 1.0 },
+                eval2: { a, b in a + b },
+                eval4: { a, b in a + b },
+                eval8: { a, b in a + b }
+            )
         )
         #expect(!binScalarFail.passed && binScalarFail.crossWidthMismatchCount == 2)
 
         let ternProfile = MPFRTernaryAuditProfile(
             maxULP: 0,
-            referenceEvaluator: { $0 + $1 + $2 },
+            referenceEvaluator: { x, lo, hi in x + lo + hi },
             sampleGenerator: { _ in [] },
             goldenAnchors: []
         )
-        let ternSIMD2Fail = MPFRAuditExecutor.auditTernaryWithEvaluators(
+        let ternSIMD2Fail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "tern_simd2_fault",
-            triplets: [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0)],
+            items: [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0)],
             profile: ternProfile,
-            eval1: { x, lo, hi in x + lo + hi },
-            eval2: { x, lo, hi in x + lo + hi + SIMD2(0.0, 1.0) },
-            eval4: { x, lo, hi in x + lo + hi },
-            eval8: { x, lo, hi in x + lo + hi }
+            evaluators: MPFRTernaryEvaluators(
+                eval1: { x, lo, hi in x + lo + hi },
+                eval2: { x, lo, hi in x + lo + hi + SIMD2(0.0, 1.0) },
+                eval4: { x, lo, hi in x + lo + hi },
+                eval8: { x, lo, hi in x + lo + hi }
+            )
         )
         #expect(!ternSIMD2Fail.passed && ternSIMD2Fail.crossWidthMismatchCount == 1)
 
-        let ternScalarFail = MPFRAuditExecutor.auditTernaryWithEvaluators(
+        let ternScalarFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "tern_scalar_fault",
-            triplets: [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0)],
+            items: [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0)],
             profile: ternProfile,
-            eval1: { x, lo, hi in x + lo + hi + 1.0 },
-            eval2: { x, lo, hi in x + lo + hi },
-            eval4: { x, lo, hi in x + lo + hi },
-            eval8: { x, lo, hi in x + lo + hi }
+            evaluators: MPFRTernaryEvaluators(
+                eval1: { x, lo, hi in x + lo + hi + 1.0 },
+                eval2: { x, lo, hi in x + lo + hi },
+                eval4: { x, lo, hi in x + lo + hi },
+                eval8: { x, lo, hi in x + lo + hi }
+            )
         )
         #expect(!ternScalarFail.passed && ternScalarFail.crossWidthMismatchCount == 2)
 
@@ -204,25 +228,29 @@ extension MPFRAuditScoringAndFaultInjectionTests {
             sampleGenerator: { _ in [] },
             goldenAnchors: []
         )
-        let dualSIMD2Fail = MPFRAuditExecutor.auditDualUnaryWithEvaluators(
+        let dualSIMD2Fail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "dual_simd2_fault",
-            inputs: [1.0, 2.0],
+            items: [1.0, 2.0],
             profile: dualProfile,
-            eval1: { (first: $0, second: -$0) },
-            eval2: { (first: $0, second: -$0 + SIMD2(0.0, 1.0)) },
-            eval4: { (first: $0, second: -$0) },
-            eval8: { (first: $0, second: -$0) }
+            evaluators: MPFRDualUnaryEvaluators(
+                eval1: { (first: $0, second: -$0) },
+                eval2: { (first: $0, second: -$0 + SIMD2(0.0, 1.0)) },
+                eval4: { (first: $0, second: -$0) },
+                eval8: { (first: $0, second: -$0) }
+            )
         )
         #expect(!dualSIMD2Fail.passed && dualSIMD2Fail.crossWidthMismatchCount == 1)
 
-        let dualScalarFail = MPFRAuditExecutor.auditDualUnaryWithEvaluators(
+        let dualScalarFail = await MPFRAuditExecutor.auditWithEvaluators(
             operationName: "dual_scalar_fault",
-            inputs: [1.0, 2.0],
+            items: [1.0, 2.0],
             profile: dualProfile,
-            eval1: { (first: $0, second: -$0 + 1.0) },
-            eval2: { (first: $0, second: -$0) },
-            eval4: { (first: $0, second: -$0) },
-            eval8: { (first: $0, second: -$0) }
+            evaluators: MPFRDualUnaryEvaluators(
+                eval1: { (first: $0, second: -$0 + 1.0) },
+                eval2: { (first: $0, second: -$0) },
+                eval4: { (first: $0, second: -$0) },
+                eval8: { (first: $0, second: -$0) }
+            )
         )
         #expect(!dualScalarFail.passed && dualScalarFail.crossWidthMismatchCount == 2)
     }
@@ -232,8 +260,6 @@ extension MPFRAuditScoringAndFaultInjectionTests {
 struct MPFRAuditLiveEndToEndTests {
     @Test("Dynamic catalog count, category audit dispatch, and live MPFR audit pass cleanly")
     func verifyDynamicCountAndLiveEndToEndAudit() async {
-        #expect(MPFRAuditExecutor.totalCatalogOperationCount == SIMDOperationCategory.totalOperationCount)
-
         var auditedCount = 0
         for category in SIMDOperationCategory.allCases {
             let cards = await MPFRAuditExecutor.auditCategory(category, samplesPerOp: 64)
@@ -253,29 +279,26 @@ struct MPFRAuditChunkedParityTests {
     func verifyChunkedParallelParity() async {
         let profile = SIMDUnaryOperation.sin.mpfrAuditProfile
         let inputs = profile.goldenAnchors + profile.sampleGenerator(100)
-        let seq = MPFRAuditExecutor.auditUnaryWithEvaluators(
-            operationName: "sin",
-            inputs: inputs,
-            profile: profile,
+        let evaluators = MPFRUnaryEvaluators(
             eval1: { SIMDUnaryOperation.sin.evaluate($0) },
             eval2: { SIMDUnaryOperation.sin.evaluate($0) },
             eval4: { SIMDUnaryOperation.sin.evaluate($0) },
             eval8: { SIMDUnaryOperation.sin.evaluate($0) }
         )
-        let chunked = await MPFRAuditExecutor.runChunked(
-            operationName: "sin", contractMaxULP: profile.maxULP, arity: 1, items: inputs, chunkSize: 16
-        ) { slice in
-            MPFRAuditExecutor.auditUnarySlice(
-                inputs: slice,
-                profile: profile,
-                evaluators: MPFRAuditExecutor.UnaryEvaluators(
-                    eval1: { SIMDUnaryOperation.sin.evaluate($0) },
-                    eval2: { SIMDUnaryOperation.sin.evaluate($0) },
-                    eval4: { SIMDUnaryOperation.sin.evaluate($0) },
-                    eval8: { SIMDUnaryOperation.sin.evaluate($0) }
-                )
-            )
-        }
+        let seq = await MPFRAuditExecutor.auditWithEvaluators(
+            operationName: "sin",
+            items: inputs,
+            profile: profile,
+            evaluators: evaluators,
+            chunkSize: inputs.count
+        )
+        let chunked = await MPFRAuditExecutor.auditWithEvaluators(
+            operationName: "sin",
+            items: inputs,
+            profile: profile,
+            evaluators: evaluators,
+            chunkSize: 16
+        )
         #expect(chunked.totalEvaluations == seq.totalEvaluations)
         #expect(chunked.exactZeroULPCount == seq.exactZeroULPCount)
         #expect(chunked.observedMaxULP == seq.observedMaxULP)
@@ -284,7 +307,7 @@ struct MPFRAuditChunkedParityTests {
     }
 
     @Test("Special-value mismatch latches worst input regardless of intra-chunk ordering with finite samples")
-    func verifySpecialMismatchPriorityInsideChunk() {
+    func verifySpecialMismatchPriorityInsideChunk() async {
         let identityProfile = MPFRUnaryAuditProfile(
             maxULP: 2,
             referenceEvaluator: { $0 },
@@ -298,14 +321,16 @@ struct MPFRAuditChunkedParityTests {
         }
 
         for inputs in [[1.0, 2.0, -0.0], [-0.0, 1.0, 2.0]] {
-            let card = MPFRAuditExecutor.auditUnaryWithEvaluators(
+            let card = await MPFRAuditExecutor.auditWithEvaluators(
                 operationName: "special_priority",
-                inputs: inputs,
+                items: inputs,
                 profile: identityProfile,
-                eval1: faulty,
-                eval2: { vec in SIMD2(faulty(vec[0]), faulty(vec[1])) },
-                eval4: { vec in SIMD4((0..<4).map { idx in faulty(vec[idx]) }) },
-                eval8: { vec in SIMD8((0..<8).map { idx in faulty(vec[idx]) }) }
+                evaluators: MPFRUnaryEvaluators(
+                    eval1: faulty,
+                    eval2: { vec in SIMD2(faulty(vec[0]), faulty(vec[1])) },
+                    eval4: { vec in SIMD4((0..<4).map { idx in faulty(vec[idx]) }) },
+                    eval8: { vec in SIMD8((0..<8).map { idx in faulty(vec[idx]) }) }
+                )
             )
             #expect(!card.passed)
             #expect(card.specialValueMismatchCount == 1)

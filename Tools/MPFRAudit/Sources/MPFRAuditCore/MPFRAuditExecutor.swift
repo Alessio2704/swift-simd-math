@@ -1,13 +1,374 @@
 import Foundation
 public import SwiftSIMDMathTestSupport
 
+// MARK: - Generic Arity Input & Output Abstractions
+
+package struct MPFRSIMDQuarters<V2> {
+    package let ll: V2
+    package let lh: V2
+    package let hl: V2
+    package let hh: V2
+}
+
+package struct MPFRRawBits {
+    package let b0: UInt64
+    package let b1: UInt64
+    package let b2: UInt64
+}
+
+package protocol MPFRAuditInputKind: Sendable {
+    associatedtype Scalar: Sendable
+    associatedtype V2
+    associatedtype V4
+    associatedtype V8
+
+    static var arity: Int { get }
+    static func load8(_ items: ArraySlice<Scalar>, at base: Int) -> V8
+    static func lane(_ v8: V8, at index: Int) -> Scalar
+    static func halves(_ v8: V8) -> (V4, V4)
+    static func quarters(_ v8: V8) -> MPFRSIMDQuarters<V2>
+    static func regimeKey(_ input: Scalar) -> Int
+    static func rawBits(_ input: Scalar) -> MPFRRawBits
+    static func bitPatterns(_ input: Scalar) -> [UInt64]
+    static func describe(_ input: Scalar) -> String
+    static func isNegative(_ input: Scalar) -> Bool
+}
+
+package protocol MPFRAuditOutputKind: Sendable {
+    associatedtype Scalar: Sendable
+    associatedtype V2
+    associatedtype V4
+    associatedtype V8
+
+    static func lane(_ v8: V8, at index: Int) -> Scalar
+    static func pack2(_ q: MPFRSIMDQuarters<V2>) -> V8
+    static func pack4(_ lo: V4, _ hi: V4) -> V8
+    static func bitIdentical(_ lhs: Scalar, _ rhs: Scalar) -> Bool
+    static func countLaneMismatches(_ lhs: V8, _ rhs: V8, lanes: Int) -> Int
+    static func compare(actual: Scalar, expected: Scalar) -> (isSpecialMismatch: Bool, ulp: UInt64)
+    static func inNearZeroWindow(expected: Scalar, threshold: Double) -> Bool
+    static func absError(actual: Scalar, expected: Scalar) -> Double
+}
+
+package struct MPFRAuditEvaluators<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>: Sendable {
+    package let eval1: @Sendable (Input.Scalar) -> Output.Scalar
+    package let eval2: @Sendable (Input.V2) -> Output.V2
+    package let eval4: @Sendable (Input.V4) -> Output.V4
+    package let eval8: @Sendable (Input.V8) -> Output.V8
+
+    package init(
+        eval1: @escaping @Sendable (Input.Scalar) -> Output.Scalar,
+        eval2: @escaping @Sendable (Input.V2) -> Output.V2,
+        eval4: @escaping @Sendable (Input.V4) -> Output.V4,
+        eval8: @escaping @Sendable (Input.V8) -> Output.V8
+    ) {
+        self.eval1 = eval1
+        self.eval2 = eval2
+        self.eval4 = eval4
+        self.eval8 = eval8
+    }
+}
+
+package typealias MPFRUnaryEvaluators = MPFRAuditEvaluators<UnaryAuditInput, SingleAuditOutput>
+package typealias MPFRBinaryEvaluators = MPFRAuditEvaluators<BinaryAuditInput, SingleAuditOutput>
+package typealias MPFRTernaryEvaluators = MPFRAuditEvaluators<TernaryAuditInput, SingleAuditOutput>
+package typealias MPFRDualUnaryEvaluators = MPFRAuditEvaluators<UnaryAuditInput, DualAuditOutput>
+
+// MARK: - Concrete Input Kinds (Unary, Binary, Ternary)
+
+@inline(__always)
+private func loadLaneSIMD8<Element>(
+    _ items: ArraySlice<Element>,
+    at base: Int,
+    extract: (Element) -> Double
+) -> SIMD8<Double> {
+    if base + 8 <= items.endIndex {
+        return SIMD8(
+            extract(items[base]), extract(items[base + 1]),
+            extract(items[base + 2]), extract(items[base + 3]),
+            extract(items[base + 4]), extract(items[base + 5]),
+            extract(items[base + 6]), extract(items[base + 7])
+        )
+    }
+    let start = items.startIndex
+    let count = items.count
+    let rel = base - start
+    return SIMD8(
+        extract(items[start + rel % count]), extract(items[start + (rel + 1) % count]),
+        extract(items[start + (rel + 2) % count]), extract(items[start + (rel + 3) % count]),
+        extract(items[start + (rel + 4) % count]), extract(items[start + (rel + 5) % count]),
+        extract(items[start + (rel + 6) % count]), extract(items[start + (rel + 7) % count])
+    )
+}
+
+package enum UnaryAuditInput: MPFRAuditInputKind {
+    package typealias Scalar = Double
+    package typealias V2 = SIMD2<Double>
+    package typealias V4 = SIMD4<Double>
+    package typealias V8 = SIMD8<Double>
+
+    package static let arity = 1
+
+    @inline(__always)
+    package static func load8(_ items: ArraySlice<Double>, at base: Int) -> SIMD8<Double> {
+        loadLaneSIMD8(items, at: base) { $0 }
+    }
+
+    @inline(__always)
+    package static func lane(_ v8: SIMD8<Double>, at index: Int) -> Double { v8[index] }
+
+    @inline(__always)
+    package static func halves(_ v8: SIMD8<Double>) -> (SIMD4<Double>, SIMD4<Double>) {
+        (v8.lowHalf, v8.highHalf)
+    }
+
+    @inline(__always)
+    package static func quarters(_ v8: SIMD8<Double>) -> MPFRSIMDQuarters<SIMD2<Double>> {
+        MPFRSIMDQuarters(
+            ll: v8.lowHalf.lowHalf, lh: v8.lowHalf.highHalf, hl: v8.highHalf.lowHalf, hh: v8.highHalf.highHalf)
+    }
+
+    @inline(__always)
+    package static func regimeKey(_ input: Double) -> Int {
+        MPFRRegimeWorstTracker.unaryRegimeKey(input.bitPattern)
+    }
+
+    @inline(__always)
+    package static func rawBits(_ input: Double) -> MPFRRawBits {
+        MPFRRawBits(b0: input.bitPattern, b1: 0, b2: 0)
+    }
+
+    @inline(__always)
+    package static func bitPatterns(_ input: Double) -> [UInt64] { [input.bitPattern] }
+
+    @inline(__always)
+    package static func describe(_ input: Double) -> String {
+        "x=\(input) (\(formatHexBits(input.bitPattern)))"
+    }
+
+    @inline(__always)
+    package static func isNegative(_ input: Double) -> Bool { input < 0.0 }
+}
+
+package enum BinaryAuditInput: MPFRAuditInputKind {
+    package typealias Scalar = (Double, Double)
+    package typealias V2 = (SIMD2<Double>, SIMD2<Double>)
+    package typealias V4 = (SIMD4<Double>, SIMD4<Double>)
+    package typealias V8 = (SIMD8<Double>, SIMD8<Double>)
+
+    package static let arity = 2
+
+    @inline(__always)
+    package static func load8(_ items: ArraySlice<(Double, Double)>, at base: Int) -> V8 {
+        (loadLaneSIMD8(items, at: base) { $0.0 }, loadLaneSIMD8(items, at: base) { $0.1 })
+    }
+
+    @inline(__always)
+    package static func lane(_ v8: V8, at index: Int) -> Scalar { (v8.0[index], v8.1[index]) }
+
+    @inline(__always)
+    package static func halves(_ v8: V8) -> (V4, V4) {
+        ((v8.0.lowHalf, v8.1.lowHalf), (v8.0.highHalf, v8.1.highHalf))
+    }
+
+    @inline(__always)
+    package static func quarters(_ v8: V8) -> MPFRSIMDQuarters<V2> {
+        MPFRSIMDQuarters(
+            ll: (v8.0.lowHalf.lowHalf, v8.1.lowHalf.lowHalf),
+            lh: (v8.0.lowHalf.highHalf, v8.1.lowHalf.highHalf),
+            hl: (v8.0.highHalf.lowHalf, v8.1.highHalf.lowHalf),
+            hh: (v8.0.highHalf.highHalf, v8.1.highHalf.highHalf)
+        )
+    }
+
+    @inline(__always)
+    package static func regimeKey(_ input: Scalar) -> Int {
+        MPFRRegimeWorstTracker.binaryRegimeKey(input.0.bitPattern, input.1.bitPattern)
+    }
+
+    @inline(__always)
+    package static func rawBits(_ input: Scalar) -> MPFRRawBits {
+        MPFRRawBits(b0: input.0.bitPattern, b1: input.1.bitPattern, b2: 0)
+    }
+
+    @inline(__always)
+    package static func bitPatterns(_ input: Scalar) -> [UInt64] { [input.0.bitPattern, input.1.bitPattern] }
+
+    @inline(__always)
+    package static func describe(_ input: Scalar) -> String {
+        "(\(formatHexBits(input.0.bitPattern)), \(formatHexBits(input.1.bitPattern)))"
+    }
+
+    @inline(__always)
+    package static func isNegative(_: Scalar) -> Bool { false }
+}
+
+package enum TernaryAuditInput: MPFRAuditInputKind {
+    package typealias Scalar = (Double, Double, Double)
+    package typealias V2 = (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>)
+    package typealias V4 = (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>)
+    package typealias V8 = (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>)
+
+    package static let arity = 3
+
+    @inline(__always)
+    package static func load8(_ items: ArraySlice<(Double, Double, Double)>, at base: Int) -> V8 {
+        (
+            loadLaneSIMD8(items, at: base) { $0.0 },
+            loadLaneSIMD8(items, at: base) { $0.1 },
+            loadLaneSIMD8(items, at: base) { $0.2 }
+        )
+    }
+
+    @inline(__always)
+    package static func lane(_ v8: V8, at index: Int) -> Scalar { (v8.0[index], v8.1[index], v8.2[index]) }
+
+    @inline(__always)
+    package static func halves(_ v8: V8) -> (V4, V4) {
+        ((v8.0.lowHalf, v8.1.lowHalf, v8.2.lowHalf), (v8.0.highHalf, v8.1.highHalf, v8.2.highHalf))
+    }
+
+    @inline(__always)
+    package static func quarters(_ v8: V8) -> MPFRSIMDQuarters<V2> {
+        MPFRSIMDQuarters(
+            ll: (v8.0.lowHalf.lowHalf, v8.1.lowHalf.lowHalf, v8.2.lowHalf.lowHalf),
+            lh: (v8.0.lowHalf.highHalf, v8.1.lowHalf.highHalf, v8.2.lowHalf.highHalf),
+            hl: (v8.0.highHalf.lowHalf, v8.1.highHalf.lowHalf, v8.2.highHalf.lowHalf),
+            hh: (v8.0.highHalf.highHalf, v8.1.highHalf.highHalf, v8.2.highHalf.highHalf)
+        )
+    }
+
+    @inline(__always)
+    package static func regimeKey(_ input: Scalar) -> Int {
+        MPFRRegimeWorstTracker.ternaryRegimeKey(input.0.bitPattern, input.1.bitPattern, input.2.bitPattern)
+    }
+
+    @inline(__always)
+    package static func rawBits(_ input: Scalar) -> MPFRRawBits {
+        MPFRRawBits(b0: input.0.bitPattern, b1: input.1.bitPattern, b2: input.2.bitPattern)
+    }
+
+    @inline(__always)
+    package static func bitPatterns(_ input: Scalar) -> [UInt64] {
+        [input.0.bitPattern, input.1.bitPattern, input.2.bitPattern]
+    }
+
+    @inline(__always)
+    package static func describe(_ input: Scalar) -> String { "(\(input.0), \(input.1), \(input.2))" }
+
+    @inline(__always)
+    package static func isNegative(_: Scalar) -> Bool { false }
+}
+
+// MARK: - Concrete Output Kinds (Single & Dual)
+
+package enum SingleAuditOutput: MPFRAuditOutputKind {
+    package typealias Scalar = Double
+    package typealias V2 = SIMD2<Double>
+    package typealias V4 = SIMD4<Double>
+    package typealias V8 = SIMD8<Double>
+
+    @inline(__always)
+    package static func lane(_ v8: SIMD8<Double>, at index: Int) -> Double { v8[index] }
+
+    @inline(__always)
+    package static func pack2(_ q: MPFRSIMDQuarters<SIMD2<Double>>) -> SIMD8<Double> {
+        SIMD8(lowHalf: SIMD4(lowHalf: q.ll, highHalf: q.lh), highHalf: SIMD4(lowHalf: q.hl, highHalf: q.hh))
+    }
+
+    @inline(__always)
+    package static func pack4(_ lo: SIMD4<Double>, _ hi: SIMD4<Double>) -> SIMD8<Double> {
+        SIMD8(lowHalf: lo, highHalf: hi)
+    }
+
+    @inline(__always)
+    package static func bitIdentical(_ lhs: Double, _ rhs: Double) -> Bool {
+        SIMDIEEE754.bitIdenticalOrBothNaN(lhs, rhs)
+    }
+
+    @inline(__always)
+    package static func countLaneMismatches(_ lhs: SIMD8<Double>, _ rhs: SIMD8<Double>, lanes: Int) -> Int {
+        var errors = 0
+        for lane in 0..<lanes where !SIMDIEEE754.bitIdenticalOrBothNaN(lhs[lane], rhs[lane]) {
+            errors += 1
+        }
+        return errors
+    }
+
+    @inline(__always)
+    package static func compare(actual: Double, expected: Double) -> (isSpecialMismatch: Bool, ulp: UInt64) {
+        SIMDIEEE754.matchesSpecialOrFinite(actual: actual, expected: expected)
+    }
+
+    @inline(__always)
+    package static func inNearZeroWindow(expected: Double, threshold: Double) -> Bool {
+        expected.isFinite && Swift.abs(expected) < threshold
+    }
+
+    @inline(__always)
+    package static func absError(actual: Double, expected: Double) -> Double {
+        Swift.abs(actual - expected)
+    }
+}
+
+package enum DualAuditOutput: MPFRAuditOutputKind {
+    package typealias Scalar = (first: Double, second: Double)
+    package typealias V2 = (first: SIMD2<Double>, second: SIMD2<Double>)
+    package typealias V4 = (first: SIMD4<Double>, second: SIMD4<Double>)
+    package typealias V8 = (first: SIMD8<Double>, second: SIMD8<Double>)
+
+    @inline(__always)
+    package static func lane(_ v8: V8, at index: Int) -> Scalar {
+        (first: v8.first[index], second: v8.second[index])
+    }
+
+    @inline(__always)
+    package static func pack2(_ q: MPFRSIMDQuarters<V2>) -> V8 {
+        (
+            first: SingleAuditOutput.pack2(
+                MPFRSIMDQuarters(ll: q.ll.first, lh: q.lh.first, hl: q.hl.first, hh: q.hh.first)),
+            second: SingleAuditOutput.pack2(
+                MPFRSIMDQuarters(ll: q.ll.second, lh: q.lh.second, hl: q.hl.second, hh: q.hh.second))
+        )
+    }
+
+    @inline(__always)
+    package static func pack4(_ lo: V4, _ hi: V4) -> V8 {
+        (first: SIMD8(lowHalf: lo.first, highHalf: hi.first), second: SIMD8(lowHalf: lo.second, highHalf: hi.second))
+    }
+
+    @inline(__always)
+    package static func bitIdentical(_ lhs: Scalar, _ rhs: Scalar) -> Bool {
+        SIMDIEEE754.bitIdenticalOrBothNaN(lhs.first, rhs.first)
+            && SIMDIEEE754.bitIdenticalOrBothNaN(lhs.second, rhs.second)
+    }
+
+    @inline(__always)
+    package static func countLaneMismatches(_ lhs: V8, _ rhs: V8, lanes: Int) -> Int {
+        var errors = 0
+        for lane in 0..<lanes where !Self.bitIdentical(Self.lane(lhs, at: lane), Self.lane(rhs, at: lane)) {
+            errors += 1
+        }
+        return errors
+    }
+
+    @inline(__always)
+    package static func compare(actual: Scalar, expected: Scalar) -> (isSpecialMismatch: Bool, ulp: UInt64) {
+        let c1 = SIMDIEEE754.matchesSpecialOrFinite(actual: actual.first, expected: expected.first)
+        let c2 = SIMDIEEE754.matchesSpecialOrFinite(actual: actual.second, expected: expected.second)
+        return (c1.isSpecialMismatch || c2.isSpecialMismatch, Swift.max(c1.ulp, c2.ulp))
+    }
+
+    @inline(__always)
+    package static func inNearZeroWindow(expected _: Scalar, threshold _: Double) -> Bool { false }
+
+    @inline(__always)
+    package static func absError(actual _: Scalar, expected _: Scalar) -> Double { 0.0 }
+}
+
 // MARK: - Parallel Multi-Width SIMD2 / SIMD4 / SIMD8 MPFR Audit Executor
 
 public enum MPFRAuditExecutor: Sendable {
-    public static var totalCatalogOperationCount: Int {
-        SIMDOperationCategory.totalOperationCount
-    }
-
     /// Runs parallel MPFR certification across every operation in `category` (zero `default:` branches).
     public static func auditCategory(
         _ category: SIMDOperationCategory,
@@ -16,300 +377,82 @@ public enum MPFRAuditExecutor: Sendable {
         switch category {
         case .unary:
             await Self.auditCategoryOperations(SIMDUnaryOperation.allCases) { op in
-                await Self.auditUnary(op, samplesPerOp: samplesPerOp)
+                await Self.auditOperation(
+                    operationName: op.rawValue,
+                    profile: op.mpfrAuditProfile,
+                    samplesPerOp: samplesPerOp,
+                    evaluators: MPFRUnaryEvaluators(
+                        eval1: { op.evaluate($0) },
+                        eval2: { op.evaluate($0) },
+                        eval4: { op.evaluate($0) },
+                        eval8: { op.evaluate($0) }
+                    )
+                )
             }
 
         case .binary:
             await Self.auditCategoryOperations(SIMDBinaryOperation.allCases) { op in
-                await Self.auditBinary(op, samplesPerOp: samplesPerOp)
+                await Self.auditOperation(
+                    operationName: op.rawValue,
+                    profile: op.mpfrAuditProfile,
+                    samplesPerOp: samplesPerOp,
+                    evaluators: MPFRBinaryEvaluators(
+                        eval1: { op.evaluate($0.0, $0.1) },
+                        eval2: { op.evaluate($0.0, $0.1) },
+                        eval4: { op.evaluate($0.0, $0.1) },
+                        eval8: { op.evaluate($0.0, $0.1) }
+                    )
+                )
             }
 
         case .ternary:
             await Self.auditCategoryOperations(SIMDTernaryOperation.allCases) { op in
-                await Self.auditTernary(op, samplesPerOp: samplesPerOp)
+                await Self.auditOperation(
+                    operationName: op.rawValue,
+                    profile: op.mpfrAuditProfile,
+                    samplesPerOp: samplesPerOp,
+                    evaluators: MPFRTernaryEvaluators(
+                        eval1: { op.evaluate($0.0, $0.1, $0.2) },
+                        eval2: { op.evaluate($0.0, $0.1, $0.2) },
+                        eval4: { op.evaluate($0.0, $0.1, $0.2) },
+                        eval8: { op.evaluate($0.0, $0.1, $0.2) }
+                    )
+                )
             }
 
         case .dualUnary:
             await Self.auditCategoryOperations(SIMDDualUnaryOperation.allCases) { op in
-                await Self.auditDualUnary(op, samplesPerOp: samplesPerOp)
+                await Self.auditOperation(
+                    operationName: op.rawValue,
+                    profile: op.mpfrAuditProfile,
+                    samplesPerOp: samplesPerOp,
+                    evaluators: MPFRDualUnaryEvaluators(
+                        eval1: { op.evaluate($0) },
+                        eval2: { op.evaluate($0) },
+                        eval4: { op.evaluate($0) },
+                        eval8: { op.evaluate($0) }
+                    )
+                )
             }
         }
     }
 
-    public static func auditUnary(
-        _ operation: SIMDUnaryOperation,
-        samplesPerOp: Int
-    ) async -> MPFRAuditOperationScorecard {
-        let profile = operation.mpfrAuditProfile
-        return await Self.runAudit(
-            operationName: operation.rawValue,
-            contractMaxULP: profile.maxULP,
-            arity: 1,
-            anchors: profile.goldenAnchors,
-            samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp
-        ) { slice in
-            Self.auditUnarySlice(
-                inputs: slice,
-                profile: profile,
-                evaluators: UnaryEvaluators(
-                    eval1: { operation.evaluate($0) },
-                    eval2: { operation.evaluate($0) },
-                    eval4: { operation.evaluate($0) },
-                    eval8: { operation.evaluate($0) }
-                )
-            )
-        }
-    }
-
-    public static func auditBinary(
-        _ operation: SIMDBinaryOperation,
-        samplesPerOp: Int
-    ) async -> MPFRAuditOperationScorecard {
-        let profile = operation.mpfrAuditProfile
-        return await Self.runAudit(
-            operationName: operation.rawValue,
-            contractMaxULP: profile.maxULP,
-            arity: 2,
-            anchors: profile.goldenAnchors,
-            samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp
-        ) { slice in
-            Self.auditBinarySlice(
-                pairs: slice,
-                profile: profile,
-                evaluators: BinaryEvaluators(
-                    eval1: { operation.evaluate($0, $1) },
-                    eval2: { operation.evaluate($0, $1) },
-                    eval4: { operation.evaluate($0, $1) },
-                    eval8: { operation.evaluate($0, $1) }
-                )
-            )
-        }
-    }
-
-    public static func auditTernary(
-        _ operation: SIMDTernaryOperation,
-        samplesPerOp: Int
-    ) async -> MPFRAuditOperationScorecard {
-        let profile = operation.mpfrAuditProfile
-        return await Self.runAudit(
-            operationName: operation.rawValue,
-            contractMaxULP: profile.maxULP,
-            arity: 3,
-            anchors: profile.goldenAnchors,
-            samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp
-        ) { slice in
-            Self.auditTernarySlice(
-                triplets: slice,
-                profile: profile,
-                evaluators: TernaryEvaluators(
-                    eval1: { operation.evaluate($0, $1, $2) },
-                    eval2: { operation.evaluate($0, $1, $2) },
-                    eval4: { operation.evaluate($0, $1, $2) },
-                    eval8: { operation.evaluate($0, $1, $2) }
-                )
-            )
-        }
-    }
-
-    public static func auditDualUnary(
-        _ operation: SIMDDualUnaryOperation,
-        samplesPerOp: Int
-    ) async -> MPFRAuditOperationScorecard {
-        let profile = operation.mpfrAuditProfile
-        return await Self.runAudit(
-            operationName: operation.rawValue,
-            contractMaxULP: profile.maxULP,
-            arity: 1,
-            anchors: profile.goldenAnchors,
-            samples: profile.sampleGenerator(samplesPerOp),
-            samplesPerOp: samplesPerOp
-        ) { slice in
-            Self.auditDualUnarySlice(
-                inputs: slice,
-                profile: profile,
-                evaluators: DualEvaluators(
-                    eval1: { operation.evaluate($0) },
-                    eval2: { operation.evaluate($0) },
-                    eval4: { operation.evaluate($0) },
-                    eval8: { operation.evaluate($0) }
-                )
-            )
-        }
-    }
-}
-
-// MARK: - Fault-Injection Test Entry Points
-
-extension MPFRAuditExecutor {
-    package static func auditUnaryWithEvaluators(
+    package static func auditWithEvaluators<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
         operationName: String,
-        inputs: [Double],
-        profile: MPFRUnaryAuditProfile,
-        eval1: @escaping (Double) -> Double,
-        eval2: @escaping (SIMD2<Double>) -> SIMD2<Double>,
-        eval4: @escaping (SIMD4<Double>) -> SIMD4<Double>,
-        eval8: @escaping (SIMD8<Double>) -> SIMD8<Double>
-    ) -> MPFRAuditOperationScorecard {
-        Self.runSingleChunkAudit(
+        items: [Input.Scalar],
+        profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
+        evaluators: MPFRAuditEvaluators<Input, Output>,
+        chunkSize: Int? = nil
+    ) async -> MPFRAuditOperationScorecard {
+        await Self.runChunked(
             operationName: operationName,
             contractMaxULP: profile.maxULP,
-            arity: 1,
-            items: inputs
-        ) { slice in
-            Self.auditUnarySlice(
-                inputs: slice,
-                profile: profile,
-                evaluators: UnaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-            )
+            arity: Input.arity,
+            items: items,
+            chunkSize: chunkSize
+        ) { chunk in
+            Self.auditChunk(chunk, profile: profile, evaluators: evaluators)
         }
-    }
-
-    package static func auditBinaryWithEvaluators(
-        operationName: String,
-        pairs: [(Double, Double)],
-        profile: MPFRBinaryAuditProfile,
-        eval1: @escaping (Double, Double) -> Double,
-        eval2: @escaping (SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>,
-        eval4: @escaping (SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
-        eval8: @escaping (SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
-    ) -> MPFRAuditOperationScorecard {
-        Self.runSingleChunkAudit(
-            operationName: operationName,
-            contractMaxULP: profile.maxULP,
-            arity: 2,
-            items: pairs
-        ) { slice in
-            Self.auditBinarySlice(
-                pairs: slice,
-                profile: profile,
-                evaluators: BinaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-            )
-        }
-    }
-
-    package static func auditTernaryWithEvaluators(
-        operationName: String,
-        triplets: [(Double, Double, Double)],
-        profile: MPFRTernaryAuditProfile,
-        eval1: @escaping (Double, Double, Double) -> Double,
-        eval2: @escaping (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>,
-        eval4: @escaping (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>,
-        eval8: @escaping (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
-    ) -> MPFRAuditOperationScorecard {
-        Self.runSingleChunkAudit(
-            operationName: operationName,
-            contractMaxULP: profile.maxULP,
-            arity: 3,
-            items: triplets
-        ) { slice in
-            Self.auditTernarySlice(
-                triplets: slice,
-                profile: profile,
-                evaluators: TernaryEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-            )
-        }
-    }
-
-    package static func auditDualUnaryWithEvaluators(
-        operationName: String,
-        inputs: [Double],
-        profile: MPFRDualUnaryAuditProfile,
-        eval1: @escaping (Double) -> (first: Double, second: Double),
-        eval2: @escaping (SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>),
-        eval4: @escaping (SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>),
-        eval8: @escaping (SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>)
-    ) -> MPFRAuditOperationScorecard {
-        Self.runSingleChunkAudit(
-            operationName: operationName,
-            contractMaxULP: profile.maxULP,
-            arity: 1,
-            items: inputs
-        ) { slice in
-            Self.auditDualUnarySlice(
-                inputs: slice,
-                profile: profile,
-                evaluators: DualEvaluators(eval1: eval1, eval2: eval2, eval4: eval4, eval8: eval8)
-            )
-        }
-    }
-}
-
-// MARK: - Intra-Op Chunked Parallelism & Generic Execution Pipeline
-
-package struct MPFRAuditChunkResult: Sendable {
-    let evaluations: Int
-    let exactZeroULPCount: Int
-    let crossWidthMismatchCount: Int
-    let specialValueMismatchCount: Int
-    let observedMaxULP: UInt64
-    let worstInputDescription: String
-    let worstInputBitPatterns: [UInt64]
-    let regimeTracker: MPFRRegimeWorstTracker
-}
-
-extension MPFRAuditExecutor {
-    private static let minParallelChunkSize = 1024
-    private static let maxParallelChunkSize = 131_072
-
-    package static func adaptiveChunkSize(
-        for itemCount: Int,
-        processorCount: Int = ProcessInfo.processInfo.activeProcessorCount
-    ) -> Int {
-        let targetChunks = Swift.max(1, processorCount) * 2
-        let raw = itemCount / targetChunks
-        let clamped = Swift.min(Self.maxParallelChunkSize, Swift.max(Self.minParallelChunkSize, raw))
-        return Swift.max(8, (clamped / 8) * 8)
-    }
-
-    private static func auditCategoryOperations<Op>(
-        _ operations: [Op],
-        run: (Op) async -> MPFRAuditOperationScorecard
-    ) async -> [MPFRAuditOperationScorecard] {
-        var cards: [MPFRAuditOperationScorecard] = []
-        cards.reserveCapacity(operations.count)
-        for op in operations {
-            cards.append(await run(op))
-        }
-        return cards
-    }
-
-    private static func runAudit<Element: Sendable>(
-        operationName: String,
-        contractMaxULP: UInt64,
-        arity: Int,
-        anchors: [Element],
-        samples: [Element],
-        samplesPerOp: Int,
-        runSlice: @escaping @Sendable (ArraySlice<Element>) -> MPFRAuditChunkResult
-    ) async -> MPFRAuditOperationScorecard {
-        guard !anchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operationName, contractMaxULP: contractMaxULP)
-        }
-        let items = anchors + samples
-        return await Self.runChunked(
-            operationName: operationName, contractMaxULP: contractMaxULP, arity: arity, items: items,
-            evaluateChunk: runSlice
-        )
-    }
-
-    private static func runSingleChunkAudit<Element>(
-        operationName: String,
-        contractMaxULP: UInt64,
-        arity: Int,
-        items: [Element],
-        runSlice: (ArraySlice<Element>) -> MPFRAuditChunkResult
-    ) -> MPFRAuditOperationScorecard {
-        guard !items.isEmpty else {
-            return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: contractMaxULP, chunks: [], arity: arity)
-        }
-        let chunk = runSlice(items[...])
-        return Self.buildScorecard(
-            operationName: operationName, contractMaxULP: contractMaxULP, chunks: [chunk], arity: arity
-        )
     }
 
     package static func invalidProfileScorecard(operationName: String, contractMaxULP: UInt64)
@@ -328,108 +471,22 @@ extension MPFRAuditExecutor {
             topWorstInputBitPatterns: []
         )
     }
-
-    package static func runChunked<Element: Sendable>(
-        operationName: String,
-        contractMaxULP: UInt64,
-        arity: Int,
-        items: [Element],
-        chunkSize: Int? = nil,
-        evaluateChunk: @escaping @Sendable (ArraySlice<Element>) -> MPFRAuditChunkResult
-    ) async -> MPFRAuditOperationScorecard {
-        guard !items.isEmpty else {
-            return buildScorecard(
-                operationName: operationName, contractMaxULP: contractMaxULP, chunks: [], arity: arity)
-        }
-        let requestedChunkSize = chunkSize ?? Self.adaptiveChunkSize(for: items.count)
-        let alignedSize = Swift.max(8, (requestedChunkSize / 8) * 8)
-        if items.count <= alignedSize {
-            let chunk = evaluateChunk(items[...])
-            return buildScorecard(
-                operationName: operationName, contractMaxULP: contractMaxULP, chunks: [chunk], arity: arity
-            )
-        }
-        var slices: [ArraySlice<Element>] = []
-        slices.reserveCapacity((items.count + alignedSize - 1) / alignedSize)
-        var offset = 0
-        while offset < items.count {
-            let end = Swift.min(offset + alignedSize, items.count)
-            slices.append(items[offset..<end])
-            offset = end
-        }
-        let indexed = await withTaskGroup(of: (Int, MPFRAuditChunkResult).self) { group in
-            for (idx, slice) in slices.enumerated() {
-                group.addTask { (idx, evaluateChunk(slice)) }
-            }
-            var ordered = [MPFRAuditChunkResult?](repeating: nil, count: slices.count)
-            for await (idx, result) in group {
-                ordered[idx] = result
-            }
-            return ordered.compactMap { $0 }
-        }
-        return buildScorecard(
-            operationName: operationName, contractMaxULP: contractMaxULP, chunks: indexed, arity: arity
-        )
-    }
-
-    private static func buildScorecard(
-        operationName: String,
-        contractMaxULP: UInt64,
-        chunks: [MPFRAuditChunkResult],
-        arity: Int
-    ) -> MPFRAuditOperationScorecard {
-        var totalEvaluations = 0
-        var exactCount = 0
-        var crossWidthErrors = 0
-        var specialErrors = 0
-        var maxULP: UInt64 = 0
-        var worstDesc = "-"
-        var worstBits: [UInt64] = []
-        var hasSpecialWorst = false
-        var mergedTracker = MPFRRegimeWorstTracker(arity: arity)
-
-        for chunk in chunks {
-            totalEvaluations += chunk.evaluations
-            exactCount += chunk.exactZeroULPCount
-            crossWidthErrors += chunk.crossWidthMismatchCount
-            specialErrors += chunk.specialValueMismatchCount
-            mergedTracker.merge(chunk.regimeTracker)
-
-            let chunkHasSpecial = chunk.specialValueMismatchCount > 0 && !chunk.worstInputBitPatterns.isEmpty
-            if chunkHasSpecial {
-                if !hasSpecialWorst {
-                    hasSpecialWorst = true
-                    worstDesc = chunk.worstInputDescription
-                    worstBits = chunk.worstInputBitPatterns
-                }
-            } else if !hasSpecialWorst, chunk.observedMaxULP > maxULP || worstBits.isEmpty {
-                maxULP = Swift.max(maxULP, chunk.observedMaxULP)
-                if !chunk.worstInputBitPatterns.isEmpty {
-                    worstDesc = chunk.worstInputDescription
-                    worstBits = chunk.worstInputBitPatterns
-                }
-            }
-            maxULP = Swift.max(maxULP, chunk.observedMaxULP)
-        }
-
-        return MPFRAuditOperationScorecard(
-            operationName: operationName,
-            contractMaxULP: contractMaxULP,
-            totalEvaluations: totalEvaluations,
-            observedMaxULP: maxULP,
-            exactZeroULPCount: exactCount,
-            crossWidthMismatchCount: crossWidthErrors,
-            specialValueMismatchCount: specialErrors,
-            worstInputDescription: worstDesc,
-            worstInputBitPatterns: worstBits,
-            topWorstInputBitPatterns: mergedTracker.topBitPatterns(includingPrimary: worstBits)
-        )
-    }
 }
 
-// MARK: - Shared SIMD8 Loader & Slice Loops
+// MARK: - Generic Parallel Chunking, Scorecard Reduction & Chunk Audit Loop
 
 extension MPFRAuditExecutor {
+    private struct ChunkResult: Sendable {
+        let evaluations: Int
+        let exactZeroULPCount: Int
+        let crossWidthMismatchCount: Int
+        let specialValueMismatchCount: Int
+        let observedMaxULP: UInt64
+        let worstInputDescription: String
+        let worstInputBitPatterns: [UInt64]
+        let regimeTracker: MPFRRegimeWorstTracker
+    }
+
     private struct ChunkAccumulator {
         var maxULP: UInt64 = 0
         var exactCount = 0
@@ -466,15 +523,14 @@ extension MPFRAuditExecutor {
         mutating func recordULP(
             _ ulp: UInt64,
             regimeKey: Int,
-            b0: UInt64,
-            b1: UInt64 = 0,
-            b2: UInt64 = 0,
+            rawBits: MPFRRawBits,
             description: @autoclosure () -> String,
             bits: @autoclosure () -> [UInt64]
         ) {
             if ulp == 0 { exactCount += 1 }
             if ulp >= regimeTracker.minThreshold {
-                regimeTracker.record(ulp: ulp, regimeKey: regimeKey, b0: b0, b1: b1, b2: b2)
+                regimeTracker.record(
+                    ulp: ulp, regimeKey: regimeKey, b0: rawBits.b0, b1: rawBits.b1, b2: rawBits.b2)
             }
             let improved = ulp > maxULP
             if improved { maxULP = ulp }
@@ -484,8 +540,8 @@ extension MPFRAuditExecutor {
             }
         }
 
-        func finish(evaluations: Int) -> MPFRAuditChunkResult {
-            MPFRAuditChunkResult(
+        func finish(evaluations: Int) -> ChunkResult {
+            ChunkResult(
                 evaluations: evaluations,
                 exactZeroULPCount: exactCount,
                 crossWidthMismatchCount: crossWidthErrors,
@@ -498,444 +554,231 @@ extension MPFRAuditExecutor {
         }
     }
 
-    @inline(__always)
-    private static func loadLaneSIMD8<Element>(
-        _ items: ArraySlice<Element>,
-        at base: Int,
-        extract: (Element) -> Double
-    ) -> SIMD8<Double> {
-        if base + 8 <= items.endIndex {
-            return SIMD8(
-                extract(items[base]), extract(items[base + 1]),
-                extract(items[base + 2]), extract(items[base + 3]),
-                extract(items[base + 4]), extract(items[base + 5]),
-                extract(items[base + 6]), extract(items[base + 7])
-            )
+    private static let minParallelChunkSize = 1024
+    private static let maxParallelChunkSize = 131_072
+
+    private static func adaptiveChunkSize(
+        for itemCount: Int,
+        processorCount: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) -> Int {
+        let targetChunks = Swift.max(1, processorCount) * 2
+        let raw = itemCount / targetChunks
+        let clamped = Swift.min(Self.maxParallelChunkSize, Swift.max(Self.minParallelChunkSize, raw))
+        return Swift.max(8, (clamped / 8) * 8)
+    }
+
+    private static func auditCategoryOperations<Op>(
+        _ operations: [Op],
+        run: (Op) async -> MPFRAuditOperationScorecard
+    ) async -> [MPFRAuditOperationScorecard] {
+        var cards: [MPFRAuditOperationScorecard] = []
+        cards.reserveCapacity(operations.count)
+        for op in operations {
+            cards.append(await run(op))
         }
-        let start = items.startIndex
-        let count = items.count
-        let rel = base - start
-        return SIMD8(
-            extract(items[start + rel % count]), extract(items[start + (rel + 1) % count]),
-            extract(items[start + (rel + 2) % count]), extract(items[start + (rel + 3) % count]),
-            extract(items[start + (rel + 4) % count]), extract(items[start + (rel + 5) % count]),
-            extract(items[start + (rel + 6) % count]), extract(items[start + (rel + 7) % count])
+        return cards
+    }
+
+    private static func auditOperation<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+        operationName: String,
+        profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
+        samplesPerOp: Int,
+        evaluators: MPFRAuditEvaluators<Input, Output>
+    ) async -> MPFRAuditOperationScorecard {
+        let anchors = profile.goldenAnchors
+        let samples = profile.sampleGenerator(samplesPerOp)
+        guard !anchors.isEmpty, samples.count >= samplesPerOp else {
+            return Self.invalidProfileScorecard(operationName: operationName, contractMaxULP: profile.maxULP)
+        }
+        return await Self.auditWithEvaluators(
+            operationName: operationName,
+            items: anchors + samples,
+            profile: profile,
+            evaluators: evaluators
         )
     }
 
-    package static func auditUnarySlice(
-        inputs: ArraySlice<Double>,
-        profile: MPFRUnaryAuditProfile,
-        evaluators: UnaryEvaluators
-    ) -> MPFRAuditChunkResult {
-        var acc = ChunkAccumulator(arity: 1)
-        for base in stride(from: inputs.startIndex, to: inputs.endIndex, by: 8) {
-            let v8 = Self.loadLaneSIMD8(inputs, at: base) { $0 }
+    private static func runChunked<Element: Sendable>(
+        operationName: String,
+        contractMaxULP: UInt64,
+        arity: Int,
+        items: [Element],
+        chunkSize: Int? = nil,
+        auditChunk: @escaping @Sendable (ArraySlice<Element>) -> ChunkResult
+    ) async -> MPFRAuditOperationScorecard {
+        guard !items.isEmpty else {
+            return Self.buildScorecard(
+                operationName: operationName, contractMaxULP: contractMaxULP, chunkResults: [], arity: arity)
+        }
+        let requestedChunkSize = chunkSize ?? Self.adaptiveChunkSize(for: items.count)
+        let alignedSize = Swift.max(8, (requestedChunkSize / 8) * 8)
+        if items.count <= alignedSize {
+            let result = auditChunk(items[...])
+            return Self.buildScorecard(
+                operationName: operationName, contractMaxULP: contractMaxULP, chunkResults: [result], arity: arity)
+        }
+        var chunks: [ArraySlice<Element>] = []
+        chunks.reserveCapacity((items.count + alignedSize - 1) / alignedSize)
+        var offset = 0
+        while offset < items.count {
+            let end = Swift.min(offset + alignedSize, items.count)
+            chunks.append(items[offset..<end])
+            offset = end
+        }
+        let results = await withTaskGroup(of: (Int, ChunkResult).self) { group in
+            for (idx, chunk) in chunks.enumerated() {
+                group.addTask { (idx, auditChunk(chunk)) }
+            }
+            var ordered = [ChunkResult?](repeating: nil, count: chunks.count)
+            for await (idx, result) in group {
+                ordered[idx] = result
+            }
+            return ordered.compactMap { $0 }
+        }
+        return Self.buildScorecard(
+            operationName: operationName, contractMaxULP: contractMaxULP, chunkResults: results, arity: arity)
+    }
+
+    private static func buildScorecard(
+        operationName: String,
+        contractMaxULP: UInt64,
+        chunkResults: [ChunkResult],
+        arity: Int
+    ) -> MPFRAuditOperationScorecard {
+        var totalEvaluations = 0
+        var exactCount = 0
+        var crossWidthErrors = 0
+        var specialErrors = 0
+        var maxULP: UInt64 = 0
+        var worstDesc = "-"
+        var worstBits: [UInt64] = []
+        var hasSpecialWorst = false
+        var mergedTracker = MPFRRegimeWorstTracker(arity: arity)
+
+        for result in chunkResults {
+            totalEvaluations += result.evaluations
+            exactCount += result.exactZeroULPCount
+            crossWidthErrors += result.crossWidthMismatchCount
+            specialErrors += result.specialValueMismatchCount
+            mergedTracker.merge(result.regimeTracker)
+
+            let hasSpecial = result.specialValueMismatchCount > 0 && !result.worstInputBitPatterns.isEmpty
+            if hasSpecial {
+                if !hasSpecialWorst {
+                    hasSpecialWorst = true
+                    worstDesc = result.worstInputDescription
+                    worstBits = result.worstInputBitPatterns
+                }
+            } else if !hasSpecialWorst, result.observedMaxULP > maxULP || worstBits.isEmpty {
+                if !result.worstInputBitPatterns.isEmpty {
+                    worstDesc = result.worstInputDescription
+                    worstBits = result.worstInputBitPatterns
+                }
+            }
+            maxULP = Swift.max(maxULP, result.observedMaxULP)
+        }
+
+        return MPFRAuditOperationScorecard(
+            operationName: operationName,
+            contractMaxULP: contractMaxULP,
+            totalEvaluations: totalEvaluations,
+            observedMaxULP: maxULP,
+            exactZeroULPCount: exactCount,
+            crossWidthMismatchCount: crossWidthErrors,
+            specialValueMismatchCount: specialErrors,
+            worstInputDescription: worstDesc,
+            worstInputBitPatterns: worstBits,
+            topWorstInputBitPatterns: mergedTracker.topBitPatterns(includingPrimary: worstBits)
+        )
+    }
+
+    private static func auditChunk<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+        _ chunk: ArraySlice<Input.Scalar>,
+        profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
+        evaluators: MPFRAuditEvaluators<Input, Output>
+    ) -> ChunkResult {
+        var acc = ChunkAccumulator(arity: Input.arity)
+        for base in stride(from: chunk.startIndex, to: chunk.endIndex, by: 8) {
+            let v8 = Input.load8(chunk, at: base)
             let out8 = evaluators.eval8(v8)
-            let lanes = Swift.min(8, inputs.endIndex - base)
-            acc.crossWidthErrors += Self.countUnaryCrossWidthErrors(
-                v8: v8, out8: out8, lanes: lanes, evaluators: evaluators
-            )
+            let lanes = Swift.min(8, chunk.endIndex - base)
+            acc.crossWidthErrors += Self.countCrossWidthErrors(
+                v8: v8, out8: out8, lanes: lanes, evaluators: evaluators)
             for lane in 0..<lanes {
-                let x = v8[lane]
-                let actual = out8[lane]
-                let expected = profile.referenceEvaluator(x)
-                let check = SIMDIEEE754.matchesSpecialOrFinite(actual: actual, expected: expected)
+                let input = Input.lane(v8, at: lane)
+                let actual = Output.lane(out8, at: lane)
+                let expected = profile.referenceEvaluator(input)
+                let check = Output.compare(actual: actual, expected: expected)
                 if check.isSpecialMismatch {
                     acc.recordSpecial(
-                        description: "SPECIAL x=\(x) (\(formatHexBits(x.bitPattern))) got=\(actual) exp=\(expected)",
-                        bits: [x.bitPattern]
+                        description: "SPECIAL \(Input.describe(input)) got=\(actual) exp=\(expected)",
+                        bits: Input.bitPatterns(input)
                     )
                 } else if let nearZero = profile.nearZeroNegativeAbsTolerance,
-                    x < 0.0, expected.isFinite, Swift.abs(expected) < nearZero.absThreshold
+                    Input.isNegative(input),
+                    Output.inNearZeroWindow(expected: expected, threshold: nearZero.absThreshold)
                 {
-                    if Swift.abs(actual - expected) > nearZero.absTolerance {
+                    let absErr = Output.absError(actual: actual, expected: expected)
+                    if absErr > nearZero.absTolerance {
                         acc.recordSpecial(
-                            description: "ABSERR x=\(x) absErr=\(Swift.abs(actual - expected))",
-                            bits: [x.bitPattern]
+                            description: "ABSERR \(Input.describe(input)) absErr=\(absErr)",
+                            bits: Input.bitPatterns(input)
                         )
                     } else if check.ulp == 0 {
                         acc.recordExactZeroULP()
                     }
                 } else {
-                    let bits = x.bitPattern
                     acc.recordULP(
                         check.ulp,
-                        regimeKey: MPFRRegimeWorstTracker.unaryRegimeKey(bits),
-                        b0: bits,
-                        description: "x=\(x) (\(formatHexBits(bits)))",
-                        bits: [bits]
+                        regimeKey: Input.regimeKey(input),
+                        rawBits: Input.rawBits(input),
+                        description: Input.describe(input),
+                        bits: Input.bitPatterns(input)
                     )
                 }
             }
         }
-        return acc.finish(evaluations: inputs.count)
-    }
-
-    private static func auditBinarySlice(
-        pairs: ArraySlice<(Double, Double)>,
-        profile: MPFRBinaryAuditProfile,
-        evaluators: BinaryEvaluators
-    ) -> MPFRAuditChunkResult {
-        var acc = ChunkAccumulator(arity: 2)
-        for base in stride(from: pairs.startIndex, to: pairs.endIndex, by: 8) {
-            let va8 = Self.loadLaneSIMD8(pairs, at: base) { $0.0 }
-            let vb8 = Self.loadLaneSIMD8(pairs, at: base) { $0.1 }
-            let out8 = evaluators.eval8(va8, vb8)
-            let lanes = Swift.min(8, pairs.endIndex - base)
-            acc.crossWidthErrors += Self.countBinaryCrossWidthErrors(
-                va8: va8, vb8: vb8, out8: out8, lanes: lanes, evaluators: evaluators
-            )
-            for lane in 0..<lanes {
-                let a = va8[lane]
-                let b = vb8[lane]
-                let expected = profile.referenceEvaluator(a, b)
-                let check = SIMDIEEE754.matchesSpecialOrFinite(actual: out8[lane], expected: expected)
-                if check.isSpecialMismatch {
-                    acc.recordSpecial(
-                        description: "SPECIAL (\(a), \(b)) got=\(out8[lane]) exp=\(expected)",
-                        bits: [a.bitPattern, b.bitPattern]
-                    )
-                } else {
-                    let aBits = a.bitPattern
-                    let bBits = b.bitPattern
-                    acc.recordULP(
-                        check.ulp,
-                        regimeKey: MPFRRegimeWorstTracker.binaryRegimeKey(aBits, bBits),
-                        b0: aBits, b1: bBits,
-                        description: "(\(formatHexBits(aBits)), \(formatHexBits(bBits)))",
-                        bits: [aBits, bBits]
-                    )
-                }
-            }
-        }
-        return acc.finish(evaluations: pairs.count)
-    }
-
-    private static func auditDualUnarySlice(
-        inputs: ArraySlice<Double>,
-        profile: MPFRDualUnaryAuditProfile,
-        evaluators: DualEvaluators
-    ) -> MPFRAuditChunkResult {
-        var acc = ChunkAccumulator(arity: 1)
-        for base in stride(from: inputs.startIndex, to: inputs.endIndex, by: 8) {
-            let v8 = Self.loadLaneSIMD8(inputs, at: base) { $0 }
-            let (f8, s8) = evaluators.eval8(v8)
-            let lanes = Swift.min(8, inputs.endIndex - base)
-            acc.crossWidthErrors += Self.countDualCrossWidthErrors(
-                v8: v8, f8: f8, s8: s8, lanes: lanes, evaluators: evaluators
-            )
-            for lane in 0..<lanes {
-                let x = v8[lane]
-                let expected = profile.referenceEvaluator(x)
-                let checkFirst = SIMDIEEE754.matchesSpecialOrFinite(actual: f8[lane], expected: expected.first)
-                let checkSecond = SIMDIEEE754.matchesSpecialOrFinite(actual: s8[lane], expected: expected.second)
-                if checkFirst.isSpecialMismatch || checkSecond.isSpecialMismatch {
-                    acc.recordSpecial(
-                        description: "SPECIAL x=\(x) (\(formatHexBits(x.bitPattern)))",
-                        bits: [x.bitPattern]
-                    )
-                } else {
-                    let bits = x.bitPattern
-                    acc.recordULP(
-                        Swift.max(checkFirst.ulp, checkSecond.ulp),
-                        regimeKey: MPFRRegimeWorstTracker.unaryRegimeKey(bits),
-                        b0: bits,
-                        description: "x=\(x) (\(formatHexBits(bits)))",
-                        bits: [bits]
-                    )
-                }
-            }
-        }
-        return acc.finish(evaluations: inputs.count)
-    }
-
-    private static func auditTernarySlice(
-        triplets: ArraySlice<(Double, Double, Double)>,
-        profile: MPFRTernaryAuditProfile,
-        evaluators: TernaryEvaluators
-    ) -> MPFRAuditChunkResult {
-        var acc = ChunkAccumulator(arity: 3)
-        for base in stride(from: triplets.startIndex, to: triplets.endIndex, by: 8) {
-            let vx8 = Self.loadLaneSIMD8(triplets, at: base) { $0.0 }
-            let vl8 = Self.loadLaneSIMD8(triplets, at: base) { $0.1 }
-            let vu8 = Self.loadLaneSIMD8(triplets, at: base) { $0.2 }
-            let out8 = evaluators.eval8(vx8, vl8, vu8)
-            let lanes = Swift.min(8, triplets.endIndex - base)
-            acc.crossWidthErrors += Self.countTernaryCrossWidthErrors(
-                vx8: vx8, vl8: vl8, vu8: vu8, out8: out8, lanes: lanes, evaluators: evaluators
-            )
-            for lane in 0..<lanes {
-                let x = vx8[lane]
-                let lo = vl8[lane]
-                let hi = vu8[lane]
-                let expected = profile.referenceEvaluator(x, lo, hi)
-                let check = SIMDIEEE754.matchesSpecialOrFinite(actual: out8[lane], expected: expected)
-                if check.isSpecialMismatch {
-                    acc.recordSpecial(
-                        description: "SPECIAL (\(x), \(lo), \(hi)) got=\(out8[lane]) exp=\(expected)",
-                        bits: [x.bitPattern, lo.bitPattern, hi.bitPattern]
-                    )
-                } else {
-                    let b0 = x.bitPattern
-                    let b1 = lo.bitPattern
-                    let b2 = hi.bitPattern
-                    acc.recordULP(
-                        check.ulp,
-                        regimeKey: MPFRRegimeWorstTracker.ternaryRegimeKey(b0, b1, b2),
-                        b0: b0, b1: b1, b2: b2,
-                        description: "(\(x), \(lo), \(hi))",
-                        bits: [b0, b1, b2]
-                    )
-                }
-            }
-        }
-        return acc.finish(evaluations: triplets.count)
-    }
-}
-
-// MARK: - Exhaustive Cross-Width Parity Helpers (Scalar Double + SIMD2 / SIMD4 / SIMD8)
-
-extension MPFRAuditExecutor {
-    package struct UnaryEvaluators {
-        package let eval1: (Double) -> Double
-        package let eval2: (SIMD2<Double>) -> SIMD2<Double>
-        package let eval4: (SIMD4<Double>) -> SIMD4<Double>
-        package let eval8: (SIMD8<Double>) -> SIMD8<Double>
-
-        package init(
-            eval1: @escaping (Double) -> Double,
-            eval2: @escaping (SIMD2<Double>) -> SIMD2<Double>,
-            eval4: @escaping (SIMD4<Double>) -> SIMD4<Double>,
-            eval8: @escaping (SIMD8<Double>) -> SIMD8<Double>
-        ) {
-            self.eval1 = eval1
-            self.eval2 = eval2
-            self.eval4 = eval4
-            self.eval8 = eval8
-        }
-    }
-
-    private struct BinaryEvaluators {
-        let eval1: (Double, Double) -> Double
-        let eval2: (SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>
-        let eval4: (SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>
-        let eval8: (SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
-    }
-
-    private struct TernaryEvaluators {
-        let eval1: (Double, Double, Double) -> Double
-        let eval2: (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>) -> SIMD2<Double>
-        let eval4: (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>) -> SIMD4<Double>
-        let eval8: (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) -> SIMD8<Double>
-    }
-
-    private struct DualEvaluators {
-        let eval1: (Double) -> (first: Double, second: Double)
-        let eval2: (SIMD2<Double>) -> (first: SIMD2<Double>, second: SIMD2<Double>)
-        let eval4: (SIMD4<Double>) -> (first: SIMD4<Double>, second: SIMD4<Double>)
-        let eval8: (SIMD8<Double>) -> (first: SIMD8<Double>, second: SIMD8<Double>)
+        return acc.finish(evaluations: chunk.count)
     }
 
     @inline(__always)
-    private static func packLanes2(
-        _ ll: SIMD2<Double>,
-        _ lh: SIMD2<Double>,
-        _ hl: SIMD2<Double>,
-        _ hh: SIMD2<Double>
-    ) -> SIMD8<Double> {
-        SIMD8(
-            lowHalf: SIMD4(lowHalf: ll, highHalf: lh),
-            highHalf: SIMD4(lowHalf: hl, highHalf: hh)
-        )
-    }
-
-    @inline(__always)
-    private static func countLaneMismatches(_ lhs: SIMD8<Double>, _ rhs: SIMD8<Double>, lanes: Int) -> Int {
-        var errors = 0
-        for lane in 0..<lanes where !SIMDIEEE754.bitIdenticalOrBothNaN(lhs[lane], rhs[lane]) {
-            errors += 1
-        }
-        return errors
-    }
-
-    @inline(__always)
-    private static func countDualLaneMismatches(
-        f8: SIMD8<Double>,
-        s8: SIMD8<Double>,
-        candFirst: SIMD8<Double>,
-        candSecond: SIMD8<Double>,
-        lanes: Int
-    ) -> Int {
-        var errors = 0
-        for lane in 0..<lanes {
-            let ok =
-                SIMDIEEE754.bitIdenticalOrBothNaN(f8[lane], candFirst[lane])
-                && SIMDIEEE754.bitIdenticalOrBothNaN(s8[lane], candSecond[lane])
-            if !ok { errors += 1 }
-        }
-        return errors
-    }
-
-    @inline(__always)
-    private static func countCrossWidthErrors(
+    private static func countCrossWidthErrors<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+        v8: Input.V8,
+        out8: Output.V8,
         lanes: Int,
-        scalarMatchesLane: (Int) -> Bool,
-        lanes2Errors: () -> Int,
-        lanes4Errors: () -> Int
+        evaluators: MPFRAuditEvaluators<Input, Output>
     ) -> Int {
         var errors = 0
         for width in SIMDEvaluationWidth.allCases {
             switch width {
             case .scalar:
-                for lane in 0..<lanes where !scalarMatchesLane(lane) {
+                for lane in 0..<lanes
+                where !Output.bitIdentical(
+                    Output.lane(out8, at: lane), evaluators.eval1(Input.lane(v8, at: lane)))
+                {
                     errors += 1
                 }
 
             case .vector(.lanes2):
-                errors += lanes2Errors()
+                let q = Input.quarters(v8)
+                let r2 = Output.pack2(
+                    MPFRSIMDQuarters(
+                        ll: evaluators.eval2(q.ll),
+                        lh: evaluators.eval2(q.lh),
+                        hl: evaluators.eval2(q.hl),
+                        hh: evaluators.eval2(q.hh)
+                    ))
+                errors += Output.countLaneMismatches(out8, r2, lanes: lanes)
 
             case .vector(.lanes4):
-                errors += lanes4Errors()
+                let (lo, hi) = Input.halves(v8)
+                let r4 = Output.pack4(evaluators.eval4(lo), evaluators.eval4(hi))
+                errors += Output.countLaneMismatches(out8, r4, lanes: lanes)
 
             case .vector(.lanes8):
                 break
             }
         }
         return errors
-    }
-
-    private static func countUnaryCrossWidthErrors(
-        v8: SIMD8<Double>,
-        out8: SIMD8<Double>,
-        lanes: Int,
-        evaluators: UnaryEvaluators
-    ) -> Int {
-        Self.countCrossWidthErrors(
-            lanes: lanes,
-            scalarMatchesLane: { lane in
-                SIMDIEEE754.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(v8[lane]))
-            },
-            lanes2Errors: {
-                let r2 = Self.packLanes2(
-                    evaluators.eval2(v8.lowHalf.lowHalf),
-                    evaluators.eval2(v8.lowHalf.highHalf),
-                    evaluators.eval2(v8.highHalf.lowHalf),
-                    evaluators.eval2(v8.highHalf.highHalf)
-                )
-                return Self.countLaneMismatches(out8, r2, lanes: lanes)
-            },
-            lanes4Errors: {
-                let r4 = SIMD8<Double>(
-                    lowHalf: evaluators.eval4(v8.lowHalf),
-                    highHalf: evaluators.eval4(v8.highHalf)
-                )
-                return Self.countLaneMismatches(out8, r4, lanes: lanes)
-            }
-        )
-    }
-
-    private static func countBinaryCrossWidthErrors(
-        va8: SIMD8<Double>,
-        vb8: SIMD8<Double>,
-        out8: SIMD8<Double>,
-        lanes: Int,
-        evaluators: BinaryEvaluators
-    ) -> Int {
-        Self.countCrossWidthErrors(
-            lanes: lanes,
-            scalarMatchesLane: { lane in
-                SIMDIEEE754.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(va8[lane], vb8[lane]))
-            },
-            lanes2Errors: {
-                let r2 = Self.packLanes2(
-                    evaluators.eval2(va8.lowHalf.lowHalf, vb8.lowHalf.lowHalf),
-                    evaluators.eval2(va8.lowHalf.highHalf, vb8.lowHalf.highHalf),
-                    evaluators.eval2(va8.highHalf.lowHalf, vb8.highHalf.lowHalf),
-                    evaluators.eval2(va8.highHalf.highHalf, vb8.highHalf.highHalf)
-                )
-                return Self.countLaneMismatches(out8, r2, lanes: lanes)
-            },
-            lanes4Errors: {
-                let r4 = SIMD8<Double>(
-                    lowHalf: evaluators.eval4(va8.lowHalf, vb8.lowHalf),
-                    highHalf: evaluators.eval4(va8.highHalf, vb8.highHalf)
-                )
-                return Self.countLaneMismatches(out8, r4, lanes: lanes)
-            }
-        )
-    }
-
-    private static func countTernaryCrossWidthErrors(
-        vx8: SIMD8<Double>,
-        vl8: SIMD8<Double>,
-        vu8: SIMD8<Double>,
-        out8: SIMD8<Double>,
-        lanes: Int,
-        evaluators: TernaryEvaluators
-    ) -> Int {
-        Self.countCrossWidthErrors(
-            lanes: lanes,
-            scalarMatchesLane: { lane in
-                SIMDIEEE754.bitIdenticalOrBothNaN(out8[lane], evaluators.eval1(vx8[lane], vl8[lane], vu8[lane]))
-            },
-            lanes2Errors: {
-                let r2 = Self.packLanes2(
-                    evaluators.eval2(vx8.lowHalf.lowHalf, vl8.lowHalf.lowHalf, vu8.lowHalf.lowHalf),
-                    evaluators.eval2(vx8.lowHalf.highHalf, vl8.lowHalf.highHalf, vu8.lowHalf.highHalf),
-                    evaluators.eval2(vx8.highHalf.lowHalf, vl8.highHalf.lowHalf, vu8.highHalf.lowHalf),
-                    evaluators.eval2(vx8.highHalf.highHalf, vl8.highHalf.highHalf, vu8.highHalf.highHalf)
-                )
-                return Self.countLaneMismatches(out8, r2, lanes: lanes)
-            },
-            lanes4Errors: {
-                let r4 = SIMD8<Double>(
-                    lowHalf: evaluators.eval4(vx8.lowHalf, vl8.lowHalf, vu8.lowHalf),
-                    highHalf: evaluators.eval4(vx8.highHalf, vl8.highHalf, vu8.highHalf)
-                )
-                return Self.countLaneMismatches(out8, r4, lanes: lanes)
-            }
-        )
-    }
-
-    private static func countDualCrossWidthErrors(
-        v8: SIMD8<Double>,
-        f8: SIMD8<Double>,
-        s8: SIMD8<Double>,
-        lanes: Int,
-        evaluators: DualEvaluators
-    ) -> Int {
-        Self.countCrossWidthErrors(
-            lanes: lanes,
-            scalarMatchesLane: { lane in
-                let pair = evaluators.eval1(v8[lane])
-                return SIMDIEEE754.bitIdenticalOrBothNaN(f8[lane], pair.first)
-                    && SIMDIEEE754.bitIdenticalOrBothNaN(s8[lane], pair.second)
-            },
-            lanes2Errors: {
-                let ll = evaluators.eval2(v8.lowHalf.lowHalf)
-                let lh = evaluators.eval2(v8.lowHalf.highHalf)
-                let hl = evaluators.eval2(v8.highHalf.lowHalf)
-                let hh = evaluators.eval2(v8.highHalf.highHalf)
-                return Self.countDualLaneMismatches(
-                    f8: f8,
-                    s8: s8,
-                    candFirst: Self.packLanes2(ll.first, lh.first, hl.first, hh.first),
-                    candSecond: Self.packLanes2(ll.second, lh.second, hl.second, hh.second),
-                    lanes: lanes
-                )
-            },
-            lanes4Errors: {
-                let lo = evaluators.eval4(v8.lowHalf)
-                let hi = evaluators.eval4(v8.highHalf)
-                return Self.countDualLaneMismatches(
-                    f8: f8,
-                    s8: s8,
-                    candFirst: SIMD8(lowHalf: lo.first, highHalf: hi.first),
-                    candSecond: SIMD8(lowHalf: lo.second, highHalf: hi.second),
-                    lanes: lanes
-                )
-            }
-        )
     }
 }

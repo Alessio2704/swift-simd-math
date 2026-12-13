@@ -216,7 +216,7 @@ extension MPFRGoldenCorpusEmitter {
         var lines: [String] = ["    private static let \(op.rawValue)GoldenVectors: [BinaryGoldenVector] = ["]
         for (idx, entry) in entries.enumerated() {
             let item = entry.value
-            let ref = profile.referenceEvaluator(item.a, item.b)
+            let ref = profile.referenceEvaluator((item.a, item.b))
             let comma = idx + 1 == entries.count ? "" : ","
             lines.append("        BinaryGoldenVector(")
             lines.append(
@@ -253,7 +253,7 @@ extension MPFRGoldenCorpusEmitter {
         var lines: [String] = ["    private static let \(op.rawValue)GoldenVectors: [TernaryGoldenVector] = ["]
         for (idx, entry) in entries.enumerated() {
             let item = entry.value
-            let ref = profile.referenceEvaluator(item.first, item.second, item.third)
+            let ref = profile.referenceEvaluator((item.first, item.second, item.third))
             let comma = idx + 1 == entries.count ? "" : ","
             lines.append("        TernaryGoldenVector(")
             lines.append(
