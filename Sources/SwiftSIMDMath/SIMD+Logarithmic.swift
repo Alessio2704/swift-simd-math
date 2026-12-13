@@ -7,8 +7,12 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func log(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let (lnM, expInt) = mantissaLogWithSubnormals(x)
-        return finalizeLogCold(x: x, finiteResult: combineNaturalLog(lnM: lnM, expInt: expInt))
+        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
+        if _slowPath(any(uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
+            return logCold(x)
+        }
+        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
+        return combineNaturalLog(lnM: lnM, expInt: expInt)
     }
 
     /// Evaluates IEEE-754 natural logarithm `ln(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -29,8 +33,12 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func log2(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let (lnM, expInt) = mantissaLogWithSubnormals(x)
-        return finalizeLogCold(x: x, finiteResult: combineLog2(lnM: lnM, expInt: expInt))
+        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
+        if _slowPath(any(uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
+            return log2Cold(x)
+        }
+        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
+        return combineLog2(lnM: lnM, expInt: expInt)
     }
 
     /// Evaluates IEEE-754 base-2 logarithm `log2(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -51,8 +59,12 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func log10(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let (lnM, expInt) = mantissaLogWithSubnormals(x)
-        return finalizeLogCold(x: x, finiteResult: combineLog10(lnM: lnM, expInt: expInt))
+        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
+        if _slowPath(any(uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
+            return log10Cold(x)
+        }
+        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
+        return combineLog10(lnM: lnM, expInt: expInt)
     }
 
     /// Evaluates IEEE-754 base-10 logarithm `log10(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -106,19 +118,47 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func mantissaLogWithSubnormals(_ x: SIMD2<Double>) -> (lnM: SIMD2<Double>, expInt: SIMD2<Double>) {
-        let u = unsafeBitCast(x, to: SIMD2<UInt64>.self)
-        let isSubnormal = (u &- SIMD2<UInt64>(repeating: 1)) .< SIMD2<UInt64>(repeating: 0x000F_FFFF_FFFF_FFFF)
+    static func mantissaLogWithSubnormals(
+        _ x: SIMD2<Double>,
+        uMinus1: SIMD2<UInt64>
+    ) -> (lnM: SIMD2<Double>, expInt: SIMD2<Double>) {
+        let isSubnormal = uMinus1 .< SIMD2<UInt64>(repeating: 0x000F_FFFF_FFFF_FFFF)
         let scaled = x.replacing(with: x * SIMD2<Double>(repeating: 0x1.0p54), where: isSubnormal)
         let expBias = SIMD2<Int64>(repeating: 1023).replacing(
             with: SIMD2<Int64>(repeating: 1077), where: isSubnormal)
         return mantissaLog(scaled, expBias: expBias)
     }
 
-    @inlinable
-    @inline(__always)
-    static func finalizeLogCold(x: SIMD2<Double>, finiteResult: SIMD2<Double>) -> SIMD2<Double> {
+    @usableFromInline
+    @inline(never)
+    static func logCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
+        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
+        return finalizeLogCold(x: x, finiteResult: combineNaturalLog(lnM: lnM, expInt: expInt), uMinus1: uMinus1)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func log2Cold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
+        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
+        return finalizeLogCold(x: x, finiteResult: combineLog2(lnM: lnM, expInt: expInt), uMinus1: uMinus1)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func log10Cold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
+        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
+        return finalizeLogCold(x: x, finiteResult: combineLog10(lnM: lnM, expInt: expInt), uMinus1: uMinus1)
+    }
+
+    @inline(__always)
+    private static func finalizeLogCold(
+        x: SIMD2<Double>,
+        finiteResult: SIMD2<Double>,
+        uMinus1: SIMD2<UInt64>
+    ) -> SIMD2<Double> {
         let isNotPosFinite = uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF)
         var special = x + x
         special = special.replacing(with: SIMD2<Double>(repeating: -.infinity), where: x .== .zero)

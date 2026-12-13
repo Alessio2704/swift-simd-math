@@ -450,7 +450,12 @@ extension SIMDMath {
 
         let q = (x * invHalfPi).rounded(.toNearestOrAwayFromZero)
         let r = x.addingProduct(-q, halfPi1).addingProduct(-q, halfPi2).addingProduct(-q, halfPi3)
+        return evaluateReducedTan(r: r, q: q)
+    }
 
+    @inlinable
+    @inline(__always)
+    static func evaluateReducedTan(r: SIMD2<Double>, q: SIMD2<Double>) -> SIMD2<Double> {
         let u = r * r
         let u2 = u * u
         let u4 = u2 * u2
@@ -484,57 +489,10 @@ extension SIMDMath {
     @inline(never)
     static func tanCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let isFast = (absBits &- SIMD2<UInt64>(repeating: 1)) .< SIMD2<UInt64>(repeating: 0x419F_FFFF_FFFF_FFFF)
-        var out = tanFast(x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast))
-        for lane in 0..<2 where !isFast[lane] {
-            out[lane] = tanColdScalar(x[lane])
-        }
-        return out
-    }
-
-    private static func tanColdScalar(_ x: Double) -> Double {
-        if x == 0.0 {
-            return x
-        }
-        if !x.isFinite {
-            return x - x
-        }
-        let (r, rLo, q) = payneHanekReduceHiLo(x)
-        let r2 = r * r
-        var ps = -7.58669711770691831e-13
-        ps = (1.60585316189861469e-10).addingProduct(r2, ps)
-        ps = (-2.50521062324475780e-08).addingProduct(r2, ps)
-        ps = (2.75573192193391672e-06).addingProduct(r2, ps)
-        ps = (-1.98412698412650653e-04).addingProduct(r2, ps)
-        ps = (8.33333333333333148e-03).addingProduct(r2, ps)
-        ps = (-1.66666666666666657e-01).addingProduct(r2, ps)
-        let sinTerm = (r * r2) * ps
-        let sHi0 = r + sinTerm
-        let sLo0 = (r - sHi0) + sinTerm
-
-        var pc = -1.13679986540224937e-11
-        pc = (2.08758867380470521e-09).addingProduct(r2, pc)
-        pc = (-2.75573155663418950e-07).addingProduct(r2, pc)
-        pc = (2.48015872936934593e-05).addingProduct(r2, pc)
-        pc = (-1.38888888888807752e-03).addingProduct(r2, pc)
-        pc = (4.16666666666666366e-02).addingProduct(r2, pc)
-        pc = (-5.00000000000000000e-01).addingProduct(r2, pc)
-        let cosTerm = r2 * pc
-        let cHi0 = 1.0 + cosTerm
-        let cLo0 = (1.0 - cHi0) + cosTerm
-
-        let sLo = sLo0.addingProduct(rLo, cHi0)
-        let sHi = sHi0 + sLo
-        let sRem = (sHi0 - sHi) + sLo
-
-        let cLo = cLo0.addingProduct(-rLo, sHi0)
-        let cHi = cHi0 + cLo
-        let cRem = (cHi0 - cHi) + cLo
-
-        let (numHi, numLo, denHi, denLo) =
-            (q & 1) == 0 ? (sHi, sRem, cHi, cRem) : (-cHi, -cRem, sHi, sRem)
-        let quotient = numHi / denHi
-        let residual = numHi.addingProduct(-quotient, denHi) + numLo.addingProduct(-quotient, denLo)
-        return quotient + residual / denHi
+        let (rHi, rLo, q) = reduceTrigCold(x, absBits: absBits)
+        let t = evaluateReducedTan(r: rHi, q: q)
+        var out = t.addingProduct(rLo, SIMD2<Double>(repeating: 1.0).addingProduct(t, t))
+        out = out.replacing(with: x, where: x .== .zero)
+        return out.replacing(with: x - x, where: absBits .>= SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000))
     }
 }

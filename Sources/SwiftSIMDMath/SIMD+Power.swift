@@ -18,8 +18,6 @@ extension SIMDMath {
     // MARK: - Public Power API
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD2<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
     public static func pow(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
         let uX = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         if _slowPath(
@@ -34,22 +32,23 @@ extension SIMDMath {
         let pHi = y * log2Hi
         let absP = unsafeBitCast(pHi, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF)
         if _slowPath(any(absP .>= SIMD2<UInt64>(repeating: 0x408F_E800_0000_0000))) {
-            return powCold(x, y)
+            let absYBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF)
+            if _slowPath(any(absYBits .>= SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000))) {
+                return powCold(x, y)
+            }
+            let pLo = (-pHi).addingProduct(y, log2Hi).addingProduct(y, log2Lo)
+            return exp2SplitScaleOutOfLine(hi: pHi, lo: pLo)
         }
         let pLo = (-pHi).addingProduct(y, log2Hi).addingProduct(y, log2Lo)
         return exp2TableFast(hi: pHi, lo: pLo)
     }
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD4<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
     public static func pow(_ x: SIMD4<Double>, _ y: SIMD4<Double>) -> SIMD4<Double> {
         SIMD4<Double>(lowHalf: pow(x.lowHalf, y.lowHalf), highHalf: pow(x.highHalf, y.highHalf))
     }
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD8<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
     public static func pow(_ x: SIMD8<Double>, _ y: SIMD8<Double>) -> SIMD8<Double> {
         SIMD8<Double>(lowHalf: pow(x.lowHalf, y.lowHalf), highHalf: pow(x.highHalf, y.highHalf))
     }
@@ -134,18 +133,13 @@ extension SIMDMath {
         return unsafeBitCast(unsafeBitCast(base, to: SIMD2<UInt64>.self) &+ kShift, to: SIMD2<Double>.self)
     }
 
-    @usableFromInline
     @inline(never)
-    static func powCold(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
-        let absX = abs(x)
-        let absY = abs(y)
-        let isNaN = (x .!= x) .| (y .!= y)
-        let isZeroY = y .== .zero
-        let isOneX = x .== SIMD2<Double>(repeating: 1.0)
-        let isNegOneX = x .== SIMD2<Double>(repeating: -1.0)
-        let isZeroX = x .== .zero
-        let isInfX = absX .== SIMD2<Double>(repeating: .infinity)
-        let isInfY = absY .== SIMD2<Double>(repeating: .infinity)
+    private static func powCold(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
+        let xAbsBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let yAbsBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
+        let absX = unsafeBitCast(xAbsBits, to: SIMD2<Double>.self)
+        let absY = unsafeBitCast(yAbsBits, to: SIMD2<Double>.self)
+        let isInfY = yAbsBits .== SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000)
         let isNegX = (unsafeBitCast(x, to: SIMD2<UInt64>.self) &>> 63) .!= .zero
 
         let isIntY = (.!isInfY) .& (y .== y.rounded(.towardZero))
@@ -158,35 +152,53 @@ extension SIMDMath {
         var result = flipSignBit(mag, where: isNegX .& isOddIntY)
         result = result.replacing(with: SIMD2<Double>(repeating: .nan), where: isNegX .& (.!isIntY))
 
-        let infYPos = SIMD2<Double>(repeating: .infinity)
-        let zeroPos = SIMD2<Double>.zero
-        let gtOne = absX .> SIMD2<Double>(repeating: 1.0)
-        let yPos = y .> .zero
+        let oneU = SIMD2<UInt64>(repeating: 1)
+        let nonZeroFiniteLimit = SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF)
+        let oneBits = SIMD2<UInt64>(repeating: 0x3FF0_0000_0000_0000)
+        let hasSpecial =
+            ((xAbsBits &- oneU) .>= nonZeroFiniteLimit)
+            .| ((yAbsBits &- oneU) .>= nonZeroFiniteLimit)
+            .| (xAbsBits .== oneBits)
+        if _slowPath(any(hasSpecial)) {
+            let isNaN = (x .!= x) .| (y .!= y)
+            let isZeroY = y .== .zero
+            let isOneX = x .== SIMD2<Double>(repeating: 1.0)
+            let isNegOneX = x .== SIMD2<Double>(repeating: -1.0)
+            let isZeroX = x .== .zero
+            let isInfX = absX .== SIMD2<Double>(repeating: .infinity)
+            let infYPos = SIMD2<Double>(repeating: .infinity)
+            let zeroPos = SIMD2<Double>.zero
+            let gtOne = absX .> SIMD2<Double>(repeating: 1.0)
+            let yPos = y .> .zero
 
-        let yPosInfRes = zeroPos.replacing(with: infYPos, where: gtOne)
-        let yNegInfRes = infYPos.replacing(with: zeroPos, where: gtOne)
-        result = result.replacing(with: yPosInfRes, where: isInfY .& yPos)
-        result = result.replacing(with: yNegInfRes, where: isInfY .& (.!yPos))
-        result = result.replacing(with: SIMD2<Double>(repeating: 1.0), where: isNegOneX .& isInfY)
+            let yPosInfRes = zeroPos.replacing(with: infYPos, where: gtOne)
+            let yNegInfRes = infYPos.replacing(with: zeroPos, where: gtOne)
+            result = result.replacing(with: yPosInfRes, where: isInfY .& yPos)
+            result = result.replacing(with: yNegInfRes, where: isInfY .& (.!yPos))
+            result = result.replacing(with: SIMD2<Double>(repeating: 1.0), where: isNegOneX .& isInfY)
 
-        let zeroXRes = flipSignBit(zeroPos.replacing(with: infYPos, where: .!yPos), where: isNegX .& isOddIntY)
-        result = result.replacing(with: zeroXRes, where: isZeroX .& (.!isInfY))
+            let zeroXRes = flipSignBit(zeroPos.replacing(with: infYPos, where: .!yPos), where: isNegX .& isOddIntY)
+            result = result.replacing(with: zeroXRes, where: isZeroX .& (.!isInfY))
 
-        let infXRes = flipSignBit(zeroPos.replacing(with: infYPos, where: yPos), where: isNegX .& isOddIntY)
-        result = result.replacing(with: infXRes, where: isInfX .& (.!isInfY))
+            let infXRes = flipSignBit(zeroPos.replacing(with: infYPos, where: yPos), where: isNegX .& isOddIntY)
+            result = result.replacing(with: infXRes, where: isInfX .& (.!isInfY))
 
-        let xAbsBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let yAbsBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
-        let infBits = SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000)
-        let qNaNBit = SIMD2<UInt64>(repeating: 0x0008_0000_0000_0000)
-        let isSignalingNaN =
-            ((xAbsBits .> infBits) .& ((xAbsBits & qNaNBit) .== .zero))
-            .| ((yAbsBits .> infBits) .& ((yAbsBits & qNaNBit) .== .zero))
+            let infBits = SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000)
+            let qNaNBit = SIMD2<UInt64>(repeating: 0x0008_0000_0000_0000)
+            let isSignalingNaN =
+                ((xAbsBits .> infBits) .& ((xAbsBits & qNaNBit) .== .zero))
+                .| ((yAbsBits .> infBits) .& ((yAbsBits & qNaNBit) .== .zero))
 
-        result = result.replacing(with: x + y, where: isNaN)
-        result = result.replacing(with: SIMD2<Double>(repeating: 1.0), where: isOneX .| isZeroY)
-        result = result.replacing(with: x + y, where: isSignalingNaN)
+            result = result.replacing(with: x + y, where: isNaN)
+            result = result.replacing(with: SIMD2<Double>(repeating: 1.0), where: isOneX .| isZeroY)
+            result = result.replacing(with: x + y, where: isSignalingNaN)
+        }
         return result
+    }
+
+    @inline(never)
+    private static func exp2SplitScaleOutOfLine(hi: SIMD2<Double>, lo: SIMD2<Double>) -> SIMD2<Double> {
+        exp2SplitScale(hi: hi, lo: lo)
     }
 
     // MARK: - Vectorized Subnormal Log2 + Split-Scale Exp2 Helpers
@@ -217,12 +229,12 @@ extension SIMDMath {
 
         let safeHi = hi.replacing(with: 0.0, where: isSpecial)
         let safeLo = lo.replacing(with: 0.0, where: isSpecial)
-        let n = (safeHi * 128.0).rounded(.toNearestOrAwayFromZero)
+        let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
+        let shifted = magic.addingProduct(safeHi, SIMD2<Double>(repeating: 128.0))
+        let n = shifted - magic
         let f = safeHi.addingProduct(-n, SIMD2<Double>(repeating: 1.0 / 128.0)) + safeLo
         let poly = exp2PolyMinusOne(f)
-        let nInt =
-            unsafeBitCast(n + SIMD2<Double>(repeating: 6_755_399_441_055_744.0), to: SIMD2<Int64>.self)
-            &- 0x4338_0000_0000_0000
+        let nInt = unsafeBitCast(shifted, to: SIMD2<Int64>.self) &- 0x4338_0000_0000_0000
         let j = nInt & 127
         let k = nInt &>> 7
         let k1 = k &>> 1

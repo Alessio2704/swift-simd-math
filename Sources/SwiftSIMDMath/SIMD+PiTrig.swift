@@ -105,11 +105,12 @@ extension SIMDMath {
         let den = d.replacing(with: fp, where: isOdd)
         let out = num / den
 
-        let isExact = f .== .zero
         let xSign = unsafeBitCast(x, to: SIMD2<UInt64>.self) & signMask
-        let zeroVal = unsafeBitCast(xSign ^ qSign, to: SIMD2<Double>.self)
-        let infVal = unsafeBitCast(SIMD2<UInt64>(repeating: 0x7FF0_0000_0000_0000) ^ qSign, to: SIMD2<Double>.self)
-        return out.replacing(with: zeroVal.replacing(with: infVal, where: isOdd), where: isExact)
+        let isOddBits = unsafeBitCast(isOdd, to: SIMD2<UInt64>.self)
+        let exactSign = qSign ^ (xSign & ~isOddBits)
+        let isExactSign = unsafeBitCast(f .== .zero, to: SIMD2<UInt64>.self) & signMask
+        let outBits = unsafeBitCast(out, to: SIMD2<UInt64>.self)
+        return unsafeBitCast((outBits & ~isExactSign) | (exactSign & isExactSign), to: SIMD2<Double>.self)
     }
 
     /// Evaluates IEEE-754 `tan(pi * x)` on `SIMD4<Double>` (`<= 2 ULP`).

@@ -89,20 +89,20 @@ extension SIMDMath {
         let num = lo.replacing(with: lo - hi, where: useShift)
         let den = hi.replacing(with: lo + hi, where: useShift)
         let poly = atanReducedPoly(num / den)
-        let signedPoly = poly.replacing(with: -poly, where: swap .!= xNeg)
+        let signMask = SIMD2<UInt64>(repeating: 0x8000_0000_0000_0000)
+        let flipPoly = unsafeBitCast(swap .!= xNeg, to: SIMD2<UInt64>.self) & signMask
+        let signedPoly = unsafeBitCast(unsafeBitCast(poly, to: SIMD2<UInt64>.self) ^ flipPoly, to: SIMD2<Double>.self)
 
-        var offHi = SIMD2<Double>.zero.replacing(with: SIMD2<Double>(repeating: 3.14159265358979312e+00), where: xNeg)
-        var offLo = SIMD2<Double>.zero.replacing(with: SIMD2<Double>(repeating: 1.22464679914735321e-16), where: xNeg)
-        offHi = offHi.replacing(with: SIMD2<Double>(repeating: 1.57079632679489656e+00), where: swap)
-        offLo = offLo.replacing(with: SIMD2<Double>(repeating: 6.12323399573676604e-17), where: swap)
-        let shiftHi = SIMD2<Double>(repeating: 7.85398163397448279e-01)
-            .replacing(with: SIMD2<Double>(repeating: 2.35619449019234484e+00), where: xNeg)
-        let shiftLo = SIMD2<Double>(repeating: 3.06161699786838302e-17)
-            .replacing(with: SIMD2<Double>(repeating: 9.18485099360514844e-17), where: xNeg)
-        offHi = offHi.replacing(with: shiftHi, where: useShift)
-        offLo = offLo.replacing(with: shiftLo, where: useShift)
-
-        let mag = offHi + (signedPoly + offLo)
+        let qBase = SIMD2<Double>.zero
+            .replacing(with: SIMD2<Double>(repeating: 4.0), where: xNeg)
+            .replacing(with: SIMD2<Double>(repeating: 2.0), where: swap)
+        let qShift = SIMD2<Double>(repeating: 1.0)
+            .replacing(with: SIMD2<Double>(repeating: 3.0), where: xNeg)
+        let q = qBase.replacing(with: qShift, where: useShift)
+        let mag =
+            signedPoly
+            .addingProduct(q, SIMD2<Double>(repeating: 3.06161699786838302e-17))
+            .addingProduct(q, SIMD2<Double>(repeating: 7.85398163397448279e-01))
         return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | ySign, to: SIMD2<Double>.self)
     }
 

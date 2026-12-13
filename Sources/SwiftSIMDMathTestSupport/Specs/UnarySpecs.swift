@@ -172,7 +172,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        coldPathContract: .nonFiniteOrOverflowOnly,
         boundaryAnchors: [
             Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, 0.7071067811865476,
             1.0.nextDown, 1.0, 1.4142135623730951, 2.0, 10.0
@@ -184,7 +184,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        coldPathContract: .nonFiniteOrOverflowOnly,
         boundaryAnchors: [
             Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, 1.0.nextDown, 1.0, 2.0, 0x1.0p500
         ],
@@ -195,7 +195,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        coldPathContract: .nonFiniteOrOverflowOnly,
         boundaryAnchors: [
             Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.1, 1.0.nextDown, 1.0, 10.0, 1.0e100
         ],
