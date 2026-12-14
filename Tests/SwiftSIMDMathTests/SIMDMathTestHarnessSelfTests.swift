@@ -93,15 +93,6 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(!ExpectedIEEE754Result.anyFinite.matches(.nan))
         #expect(ExpectedIEEE754Result.anySubnormal.matches(sub))
         #expect(!ExpectedIEEE754Result.anySubnormal.matches(1.0))
-
-        #expect(ExpectedIEEE754Result.nan.isNonFinite)
-        #expect(ExpectedIEEE754Result.positiveInfinity.isNonFinite)
-        #expect(ExpectedIEEE754Result.negativeInfinity.isNonFinite)
-        #expect(ExpectedIEEE754Result.exact(.infinity).isNonFinite)
-        #expect(!ExpectedIEEE754Result.anyFinite.isNonFinite)
-        #expect(!ExpectedIEEE754Result.exact(1.0).isNonFinite)
-        #expect(DualExpectedResult(first: .nan, second: .anyFinite).hasNonFinite)
-        #expect(!DualExpectedResult(first: .positiveZero, second: .exact(1.0)).hasNonFinite)
     }
 
     @Test("Catalog parser strips comments, classifies all categories, and catches missing/unknown widths & arities")

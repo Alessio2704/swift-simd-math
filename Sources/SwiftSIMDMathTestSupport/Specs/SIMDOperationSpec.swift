@@ -201,14 +201,6 @@ public enum ExpectedIEEE754Result: Sendable {
             return actual.isSubnormal
         }
     }
-
-    public var isNonFinite: Bool {
-        switch self {
-        case .exact(let expected): !expected.isFinite
-        case .positiveInfinity, .negativeInfinity, .nan: true
-        case .finite, .positiveZero, .negativeZero, .subnormal, .anyFinite, .anySubnormal: false
-        }
-    }
 }
 
 // MARK: - Dual Output Expected Result & Generic IEEE-754 Spec Container
@@ -221,8 +213,6 @@ public struct DualExpectedResult: Sendable {
         self.first = first
         self.second = second
     }
-
-    public var hasNonFinite: Bool { first.isNonFinite || second.isNonFinite }
 }
 
 /// Generic IEEE-754 special-value class matrix container parameterized by input and expected-result types.
