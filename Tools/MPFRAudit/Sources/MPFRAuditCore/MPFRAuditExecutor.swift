@@ -360,10 +360,18 @@ package enum DualAuditOutput: MPFRAuditOutputKind {
     }
 
     @inline(__always)
-    package static func inNearZeroWindow(expected _: Scalar, threshold _: Double) -> Bool { false }
+    package static func inNearZeroWindow(expected: Scalar, threshold: Double) -> Bool {
+        SingleAuditOutput.inNearZeroWindow(expected: expected.first, threshold: threshold)
+            || SingleAuditOutput.inNearZeroWindow(expected: expected.second, threshold: threshold)
+    }
 
     @inline(__always)
-    package static func absError(actual _: Scalar, expected _: Scalar) -> Double { 0.0 }
+    package static func absError(actual: Scalar, expected: Scalar) -> Double {
+        Swift.max(
+            SingleAuditOutput.absError(actual: actual.first, expected: expected.first),
+            SingleAuditOutput.absError(actual: actual.second, expected: expected.second)
+        )
+    }
 }
 
 // MARK: - Parallel Multi-Width SIMD2 / SIMD4 / SIMD8 MPFR Audit Executor
