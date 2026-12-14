@@ -18,6 +18,8 @@ extension SIMDMath {
     // MARK: - Public Power API
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD2<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
     public static func pow(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
         let uX = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         if _slowPath(
@@ -44,11 +46,15 @@ extension SIMDMath {
     }
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD4<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
     public static func pow(_ x: SIMD4<Double>, _ y: SIMD4<Double>) -> SIMD4<Double> {
         SIMD4<Double>(lowHalf: pow(x.lowHalf, y.lowHalf), highHalf: pow(x.highHalf, y.highHalf))
     }
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD8<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
     public static func pow(_ x: SIMD8<Double>, _ y: SIMD8<Double>) -> SIMD8<Double> {
         SIMD8<Double>(lowHalf: pow(x.lowHalf, y.lowHalf), highHalf: pow(x.highHalf, y.highHalf))
     }
@@ -133,8 +139,9 @@ extension SIMDMath {
         return unsafeBitCast(unsafeBitCast(base, to: SIMD2<UInt64>.self) &+ kShift, to: SIMD2<Double>.self)
     }
 
+    @usableFromInline
     @inline(never)
-    private static func powCold(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
+    static func powCold(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
         let xAbsBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
         let yAbsBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
         let absX = unsafeBitCast(xAbsBits, to: SIMD2<Double>.self)
@@ -196,8 +203,9 @@ extension SIMDMath {
         return result
     }
 
+    @usableFromInline
     @inline(never)
-    private static func exp2SplitScaleOutOfLine(hi: SIMD2<Double>, lo: SIMD2<Double>) -> SIMD2<Double> {
+    static func exp2SplitScaleOutOfLine(hi: SIMD2<Double>, lo: SIMD2<Double>) -> SIMD2<Double> {
         exp2SplitScale(hi: hi, lo: lo)
     }
 
