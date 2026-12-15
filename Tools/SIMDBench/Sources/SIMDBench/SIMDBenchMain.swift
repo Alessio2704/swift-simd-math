@@ -14,7 +14,6 @@ enum SIMDBenchMain {
     static func main() {
         let args = CommandLine.arguments
         let benchMode: SIMDBenchMode = args.contains("--divergent") ? .divergent : .coherent
-        let enforceThreshold = !args.contains("--no-fail")
         let isCI = ProcessInfo.processInfo.environment["CI"] != nil
         #if os(Linux)
             var minRatio = 0.70
@@ -23,10 +22,6 @@ enum SIMDBenchMain {
         #endif
         if let idx = args.firstIndex(of: "--min-ratio"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
             minRatio = parsed
-        }
-        var retryBelow = minRatio
-        if let idx = args.firstIndex(of: "--retry-below"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
-            retryBelow = parsed
         }
 
         let startNs = DispatchTime.now().uptimeNanoseconds
@@ -54,11 +49,7 @@ enum SIMDBenchMain {
 
         for width in SIMDVectorWidth.allCases {
             print("\n--- Width: \(width.swiftTypeName) ---")
-            let outcomes = SIMDBenchRunner.runAll(
-                mode: benchMode,
-                width: width,
-                retryBelowRatio: retryBelow
-            )
+            let outcomes = SIMDBenchRunner.runAll(mode: benchMode, width: width)
             var widthPass = 0
             for item in outcomes {
                 let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio)
@@ -99,13 +90,11 @@ enum SIMDBenchMain {
         )
         if !failLabels.isEmpty {
             print("Below threshold: \(failLabels.joined(separator: ", "))")
-            if enforceThreshold {
-                #if canImport(Darwin)
-                    Darwin.exit(1)
-                #elseif canImport(Glibc)
-                    Glibc.exit(1)
-                #endif
-            }
+            #if canImport(Darwin)
+                Darwin.exit(1)
+            #elseif canImport(Glibc)
+                Glibc.exit(1)
+            #endif
         }
     }
 

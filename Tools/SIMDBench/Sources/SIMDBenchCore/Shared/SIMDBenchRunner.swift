@@ -5,6 +5,11 @@ public enum SIMDBenchRunner: Sendable {
     private static let targetTrialSeconds = 0.020
     private static let minCalibratedIters = 50_000
     private static let maxCalibratedIters = 20_000_000
+    #if os(Linux)
+        private static let retryBelowRatio = 0.70
+    #else
+        private static let retryBelowRatio = 0.90
+    #endif
 
     @inline(never)
     private static func medianTimingPair(
@@ -126,24 +131,12 @@ extension SIMDBenchDoubleVector {
 struct SIMDBenchRunConfig {
     let operationName: String
     let mode: SIMDBenchMode
-    let retryBelowRatio: Double
-
-    init(
-        _ operationName: String,
-        mode: SIMDBenchMode,
-        retryBelowRatio: Double = 0.0
-    ) {
-        self.operationName = operationName
-        self.mode = mode
-        self.retryBelowRatio = retryBelowRatio
-    }
 }
 
 extension SIMDBenchRunner {
     public static func runAll(
         mode: SIMDBenchMode = .coherent,
-        width: SIMDVectorWidth = .lanes8,
-        retryBelowRatio: Double = 0.0
+        width: SIMDVectorWidth = .lanes8
     ) -> [SIMDBenchmarkOutcome] {
         var outcomes: [SIMDBenchmarkOutcome] = []
         outcomes.reserveCapacity(SIMDOperationCategory.totalOperationCount)
@@ -151,34 +144,22 @@ extension SIMDBenchRunner {
             switch category {
             case .unary:
                 for op in SIMDUnaryOperation.allCases {
-                    outcomes.append(
-                        Self.runUnaryBenchmark(
-                            op, width: width, mode: mode, retryBelowRatio: retryBelowRatio
-                        ))
+                    outcomes.append(Self.runUnaryBenchmark(op, width: width, mode: mode))
                 }
 
             case .binary:
                 for op in SIMDBinaryOperation.allCases {
-                    outcomes.append(
-                        Self.runBinaryBenchmark(
-                            op, width: width, mode: mode, retryBelowRatio: retryBelowRatio
-                        ))
+                    outcomes.append(Self.runBinaryBenchmark(op, width: width, mode: mode))
                 }
 
             case .ternary:
                 for op in SIMDTernaryOperation.allCases {
-                    outcomes.append(
-                        Self.runTernaryBenchmark(
-                            op, width: width, mode: mode, retryBelowRatio: retryBelowRatio
-                        ))
+                    outcomes.append(Self.runTernaryBenchmark(op, width: width, mode: mode))
                 }
 
             case .dualUnary:
                 for op in SIMDDualUnaryOperation.allCases {
-                    outcomes.append(
-                        Self.runDualUnaryBenchmark(
-                            op, width: width, mode: mode, retryBelowRatio: retryBelowRatio
-                        ))
+                    outcomes.append(Self.runDualUnaryBenchmark(op, width: width, mode: mode))
                 }
             }
         }
@@ -242,7 +223,7 @@ extension SIMDBenchRunner {
         }
 
         let firstOutcome = executeTrials()
-        if config.retryBelowRatio > 0.0, firstOutcome.ratio < config.retryBelowRatio {
+        if firstOutcome.ratio < Self.retryBelowRatio {
             return executeTrials()
         }
         return firstOutcome
@@ -425,10 +406,9 @@ extension SIMDBenchRunner {
     public static func runUnaryBenchmark(
         _ op: SIMDUnaryOperation,
         width: SIMDVectorWidth = .lanes8,
-        mode: SIMDBenchMode = .coherent,
-        retryBelowRatio: Double = 0.0
+        mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {
-        let config = SIMDBenchRunConfig(op.rawValue, mode: mode, retryBelowRatio: retryBelowRatio)
+        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode)
         return switch width {
         case .lanes2: Self.runUnary(op, config: config, vectorType: SIMD2<Double>.self)
         case .lanes4: Self.runUnary(op, config: config, vectorType: SIMD4<Double>.self)
@@ -495,10 +475,9 @@ extension SIMDBenchRunner {
     public static func runBinaryBenchmark(
         _ op: SIMDBinaryOperation,
         width: SIMDVectorWidth = .lanes8,
-        mode: SIMDBenchMode = .coherent,
-        retryBelowRatio: Double = 0.0
+        mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {
-        let config = SIMDBenchRunConfig(op.rawValue, mode: mode, retryBelowRatio: retryBelowRatio)
+        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode)
         return switch width {
         case .lanes2: Self.runBinary(op, config: config, vectorType: SIMD2<Double>.self)
         case .lanes4: Self.runBinary(op, config: config, vectorType: SIMD4<Double>.self)
@@ -543,10 +522,9 @@ extension SIMDBenchRunner {
     public static func runDualUnaryBenchmark(
         _ op: SIMDDualUnaryOperation,
         width: SIMDVectorWidth = .lanes8,
-        mode: SIMDBenchMode = .coherent,
-        retryBelowRatio: Double = 0.0
+        mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {
-        let config = SIMDBenchRunConfig(op.rawValue, mode: mode, retryBelowRatio: retryBelowRatio)
+        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode)
         return switch width {
         case .lanes2: Self.runDualUnary(op, config: config, vectorType: SIMD2<Double>.self)
         case .lanes4: Self.runDualUnary(op, config: config, vectorType: SIMD4<Double>.self)
@@ -585,10 +563,9 @@ extension SIMDBenchRunner {
     public static func runTernaryBenchmark(
         _ op: SIMDTernaryOperation,
         width: SIMDVectorWidth = .lanes8,
-        mode: SIMDBenchMode = .coherent,
-        retryBelowRatio: Double = 0.0
+        mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {
-        let config = SIMDBenchRunConfig(op.rawValue, mode: mode, retryBelowRatio: retryBelowRatio)
+        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode)
         return switch width {
         case .lanes2: Self.runTernary(op, config: config, vectorType: SIMD2<Double>.self)
         case .lanes4: Self.runTernary(op, config: config, vectorType: SIMD4<Double>.self)

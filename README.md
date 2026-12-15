@@ -228,8 +228,8 @@ swift run -c release --package-path Tools/SIMDBench SIMDBench
 # Run divergent multi-regime 1,024-vector benchmark (mixed branches & cold paths)
 swift run -c release --package-path Tools/SIMDBench SIMDBench --divergent
 
-# Custom ratio threshold / report-only mode
-swift run -c release --package-path Tools/SIMDBench SIMDBench --min-ratio 0.90 --no-fail
+# Custom ratio threshold
+swift run -c release --package-path Tools/SIMDBench SIMDBench --min-ratio 0.90
 ```
 
 ## License
