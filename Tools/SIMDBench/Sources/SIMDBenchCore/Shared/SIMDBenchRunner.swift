@@ -80,7 +80,6 @@ struct SIMDBenchBaseline<Output: SIMDBenchOutput> {
 
 protocol SIMDBenchDoubleVector: SIMD, SIMDBenchOutput where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { get }
-    static func fromSIMD8(_ vector: SIMD8<Double>) -> Self
     static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self]
     func zeroPaddedToSIMD8() -> SIMD8<Double>
     static func applyUnary<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type, to input: Self) -> Self
@@ -340,17 +339,11 @@ extension SIMDBenchRunner {
     }
 }
 
-extension SIMDBenchDoubleVector {
-    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] {
-        eightLaneTable.map { fromSIMD8($0) }
-    }
-}
-
 extension SIMD2: SIMDBenchOutput where Scalar == Double {}
 
 extension SIMD2: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes2 }
-    static func fromSIMD8(_ vector: SIMD8<Double>) -> Self { vector.lowHalf.lowHalf }
+    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] { eightLaneTable.map(\.lowHalf.lowHalf) }
     func zeroPaddedToSIMD8() -> SIMD8<Double> {
         SIMD8(lowHalf: SIMD4(lowHalf: self, highHalf: .zero), highHalf: .zero)
     }
@@ -378,7 +371,7 @@ extension SIMD4: SIMDBenchOutput where Scalar == Double {}
 
 extension SIMD4: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes4 }
-    static func fromSIMD8(_ vector: SIMD8<Double>) -> Self { vector.lowHalf }
+    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] { eightLaneTable.map(\.lowHalf) }
     func zeroPaddedToSIMD8() -> SIMD8<Double> { SIMD8(lowHalf: self, highHalf: .zero) }
     @inline(__always)
     static func applyUnary<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type, to input: Self) -> Self {
@@ -404,7 +397,6 @@ extension SIMD8: SIMDBenchOutput where Scalar == Double {}
 
 extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
     static var benchWidth: SIMDVectorWidth { .lanes8 }
-    static func fromSIMD8(_ vector: SIMD8<Double>) -> Self { vector }
     static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] { eightLaneTable }
     func zeroPaddedToSIMD8() -> SIMD8<Double> { self }
     @inline(__always)
