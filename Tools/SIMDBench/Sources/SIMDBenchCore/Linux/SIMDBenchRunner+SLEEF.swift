@@ -17,70 +17,70 @@
     ) -> Void
 
     extension SIMDBenchRunner {
-        static func makeUnaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
-            _ op: SIMDUnaryOperation, inputs: [Vector]
-        ) -> SIMDBenchBaselinePlan<Vector> {
+        static func unaryBaseline<Vector: SIMDBenchDoubleVector>(
+            for op: SIMDUnaryOperation, inputs: [Vector]
+        ) -> SIMDBenchBaseline<Vector> {
             let flattenedInputs = Vector.flatten(inputs)
-            func makePlan(
-                baseline: SIMDBaselineKind = .sleef,
+            func makeBaseline(
+                kind: SIMDBaselineKind = .sleef,
                 bridgeLoop: @escaping SLEEFUnaryBridgeLoop
-            ) -> SIMDBenchBaselinePlan<Vector> {
-                Self.sleefUnaryBaselinePlan(
-                    baseline: baseline,
+            ) -> SIMDBenchBaseline<Vector> {
+                Self.sleefUnaryBaseline(
+                    kind: kind,
                     flattenedInputs: flattenedInputs,
                     bridgeLoop: bridgeLoop,
                     vectorType: Vector.self
                 )
             }
             return switch op {
-            case .exp: makePlan(bridgeLoop: sleef_bench_buf_exp)
-            case .exp2: makePlan(bridgeLoop: sleef_bench_buf_exp2)
-            case .exp10: makePlan(bridgeLoop: sleef_bench_buf_exp10)
-            case .expm1: makePlan(bridgeLoop: sleef_bench_buf_expm1)
-            case .log: makePlan(bridgeLoop: sleef_bench_buf_log)
-            case .log2: makePlan(bridgeLoop: sleef_bench_buf_log2)
-            case .log10: makePlan(bridgeLoop: sleef_bench_buf_log10)
-            case .log1p: makePlan(bridgeLoop: sleef_bench_buf_log1p)
-            case .sin: makePlan(bridgeLoop: sleef_bench_buf_sin)
-            case .cos: makePlan(bridgeLoop: sleef_bench_buf_cos)
-            case .tan: makePlan(bridgeLoop: sleef_bench_buf_tan)
-            case .asin: makePlan(bridgeLoop: sleef_bench_buf_asin)
-            case .acos: makePlan(bridgeLoop: sleef_bench_buf_acos)
-            case .atan: makePlan(bridgeLoop: sleef_bench_buf_atan)
-            case .sinpi: makePlan(bridgeLoop: sleef_bench_buf_sinpi)
-            case .cospi: makePlan(bridgeLoop: sleef_bench_buf_cospi)
-            case .tanpi: makePlan(bridgeLoop: sleef_bench_buf_tanpi)
-            case .abs: makePlan(bridgeLoop: sleef_bench_buf_abs)
-            case .cbrt: makePlan(bridgeLoop: sleef_bench_buf_cbrt)
-            case .sign: makePlan(baseline: .neon, bridgeLoop: sleef_bench_buf_sign)
-            case .fract: makePlan(baseline: .neon, bridgeLoop: sleef_bench_buf_fract)
-            case .sinh: makePlan(bridgeLoop: sleef_bench_buf_sinh)
-            case .cosh: makePlan(bridgeLoop: sleef_bench_buf_cosh)
-            case .tanh: makePlan(bridgeLoop: sleef_bench_buf_tanh)
-            case .asinh: makePlan(bridgeLoop: sleef_bench_buf_asinh)
-            case .acosh: makePlan(bridgeLoop: sleef_bench_buf_acosh)
-            case .atanh: makePlan(bridgeLoop: sleef_bench_buf_atanh)
-            case .erf: makePlan(bridgeLoop: sleef_bench_buf_erf)
-            case .erfc: makePlan(bridgeLoop: sleef_bench_buf_erfc)
-            case .tgamma: makePlan(bridgeLoop: sleef_bench_buf_tgamma)
-            case .lgamma: makePlan(bridgeLoop: sleef_bench_buf_lgamma)
+            case .exp: makeBaseline(bridgeLoop: sleef_bench_buf_exp)
+            case .exp2: makeBaseline(bridgeLoop: sleef_bench_buf_exp2)
+            case .exp10: makeBaseline(bridgeLoop: sleef_bench_buf_exp10)
+            case .expm1: makeBaseline(bridgeLoop: sleef_bench_buf_expm1)
+            case .log: makeBaseline(bridgeLoop: sleef_bench_buf_log)
+            case .log2: makeBaseline(bridgeLoop: sleef_bench_buf_log2)
+            case .log10: makeBaseline(bridgeLoop: sleef_bench_buf_log10)
+            case .log1p: makeBaseline(bridgeLoop: sleef_bench_buf_log1p)
+            case .sin: makeBaseline(bridgeLoop: sleef_bench_buf_sin)
+            case .cos: makeBaseline(bridgeLoop: sleef_bench_buf_cos)
+            case .tan: makeBaseline(bridgeLoop: sleef_bench_buf_tan)
+            case .asin: makeBaseline(bridgeLoop: sleef_bench_buf_asin)
+            case .acos: makeBaseline(bridgeLoop: sleef_bench_buf_acos)
+            case .atan: makeBaseline(bridgeLoop: sleef_bench_buf_atan)
+            case .sinpi: makeBaseline(bridgeLoop: sleef_bench_buf_sinpi)
+            case .cospi: makeBaseline(bridgeLoop: sleef_bench_buf_cospi)
+            case .tanpi: makeBaseline(bridgeLoop: sleef_bench_buf_tanpi)
+            case .abs: makeBaseline(bridgeLoop: sleef_bench_buf_abs)
+            case .cbrt: makeBaseline(bridgeLoop: sleef_bench_buf_cbrt)
+            case .sign: makeBaseline(kind: .neon, bridgeLoop: sleef_bench_buf_sign)
+            case .fract: makeBaseline(kind: .neon, bridgeLoop: sleef_bench_buf_fract)
+            case .sinh: makeBaseline(bridgeLoop: sleef_bench_buf_sinh)
+            case .cosh: makeBaseline(bridgeLoop: sleef_bench_buf_cosh)
+            case .tanh: makeBaseline(bridgeLoop: sleef_bench_buf_tanh)
+            case .asinh: makeBaseline(bridgeLoop: sleef_bench_buf_asinh)
+            case .acosh: makeBaseline(bridgeLoop: sleef_bench_buf_acosh)
+            case .atanh: makeBaseline(bridgeLoop: sleef_bench_buf_atanh)
+            case .erf: makeBaseline(bridgeLoop: sleef_bench_buf_erf)
+            case .erfc: makeBaseline(bridgeLoop: sleef_bench_buf_erfc)
+            case .tgamma: makeBaseline(bridgeLoop: sleef_bench_buf_tgamma)
+            case .lgamma: makeBaseline(bridgeLoop: sleef_bench_buf_lgamma)
             }
         }
 
-        static func makeDualBaselinePlan<Vector: SIMDBenchDoubleVector>(
-            _ op: SIMDDualUnaryOperation, inputs: [Vector]
-        ) -> SIMDBenchBaselinePlan<SIMDBenchDualOutput<Vector>> {
+        static func dualUnaryBaseline<Vector: SIMDBenchDoubleVector>(
+            for op: SIMDDualUnaryOperation, inputs: [Vector]
+        ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Vector>> {
             let flattenedInputs = Vector.flatten(inputs)
             return switch op {
             case .sincos:
-                Self.sleefDualUnaryBaselinePlan(
+                Self.sleefDualUnaryBaseline(
                     flattenedInputs: flattenedInputs,
                     bridgeLoop: sleef_bench_buf_sincos,
                     vectorType: Vector.self
                 )
 
             case .sincospi:
-                Self.sleefDualUnaryBaselinePlan(
+                Self.sleefDualUnaryBaseline(
                     flattenedInputs: flattenedInputs,
                     bridgeLoop: sleef_bench_buf_sincospi,
                     vectorType: Vector.self
@@ -88,17 +88,17 @@
             }
         }
 
-        static func makeBinaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
-            _ op: SIMDBinaryOperation, lhsInputs: [Vector], rhsInputs: [Vector]
-        ) -> SIMDBenchBaselinePlan<Vector> {
+        static func binaryBaseline<Vector: SIMDBenchDoubleVector>(
+            for op: SIMDBinaryOperation, lhsInputs: [Vector], rhsInputs: [Vector]
+        ) -> SIMDBenchBaseline<Vector> {
             let flattenedLhs = Vector.flatten(lhsInputs)
             let flattenedRhs = Vector.flatten(rhsInputs)
-            func makePlan(
-                baseline: SIMDBaselineKind = .sleef,
+            func makeBaseline(
+                kind: SIMDBaselineKind = .sleef,
                 bridgeLoop: @escaping SLEEFBinaryBridgeLoop
-            ) -> SIMDBenchBaselinePlan<Vector> {
-                Self.sleefBinaryBaselinePlan(
-                    baseline: baseline,
+            ) -> SIMDBenchBaseline<Vector> {
+                Self.sleefBinaryBaseline(
+                    kind: kind,
                     flattenedLhs: flattenedLhs,
                     flattenedRhs: flattenedRhs,
                     bridgeLoop: bridgeLoop,
@@ -106,28 +106,28 @@
                 )
             }
             return switch op {
-            case .pow: makePlan(bridgeLoop: sleef_bench_buf_pow)
-            case .atan2: makePlan(bridgeLoop: sleef_bench_buf_atan2)
-            case .hypot: makePlan(bridgeLoop: sleef_bench_buf_hypot)
-            case .min: makePlan(bridgeLoop: sleef_bench_buf_min)
-            case .max: makePlan(bridgeLoop: sleef_bench_buf_max)
-            case .minimum: makePlan(baseline: .neon, bridgeLoop: sleef_bench_buf_minimum)
-            case .maximum: makePlan(baseline: .neon, bridgeLoop: sleef_bench_buf_maximum)
-            case .step: makePlan(baseline: .neon, bridgeLoop: sleef_bench_buf_step)
+            case .pow: makeBaseline(bridgeLoop: sleef_bench_buf_pow)
+            case .atan2: makeBaseline(bridgeLoop: sleef_bench_buf_atan2)
+            case .hypot: makeBaseline(bridgeLoop: sleef_bench_buf_hypot)
+            case .min: makeBaseline(bridgeLoop: sleef_bench_buf_min)
+            case .max: makeBaseline(bridgeLoop: sleef_bench_buf_max)
+            case .minimum: makeBaseline(kind: .neon, bridgeLoop: sleef_bench_buf_minimum)
+            case .maximum: makeBaseline(kind: .neon, bridgeLoop: sleef_bench_buf_maximum)
+            case .step: makeBaseline(kind: .neon, bridgeLoop: sleef_bench_buf_step)
             }
         }
 
-        static func makeTernaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
-            _ op: SIMDTernaryOperation,
+        static func ternaryBaseline<Vector: SIMDBenchDoubleVector>(
+            for op: SIMDTernaryOperation,
             firstInputs: [Vector],
             secondInputs: [Vector],
             thirdInputs: [Vector]
-        ) -> SIMDBenchBaselinePlan<Vector> {
+        ) -> SIMDBenchBaseline<Vector> {
             let flattenedFirst = Vector.flatten(firstInputs)
             let flattenedSecond = Vector.flatten(secondInputs)
             let flattenedThird = Vector.flatten(thirdInputs)
-            func makePlan(bridgeLoop: @escaping SLEEFTernaryBridgeLoop) -> SIMDBenchBaselinePlan<Vector> {
-                Self.sleefTernaryBaselinePlan(
+            func makeBaseline(bridgeLoop: @escaping SLEEFTernaryBridgeLoop) -> SIMDBenchBaseline<Vector> {
+                Self.sleefTernaryBaseline(
                     flattenedFirst: flattenedFirst,
                     flattenedSecond: flattenedSecond,
                     flattenedThird: flattenedThird,
@@ -136,19 +136,19 @@
                 )
             }
             return switch op {
-            case .clamp: makePlan(bridgeLoop: sleef_bench_buf_clamp)
-            case .clampPropagating: makePlan(bridgeLoop: sleef_bench_buf_clampPropagating)
-            case .mix: makePlan(bridgeLoop: sleef_bench_buf_mix)
-            case .smoothstep: makePlan(bridgeLoop: sleef_bench_buf_smoothstep)
+            case .clamp: makeBaseline(bridgeLoop: sleef_bench_buf_clamp)
+            case .clampPropagating: makeBaseline(bridgeLoop: sleef_bench_buf_clampPropagating)
+            case .mix: makeBaseline(bridgeLoop: sleef_bench_buf_mix)
+            case .smoothstep: makeBaseline(bridgeLoop: sleef_bench_buf_smoothstep)
             }
         }
 
-        private static func sleefUnaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
-            baseline: SIMDBaselineKind,
+        private static func sleefUnaryBaseline<Vector: SIMDBenchDoubleVector>(
+            kind: SIMDBaselineKind,
             flattenedInputs: [Double],
             bridgeLoop: @escaping SLEEFUnaryBridgeLoop,
             vectorType _: Vector.Type
-        ) -> SIMDBenchBaselinePlan<Vector> {
+        ) -> SIMDBenchBaseline<Vector> {
             let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
@@ -160,8 +160,8 @@
                     bridgeLoop: bridgeLoop,
                     vectorType: Vector.self
                 ).accumulator
-            return SIMDBenchBaselinePlan(
-                baseline: baseline,
+            return SIMDBenchBaseline(
+                kind: kind,
                 initialOutput: initialOutput
             ) { iterations in
                 Self.measureSLEEFUnary(
@@ -175,13 +175,13 @@
             }
         }
 
-        private static func sleefBinaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
-            baseline: SIMDBaselineKind,
+        private static func sleefBinaryBaseline<Vector: SIMDBenchDoubleVector>(
+            kind: SIMDBaselineKind,
             flattenedLhs: [Double],
             flattenedRhs: [Double],
             bridgeLoop: @escaping SLEEFBinaryBridgeLoop,
             vectorType _: Vector.Type
-        ) -> SIMDBenchBaselinePlan<Vector> {
+        ) -> SIMDBenchBaseline<Vector> {
             let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
@@ -194,8 +194,8 @@
                     bridgeLoop: bridgeLoop,
                     vectorType: Vector.self
                 ).accumulator
-            return SIMDBenchBaselinePlan(
-                baseline: baseline,
+            return SIMDBenchBaseline(
+                kind: kind,
                 initialOutput: initialOutput
             ) { iterations in
                 Self.measureSLEEFBinary(
@@ -210,13 +210,13 @@
             }
         }
 
-        private static func sleefTernaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
+        private static func sleefTernaryBaseline<Vector: SIMDBenchDoubleVector>(
             flattenedFirst: [Double],
             flattenedSecond: [Double],
             flattenedThird: [Double],
             bridgeLoop: @escaping SLEEFTernaryBridgeLoop,
             vectorType _: Vector.Type
-        ) -> SIMDBenchBaselinePlan<Vector> {
+        ) -> SIMDBenchBaseline<Vector> {
             let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
@@ -230,8 +230,8 @@
                     bridgeLoop: bridgeLoop,
                     vectorType: Vector.self
                 ).accumulator
-            return SIMDBenchBaselinePlan(
-                baseline: .neon,
+            return SIMDBenchBaseline(
+                kind: .neon,
                 initialOutput: initialOutput
             ) { iterations in
                 Self.measureSLEEFTernary(
@@ -247,11 +247,11 @@
             }
         }
 
-        private static func sleefDualUnaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
+        private static func sleefDualUnaryBaseline<Vector: SIMDBenchDoubleVector>(
             flattenedInputs: [Double],
             bridgeLoop: @escaping SLEEFDualUnaryBridgeLoop,
             vectorType _: Vector.Type
-        ) -> SIMDBenchBaselinePlan<SIMDBenchDualOutput<Vector>> {
+        ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Vector>> {
             let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
@@ -263,8 +263,8 @@
                     bridgeLoop: bridgeLoop,
                     vectorType: Vector.self
                 ).accumulator
-            return SIMDBenchBaselinePlan(
-                baseline: .sleef,
+            return SIMDBenchBaseline(
+                kind: .sleef,
                 initialOutput: initialOutput
             ) { iterations in
                 Self.measureSLEEFDualUnary(

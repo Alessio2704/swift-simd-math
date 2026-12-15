@@ -72,8 +72,8 @@ struct SIMDBenchDualOutput<Vector: SIMDBenchDoubleVector>: SIMDBenchOutput {
     }
 }
 
-struct SIMDBenchBaselinePlan<Output: SIMDBenchOutput> {
-    let baseline: SIMDBaselineKind
+struct SIMDBenchBaseline<Output: SIMDBenchOutput> {
+    let kind: SIMDBaselineKind
     let initialOutput: Output
     let measure: (_ iterations: Int) -> (accumulator: Output, seconds: Double)
 }
@@ -200,7 +200,7 @@ extension SIMDBenchRunner {
     static func runTrials<Output: SIMDBenchOutput>(
         _ config: SIMDBenchRunConfig,
         swiftInitialOutput: Output,
-        baseline: SIMDBenchBaselinePlan<Output>,
+        baseline: SIMDBenchBaseline<Output>,
         measureSwift: (_ iterations: Int) -> (accumulator: Output, seconds: Double)
     ) -> SIMDBenchmarkOutcome {
         func executeTrials() -> SIMDBenchmarkOutcome {
@@ -234,7 +234,7 @@ extension SIMDBenchRunner {
             )
             return SIMDBenchParity.buildOutcome(
                 label: config.operationName,
-                baseline: baseline.baseline,
+                baseline: baseline.kind,
                 iterations: iterations,
                 parity: parity,
                 timings: Self.medianTimingPair(samples),
@@ -453,12 +453,12 @@ extension SIMDBenchRunner {
             ? SIMDBenchInputTables.divergentUnaryTable(for: op)
             : SIMDBenchInputTables.coherentUnaryTable(for: op)
         let inputs = Vector.sliceTable(eightLaneInputs)
-        let baselinePlan = Self.makeUnaryBaselinePlan(op, inputs: inputs)
+        let baseline = Self.unaryBaseline(for: op, inputs: inputs)
         func run<SwiftKernel: SIMDBenchUnaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
             Self.runTrials(
                 config,
                 swiftInitialOutput: Vector.applyUnary(kernel, to: inputs[0]),
-                baseline: baselinePlan
+                baseline: baseline
             ) { iterations in
                 Self.measureUnary(kernel: kernel, iterations: iterations, inputs: inputs)
             }
@@ -524,12 +524,12 @@ extension SIMDBenchRunner {
             : SIMDBenchInputTables.coherentBinaryTables(for: op)
         let lhsInputs = Vector.sliceTable(eightLaneTables.a)
         let rhsInputs = Vector.sliceTable(eightLaneTables.b)
-        let baselinePlan = Self.makeBinaryBaselinePlan(op, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
+        let baseline = Self.binaryBaseline(for: op, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
         func run<SwiftKernel: SIMDBenchBinaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
             Self.runTrials(
                 config,
                 swiftInitialOutput: Vector.applyBinary(kernel, to: lhsInputs[0], rhsInputs[0]),
-                baseline: baselinePlan
+                baseline: baseline
             ) { iterations in
                 Self.measureBinary(kernel: kernel, iterations: iterations, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
             }
@@ -571,13 +571,13 @@ extension SIMDBenchRunner {
             ? SIMDBenchInputTables.divergentDualUnaryTable(for: op)
             : SIMDBenchInputTables.coherentDualUnaryTable(for: op)
         let inputs = Vector.sliceTable(eightLaneInputs)
-        let baselinePlan = Self.makeDualBaselinePlan(op, inputs: inputs)
+        let baseline = Self.dualUnaryBaseline(for: op, inputs: inputs)
         func run<SwiftKernel: SIMDBenchDualUnaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
             let initialPair = Vector.applyDualUnary(kernel, to: inputs[0])
             return Self.runTrials(
                 config,
                 swiftInitialOutput: SIMDBenchDualOutput(first: initialPair.first, second: initialPair.second),
-                baseline: baselinePlan
+                baseline: baseline
             ) { iterations in
                 Self.measureDualUnary(kernel: kernel, iterations: iterations, inputs: inputs)
             }
@@ -615,8 +615,8 @@ extension SIMDBenchRunner {
         let firstInputs = Vector.sliceTable(eightLaneTables.a)
         let secondInputs = Vector.sliceTable(eightLaneTables.b)
         let thirdInputs = Vector.sliceTable(eightLaneTables.c)
-        let baselinePlan = Self.makeTernaryBaselinePlan(
-            op, firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
+        let baseline = Self.ternaryBaseline(
+            for: op, firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
         )
         func run<SwiftKernel: SIMDBenchTernaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
             Self.runTrials(
@@ -624,7 +624,7 @@ extension SIMDBenchRunner {
                 swiftInitialOutput: Vector.applyTernary(
                     kernel, to: firstInputs[0], secondInputs[0], thirdInputs[0]
                 ),
-                baseline: baselinePlan
+                baseline: baseline
             ) { iterations in
                 Self.measureTernary(
                     kernel: kernel,
