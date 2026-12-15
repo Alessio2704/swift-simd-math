@@ -330,7 +330,7 @@ extension SIMDBenchInputTableContractTests {
             }.isEmpty
         )
         let sinColdAnchor = try #require(sinContract.coldRegimes.first?.anchors.first)
-        poisonedSin[1023][7] = sinColdAnchor
+        poisonedSin[poisonedSin.count - 1][7] = sinColdAnchor
         let poisonedHits = Self.findColdHits(contract: sinContract) { predicate in
             poisonedSin.contains { vec in (0..<8).contains { lane in predicate.matches(vec[lane]) } }
         }

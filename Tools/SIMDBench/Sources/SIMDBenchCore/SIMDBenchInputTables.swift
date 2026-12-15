@@ -1,15 +1,15 @@
 import Foundation
 package import SwiftSIMDMathTestSupport
 
-/// L1-resident 1,024-vector input tables for `SIMDBench`.
+/// L1-resident 256-vector input tables for `SIMDBench`.
 ///
 /// - `*Seed`: single starting `SIMD8<Double>` vectors expanded by `coherentTable(from:)` with `+ idx * 1e-9`
 ///   perturbations for `.coherent` fast-path sweeps.
-/// - `*Table`: pre-built 1,024-vector arrays generated via `DeterministicSplitMix64` where each lane independently
+/// - `*Table`: pre-built 256-vector arrays generated via `DeterministicSplitMix64` where each lane independently
 ///   samples multiple numerical regimes (including every finite cold path) for `.divergent` mixed-path benchmarks.
 package enum SIMDBenchInputTables {
-    private static let tableCount = 1024
-    static let tableMask = 1023
+    private static let tableCount = 256
+    static let tableMask = 255
 
     // MARK: - Coherent Mode Starting Vectors (*Seed)
 
@@ -76,7 +76,7 @@ package enum SIMDBenchInputTables {
     }
 }
 
-// MARK: - Divergent Mode 1,024-Vector Tables (*Table)
+// MARK: - Divergent Mode 256-Vector Tables (*Table)
 
 extension SIMDBenchInputTables {
     private static let boundedSignedTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1111_2222_3333_4444) { rng, _ in
