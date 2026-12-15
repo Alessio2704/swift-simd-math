@@ -7,8 +7,6 @@ public enum SIMDBenchRunner: Sendable {
     private static let maxCalibratedIters = 20_000_000
 
     public static let defaultMinRatio = 0.90
-    private static let maxRetriesBelowMinRatio = 2
-    private static let retryPauseMilliseconds = 50
 
     @inline(never)
     private static func medianTimingPair(
@@ -130,25 +128,22 @@ extension SIMDBenchDoubleVector {
 struct SIMDBenchRunConfig {
     let operationName: String
     let mode: SIMDBenchMode
-    let minRatio: Double
 }
 
 extension SIMDBenchRunner {
     public static func runAll(
         mode: SIMDBenchMode = .coherent,
-        width: SIMDVectorWidth = .lanes8,
-        minRatio: Double = Self.defaultMinRatio
+        width: SIMDVectorWidth = .lanes8
     ) -> [SIMDBenchmarkOutcome] {
-        SIMDOperation.allCases.map { Self.runBenchmark($0, width: width, mode: mode, minRatio: minRatio) }
+        SIMDOperation.allCases.map { Self.runBenchmark($0, width: width, mode: mode) }
     }
 
     public static func runBenchmark(
         _ op: SIMDOperation,
         width: SIMDVectorWidth = .lanes8,
-        mode: SIMDBenchMode = .coherent,
-        minRatio: Double = Self.defaultMinRatio
+        mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {
-        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode, minRatio: minRatio)
+        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode)
         return switch width {
         case .lanes2: Self.runOperation(op, config: config, vectorType: SIMD2<Double>.self)
         case .lanes4: Self.runOperation(op, config: config, vectorType: SIMD4<Double>.self)
@@ -184,65 +179,51 @@ extension SIMDBenchRunner {
         baseline: SIMDBenchBaseline<Output>,
         measureSwift: (_ iterations: Int) -> (accumulator: Output, seconds: Double)
     ) -> SIMDBenchmarkOutcome {
-        func executeTrials() -> SIMDBenchmarkOutcome {
-            let probeIterations = Self.calibrationProbeIters
-            let measuredTrials = 5
-            var iterations = probeIterations
-            var swiftAccumulator = Output.zero
-            var baselineAccumulator = Output.zero
-            var samples: [(swiftSeconds: Double, baselineSeconds: Double)] = []
-            samples.reserveCapacity(measuredTrials)
-            for trial in 0...measuredTrials {
-                let swiftTrialAccumulator: Output
-                let swiftSeconds: Double
-                let baselineTrialAccumulator: Output
-                let baselineSeconds: Double
-                if trial.isMultiple(of: 2) {
-                    (swiftTrialAccumulator, swiftSeconds) = measureSwift(iterations)
-                    (baselineTrialAccumulator, baselineSeconds) = baseline.measure(iterations)
-                } else {
-                    (baselineTrialAccumulator, baselineSeconds) = baseline.measure(iterations)
-                    (swiftTrialAccumulator, swiftSeconds) = measureSwift(iterations)
-                }
-                if trial == 0 {
-                    iterations = Self.calibrateIterations(
-                        probeIterations: probeIterations,
-                        slowestProbeSeconds: Swift.max(swiftSeconds, baselineSeconds),
-                        probeChecksum: swiftTrialAccumulator.checksumSum() + baselineTrialAccumulator.checksumSum()
-                    )
-                } else {
-                    swiftAccumulator += swiftTrialAccumulator
-                    baselineAccumulator += baselineTrialAccumulator
-                    samples.append((swiftSeconds: swiftSeconds, baselineSeconds: baselineSeconds))
-                }
+        let probeIterations = Self.calibrationProbeIters
+        let measuredTrials = 5
+        var iterations = probeIterations
+        var swiftAccumulator = Output.zero
+        var baselineAccumulator = Output.zero
+        var samples: [(swiftSeconds: Double, baselineSeconds: Double)] = []
+        samples.reserveCapacity(measuredTrials)
+        for trial in 0...measuredTrials {
+            let swiftTrialAccumulator: Output
+            let swiftSeconds: Double
+            let baselineTrialAccumulator: Output
+            let baselineSeconds: Double
+            if trial.isMultiple(of: 2) {
+                (swiftTrialAccumulator, swiftSeconds) = measureSwift(iterations)
+                (baselineTrialAccumulator, baselineSeconds) = baseline.measure(iterations)
+            } else {
+                (baselineTrialAccumulator, baselineSeconds) = baseline.measure(iterations)
+                (swiftTrialAccumulator, swiftSeconds) = measureSwift(iterations)
             }
-            let parity = swiftInitialOutput.verifyParity(
-                against: baseline.initialOutput,
-                swiftAccumulator: swiftAccumulator,
-                baselineAccumulator: baselineAccumulator,
-                maxInitULP: 16
-            )
-            return SIMDBenchParity.buildOutcome(
-                label: config.operationName,
-                baseline: baseline.kind,
-                iterations: iterations,
-                parity: parity,
-                timings: Self.medianTimingPair(samples),
-                laneCount: Output.laneCount
-            )
-        }
-
-        var bestOutcome = executeTrials()
-        var remainingRetries = Self.maxRetriesBelowMinRatio
-        while remainingRetries > 0, bestOutcome.parityPassed, bestOutcome.ratio < config.minRatio {
-            SIMDBenchClock.sleepMilliseconds(Self.retryPauseMilliseconds)
-            let candidate = executeTrials()
-            if !candidate.parityPassed || candidate.ratio > bestOutcome.ratio {
-                bestOutcome = candidate
+            if trial == 0 {
+                iterations = Self.calibrateIterations(
+                    probeIterations: probeIterations,
+                    slowestProbeSeconds: Swift.max(swiftSeconds, baselineSeconds),
+                    probeChecksum: swiftTrialAccumulator.checksumSum() + baselineTrialAccumulator.checksumSum()
+                )
+            } else {
+                swiftAccumulator += swiftTrialAccumulator
+                baselineAccumulator += baselineTrialAccumulator
+                samples.append((swiftSeconds: swiftSeconds, baselineSeconds: baselineSeconds))
             }
-            remainingRetries -= 1
         }
-        return bestOutcome
+        let parity = swiftInitialOutput.verifyParity(
+            against: baseline.initialOutput,
+            swiftAccumulator: swiftAccumulator,
+            baselineAccumulator: baselineAccumulator,
+            maxInitULP: 16
+        )
+        return SIMDBenchParity.buildOutcome(
+            label: config.operationName,
+            baseline: baseline.kind,
+            iterations: iterations,
+            parity: parity,
+            timings: Self.medianTimingPair(samples),
+            laneCount: Output.laneCount
+        )
     }
 
     @inline(never)

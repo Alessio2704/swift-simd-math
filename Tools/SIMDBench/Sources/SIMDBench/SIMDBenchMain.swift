@@ -20,6 +20,33 @@ enum SIMDBenchMain {
         }
 
         let startNs = DispatchTime.now().uptimeNanoseconds
+        Self.printBanner(mode: benchMode, minRatio: minRatio)
+
+        var entries = Self.runInitialSweep(mode: benchMode, minRatio: minRatio)
+        let retrySummary = SIMDBenchDeferredRetry.execute(
+            entries: &entries,
+            minRatio: minRatio,
+            rerun: { width, operation in SIMDBenchRunner.runBenchmark(operation, width: width, mode: benchMode) },
+            onEvent: { event in Self.handleRetryEvent(event, minRatio: minRatio) }
+        )
+        let elapsedSec = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1.0e9
+        let failed = Self.printSummary(
+            entries: entries,
+            minRatio: minRatio,
+            retrySummary: retrySummary,
+            elapsedSec: elapsedSec
+        )
+
+        if failed {
+            #if canImport(Darwin)
+                Darwin.exit(1)
+            #elseif canImport(Glibc)
+                Glibc.exit(1)
+            #endif
+        }
+    }
+
+    private static func printBanner(mode: SIMDBenchMode, minRatio: Double) {
         #if canImport(Darwin)
             let targetDesc = "Apple <simd/simd.h>"
         #else
@@ -30,36 +57,33 @@ enum SIMDBenchMain {
         let totalExpected = SIMDOperationCategory.totalOperationCount * widthCount
         print("=== SwiftSIMDMath vs \(targetDesc) Head-to-Head Throughput Benchmark ===")
         print(
-            "Mode: \(benchMode.rawValue) | Widths: \(widthList)"
+            "Mode: \(mode.rawValue) | Widths: \(widthList)"
                 + " | Threshold: >= \(String(format: "%.2fx", minRatio))"
                 + " | Evals: \(totalExpected) (\(SIMDOperationCategory.totalOperationCount) ops x \(widthCount))"
         )
+    }
 
-        var totalPass = 0
-        var totalCount = 0
-        var failLabels: [String] = []
-        var minObserved = Double.infinity
-        var maxObserved = 0.0
-        var logSum = 0.0
+    private static func runInitialSweep(mode: SIMDBenchMode, minRatio: Double) -> [SIMDBenchSweepEntry] {
+        var entries: [SIMDBenchSweepEntry] = []
+        entries.reserveCapacity(SIMDOperationCategory.totalOperationCount * SIMDVectorWidth.allCases.count)
 
         for width in SIMDVectorWidth.allCases {
             print("\n--- Width: \(width.swiftTypeName) ---")
-            let outcomes = SIMDBenchRunner.runAll(mode: benchMode, width: width, minRatio: minRatio)
+            let outcomes = SIMDBenchRunner.runAll(mode: mode, width: width)
             var widthPass = 0
-            for item in outcomes {
+            var widthQueued = 0
+
+            for (operation, item) in zip(SIMDOperation.allCases, outcomes) {
+                entries.append(SIMDBenchSweepEntry(width: width, operation: operation, outcome: item))
                 let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio)
-                totalCount += 1
+                let queuedForRetry = !passed && SIMDBenchDeferredRetry.shouldRetry(item, minRatio: minRatio)
                 if passed {
                     widthPass += 1
-                    totalPass += 1
-                } else {
-                    failLabels.append("\(width.swiftTypeName):\(item.label) (\(Self.failureReason(for: item)))")
+                } else if queuedForRetry {
+                    widthQueued += 1
                 }
-                minObserved = Swift.min(minObserved, item.ratio)
-                maxObserved = Swift.max(maxObserved, item.ratio)
-                logSum += Foundation.log(Swift.max(item.ratio, 1.0e-9))
 
-                let status = passed ? "PASS" : "FAIL"
+                let status = passed ? "PASS" : (queuedForRetry ? "RETRY" : "FAIL")
                 let label = Self.padRight(item.label, to: 10)
                 let baseTag = Self.padRight(item.baseline.rawValue, to: 5)
                 let swiftStr = String(format: "%8.2f", item.swiftMOps)
@@ -71,26 +95,86 @@ enum SIMDBenchMain {
                         + " | Ref: \(baseStr) M ops/s | Ratio: \(ratioStr) | ULP: \(ulpStr) | [\(status)]"
                 )
             }
-            print("Width \(width.swiftTypeName): \(widthPass)/\(outcomes.count) passed")
+
+            let queuedNote = widthQueued > 0 ? " (\(widthQueued) queued for deferred retry)" : ""
+            print("Width \(width.swiftTypeName): \(widthPass)/\(outcomes.count) passed\(queuedNote)")
         }
 
-        let geomean = Foundation.exp(logSum / Double(Swift.max(totalCount, 1)))
-        let elapsedSec = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1.0e9
+        return entries
+    }
+
+    private static func handleRetryEvent(_ event: SIMDBenchDeferredRetryEvent, minRatio: Double) {
+        switch event {
+        case let .passStarted(pass, maxPasses, pendingCount, cooldownMilliseconds):
+            let opNoun = pendingCount == 1 ? "op" : "ops"
+            print(
+                "\n--- Deferred Retry Pass \(pass)/\(maxPasses)"
+                    + " (\(pendingCount) \(opNoun) below \(String(format: "%.2fx", minRatio)),"
+                    + " after \(cooldownMilliseconds) ms cooldown) ---"
+            )
+
+        case let .attemptFinished(attempt):
+            let target = Self.padRight("\(attempt.width.swiftTypeName):\(attempt.operation.rawValue)", to: 30)
+            let baseTag = Self.padRight(attempt.candidate.baseline.rawValue, to: 5)
+            let swiftStr = String(format: "%8.2f", attempt.candidate.swiftMOps)
+            let baseStr = String(format: "%8.2f", attempt.candidate.baselineMOps)
+            let prevStr = String(format: "%.2fx", attempt.previous.ratio)
+            let candStr = String(format: "%.2fx", attempt.candidate.ratio)
+            let bestStr = String(format: "%.2fx", attempt.updated.ratio)
+            let ulpStr = Self.padRight("\(attempt.candidate.maxInitULP)", to: 2)
+            print(
+                "RETRY [\(target)] | Base: \(baseTag) | Swift: \(swiftStr) M ops/s"
+                    + " | Ref: \(baseStr) M ops/s | Ratio: \(prevStr) -> \(candStr) (best: \(bestStr))"
+                    + " | ULP: \(ulpStr) | [\(attempt.status.rawValue)]"
+            )
+
+        case let .passFinished(pass, maxPasses, recoveredCount, attemptedCount):
+            print("Deferred retry pass \(pass)/\(maxPasses): \(recoveredCount)/\(attemptedCount) recovered")
+        }
+    }
+
+    private static func printSummary(
+        entries: [SIMDBenchSweepEntry],
+        minRatio: Double,
+        retrySummary: SIMDBenchDeferredRetrySummary,
+        elapsedSec: Double
+    ) -> Bool {
+        var totalPass = 0
+        var failLabels: [String] = []
+        var minObserved = Double.infinity
+        var maxObserved = 0.0
+        var logSum = 0.0
+
+        for entry in entries {
+            let item = entry.outcome
+            if SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio) {
+                totalPass += 1
+            } else {
+                failLabels.append("\(entry.width.swiftTypeName):\(item.label) (\(Self.failureReason(for: item)))")
+            }
+            minObserved = Swift.min(minObserved, item.ratio)
+            maxObserved = Swift.max(maxObserved, item.ratio)
+            logSum += Foundation.log(Swift.max(item.ratio, 1.0e-9))
+        }
+
+        let geomean = Foundation.exp(logSum / Double(Swift.max(entries.count, 1)))
+        let retryNote =
+            retrySummary.retriedCount > 0
+            ? " | retried: \(retrySummary.retriedCount) (\(retrySummary.recoveredCount) recovered)"
+            : ""
         print(
-            "\nSummary: \(totalPass)/\(totalCount) passed"
+            "\nSummary: \(totalPass)/\(entries.count) passed"
                 + " | min: \(String(format: "%.2fx", minObserved))"
                 + " | geomean: \(String(format: "%.2fx", geomean))"
                 + " | max: \(String(format: "%.2fx", maxObserved))"
+                + retryNote
                 + " | elapsed: \(String(format: "%.2f", elapsedSec)) s"
         )
         if !failLabels.isEmpty {
             print("Below threshold: \(failLabels.joined(separator: ", "))")
-            #if canImport(Darwin)
-                Darwin.exit(1)
-            #elseif canImport(Glibc)
-                Glibc.exit(1)
-            #endif
+            return true
         }
+        return false
     }
 
     private static func failureReason(for item: SIMDBenchmarkOutcome) -> String {
