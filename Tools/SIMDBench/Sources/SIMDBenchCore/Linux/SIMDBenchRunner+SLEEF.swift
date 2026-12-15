@@ -20,17 +20,11 @@
         static func unaryBaseline<Vector: SIMDBenchDoubleVector>(
             for op: SIMDUnaryOperation, inputs: [Vector]
         ) -> SIMDBenchBaseline<Vector> {
-            let flattenedInputs = Vector.flatten(inputs)
             func makeBaseline(
                 kind: SIMDBaselineKind = .sleef,
                 bridgeLoop: @escaping SLEEFUnaryBridgeLoop
             ) -> SIMDBenchBaseline<Vector> {
-                Self.sleefUnaryBaseline(
-                    kind: kind,
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
-                )
+                Self.sleefUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bridgeLoop)
             }
             return switch op {
             case .exp: makeBaseline(bridgeLoop: sleef_bench_buf_exp)
@@ -70,39 +64,24 @@
         static func dualUnaryBaseline<Vector: SIMDBenchDoubleVector>(
             for op: SIMDDualUnaryOperation, inputs: [Vector]
         ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Vector>> {
-            let flattenedInputs = Vector.flatten(inputs)
-            return switch op {
+            switch op {
             case .sincos:
-                Self.sleefDualUnaryBaseline(
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: sleef_bench_buf_sincos,
-                    vectorType: Vector.self
-                )
+                Self.sleefDualUnaryBaseline(inputs: inputs, bridgeLoop: sleef_bench_buf_sincos)
 
             case .sincospi:
-                Self.sleefDualUnaryBaseline(
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: sleef_bench_buf_sincospi,
-                    vectorType: Vector.self
-                )
+                Self.sleefDualUnaryBaseline(inputs: inputs, bridgeLoop: sleef_bench_buf_sincospi)
             }
         }
 
         static func binaryBaseline<Vector: SIMDBenchDoubleVector>(
             for op: SIMDBinaryOperation, lhsInputs: [Vector], rhsInputs: [Vector]
         ) -> SIMDBenchBaseline<Vector> {
-            let flattenedLhs = Vector.flatten(lhsInputs)
-            let flattenedRhs = Vector.flatten(rhsInputs)
             func makeBaseline(
                 kind: SIMDBaselineKind = .sleef,
                 bridgeLoop: @escaping SLEEFBinaryBridgeLoop
             ) -> SIMDBenchBaseline<Vector> {
                 Self.sleefBinaryBaseline(
-                    kind: kind,
-                    flattenedLhs: flattenedLhs,
-                    flattenedRhs: flattenedRhs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    kind: kind, lhsInputs: lhsInputs, rhsInputs: rhsInputs, bridgeLoop: bridgeLoop
                 )
             }
             return switch op {
@@ -123,16 +102,12 @@
             secondInputs: [Vector],
             thirdInputs: [Vector]
         ) -> SIMDBenchBaseline<Vector> {
-            let flattenedFirst = Vector.flatten(firstInputs)
-            let flattenedSecond = Vector.flatten(secondInputs)
-            let flattenedThird = Vector.flatten(thirdInputs)
             func makeBaseline(bridgeLoop: @escaping SLEEFTernaryBridgeLoop) -> SIMDBenchBaseline<Vector> {
                 Self.sleefTernaryBaseline(
-                    flattenedFirst: flattenedFirst,
-                    flattenedSecond: flattenedSecond,
-                    flattenedThird: flattenedThird,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    firstInputs: firstInputs,
+                    secondInputs: secondInputs,
+                    thirdInputs: thirdInputs,
+                    bridgeLoop: bridgeLoop
                 )
             }
             return switch op {
@@ -145,169 +120,120 @@
 
         private static func sleefUnaryBaseline<Vector: SIMDBenchDoubleVector>(
             kind: SIMDBaselineKind,
-            flattenedInputs: [Double],
-            bridgeLoop: @escaping SLEEFUnaryBridgeLoop,
-            vectorType _: Vector.Type
+            inputs: [Vector],
+            bridgeLoop: @escaping SLEEFUnaryBridgeLoop
         ) -> SIMDBenchBaseline<Vector> {
-            let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
                 Self.measureSLEEFUnary(
-                    laneCount: laneCount,
-                    iterations: 1,
-                    tableMask: tableMask,
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    iterations: 1, tableMask: tableMask, inputs: inputs, bridgeLoop: bridgeLoop
                 ).accumulator
-            return SIMDBenchBaseline(
-                kind: kind,
-                initialOutput: initialOutput
-            ) { iterations in
+            return SIMDBenchBaseline(kind: kind, initialOutput: initialOutput) { iterations in
                 Self.measureSLEEFUnary(
-                    laneCount: laneCount,
-                    iterations: iterations,
-                    tableMask: tableMask,
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    iterations: iterations, tableMask: tableMask, inputs: inputs, bridgeLoop: bridgeLoop
                 )
             }
         }
 
         private static func sleefBinaryBaseline<Vector: SIMDBenchDoubleVector>(
             kind: SIMDBaselineKind,
-            flattenedLhs: [Double],
-            flattenedRhs: [Double],
-            bridgeLoop: @escaping SLEEFBinaryBridgeLoop,
-            vectorType _: Vector.Type
+            lhsInputs: [Vector],
+            rhsInputs: [Vector],
+            bridgeLoop: @escaping SLEEFBinaryBridgeLoop
         ) -> SIMDBenchBaseline<Vector> {
-            let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
                 Self.measureSLEEFBinary(
-                    laneCount: laneCount,
                     iterations: 1,
                     tableMask: tableMask,
-                    flattenedLhs: flattenedLhs,
-                    flattenedRhs: flattenedRhs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    lhsInputs: lhsInputs,
+                    rhsInputs: rhsInputs,
+                    bridgeLoop: bridgeLoop
                 ).accumulator
-            return SIMDBenchBaseline(
-                kind: kind,
-                initialOutput: initialOutput
-            ) { iterations in
+            return SIMDBenchBaseline(kind: kind, initialOutput: initialOutput) { iterations in
                 Self.measureSLEEFBinary(
-                    laneCount: laneCount,
                     iterations: iterations,
                     tableMask: tableMask,
-                    flattenedLhs: flattenedLhs,
-                    flattenedRhs: flattenedRhs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    lhsInputs: lhsInputs,
+                    rhsInputs: rhsInputs,
+                    bridgeLoop: bridgeLoop
                 )
             }
         }
 
         private static func sleefTernaryBaseline<Vector: SIMDBenchDoubleVector>(
-            flattenedFirst: [Double],
-            flattenedSecond: [Double],
-            flattenedThird: [Double],
-            bridgeLoop: @escaping SLEEFTernaryBridgeLoop,
-            vectorType _: Vector.Type
+            firstInputs: [Vector],
+            secondInputs: [Vector],
+            thirdInputs: [Vector],
+            bridgeLoop: @escaping SLEEFTernaryBridgeLoop
         ) -> SIMDBenchBaseline<Vector> {
-            let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
                 Self.measureSLEEFTernary(
-                    laneCount: laneCount,
                     iterations: 1,
                     tableMask: tableMask,
-                    flattenedFirst: flattenedFirst,
-                    flattenedSecond: flattenedSecond,
-                    flattenedThird: flattenedThird,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    firstInputs: firstInputs,
+                    secondInputs: secondInputs,
+                    thirdInputs: thirdInputs,
+                    bridgeLoop: bridgeLoop
                 ).accumulator
-            return SIMDBenchBaseline(
-                kind: .neon,
-                initialOutput: initialOutput
-            ) { iterations in
+            return SIMDBenchBaseline(kind: .neon, initialOutput: initialOutput) { iterations in
                 Self.measureSLEEFTernary(
-                    laneCount: laneCount,
                     iterations: iterations,
                     tableMask: tableMask,
-                    flattenedFirst: flattenedFirst,
-                    flattenedSecond: flattenedSecond,
-                    flattenedThird: flattenedThird,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    firstInputs: firstInputs,
+                    secondInputs: secondInputs,
+                    thirdInputs: thirdInputs,
+                    bridgeLoop: bridgeLoop
                 )
             }
         }
 
         private static func sleefDualUnaryBaseline<Vector: SIMDBenchDoubleVector>(
-            flattenedInputs: [Double],
-            bridgeLoop: @escaping SLEEFDualUnaryBridgeLoop,
-            vectorType _: Vector.Type
+            inputs: [Vector],
+            bridgeLoop: @escaping SLEEFDualUnaryBridgeLoop
         ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Vector>> {
-            let laneCount = Vector.benchWidth.laneCount
             let tableMask = Int64(SIMDBenchInputTables.tableMask)
             let initialOutput =
                 Self.measureSLEEFDualUnary(
-                    laneCount: laneCount,
-                    iterations: 1,
-                    tableMask: tableMask,
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    iterations: 1, tableMask: tableMask, inputs: inputs, bridgeLoop: bridgeLoop
                 ).accumulator
-            return SIMDBenchBaseline(
-                kind: .sleef,
-                initialOutput: initialOutput
-            ) { iterations in
+            return SIMDBenchBaseline(kind: .sleef, initialOutput: initialOutput) { iterations in
                 Self.measureSLEEFDualUnary(
-                    laneCount: laneCount,
-                    iterations: iterations,
-                    tableMask: tableMask,
-                    flattenedInputs: flattenedInputs,
-                    bridgeLoop: bridgeLoop,
-                    vectorType: Vector.self
+                    iterations: iterations, tableMask: tableMask, inputs: inputs, bridgeLoop: bridgeLoop
                 )
             }
         }
 
         private static func measureSLEEFDualUnary<Vector: SIMDBenchDoubleVector>(
-            laneCount: Int,
             iterations: Int,
             tableMask: Int64,
-            flattenedInputs: [Double],
-            bridgeLoop: SLEEFDualUnaryBridgeLoop,
-            vectorType _: Vector.Type
+            inputs: [Vector],
+            bridgeLoop: SLEEFDualUnaryBridgeLoop
         ) -> (accumulator: SIMDBenchDualOutput<Vector>, seconds: Double) {
+            let laneCount = Vector.benchWidth.laneCount
             var firstOutputScalars = [Double](repeating: 0.0, count: laneCount)
             var secondOutputScalars = [Double](repeating: 0.0, count: laneCount)
-            let (_, seconds) = SIMDBenchClock.measureSeconds {
-                flattenedInputs.withUnsafeBufferPointer { inputBuffer in
+            let seconds =
+                Vector.withDoublePointer(inputs) { inputBase in
                     firstOutputScalars.withUnsafeMutableBufferPointer { firstOutputBuffer in
                         secondOutputScalars.withUnsafeMutableBufferPointer { secondOutputBuffer in
-                            guard let inputBase = inputBuffer.baseAddress,
-                                let firstOutputBase = firstOutputBuffer.baseAddress,
+                            guard let firstOutputBase = firstOutputBuffer.baseAddress,
                                 let secondOutputBase = secondOutputBuffer.baseAddress
-                            else { return }
-                            bridgeLoop(
-                                Int64(laneCount),
-                                Int64(iterations),
-                                tableMask,
-                                inputBase,
-                                firstOutputBase,
-                                secondOutputBase
-                            )
+                            else { return 1.0e-9 }
+                            return SIMDBenchClock.measureSeconds {
+                                bridgeLoop(
+                                    Int64(laneCount),
+                                    Int64(iterations),
+                                    tableMask,
+                                    inputBase,
+                                    firstOutputBase,
+                                    secondOutputBase
+                                )
+                            }.seconds
                         }
                     }
-                }
-            }
+                } ?? 1.0e-9
             let pair = SIMDBenchDualOutput(
                 first: Vector.fromScalars(firstOutputScalars),
                 second: Vector.fromScalars(secondOutputScalars)
@@ -316,103 +242,102 @@
         }
 
         private static func measureSLEEFUnary<Vector: SIMDBenchDoubleVector>(
-            laneCount: Int,
             iterations: Int,
             tableMask: Int64,
-            flattenedInputs: [Double],
-            bridgeLoop: SLEEFUnaryBridgeLoop,
-            vectorType _: Vector.Type
+            inputs: [Vector],
+            bridgeLoop: SLEEFUnaryBridgeLoop
         ) -> (accumulator: Vector, seconds: Double) {
+            let laneCount = Vector.benchWidth.laneCount
             var outputScalars = [Double](repeating: 0.0, count: laneCount)
-            let (_, seconds) = SIMDBenchClock.measureSeconds {
-                flattenedInputs.withUnsafeBufferPointer { inputBuffer in
+            let seconds =
+                Vector.withDoublePointer(inputs) { inputBase in
                     outputScalars.withUnsafeMutableBufferPointer { outputBuffer in
-                        guard let inputBase = inputBuffer.baseAddress,
-                            let outputBase = outputBuffer.baseAddress
-                        else { return }
-                        bridgeLoop(Int64(laneCount), Int64(iterations), tableMask, inputBase, outputBase)
+                        guard let outputBase = outputBuffer.baseAddress else { return 1.0e-9 }
+                        return SIMDBenchClock.measureSeconds {
+                            bridgeLoop(Int64(laneCount), Int64(iterations), tableMask, inputBase, outputBase)
+                        }.seconds
                     }
-                }
-            }
+                } ?? 1.0e-9
             return (accumulator: Vector.fromScalars(outputScalars), seconds: seconds)
         }
 
         private static func measureSLEEFBinary<Vector: SIMDBenchDoubleVector>(
-            laneCount: Int,
             iterations: Int,
             tableMask: Int64,
-            flattenedLhs: [Double],
-            flattenedRhs: [Double],
-            bridgeLoop: SLEEFBinaryBridgeLoop,
-            vectorType _: Vector.Type
+            lhsInputs: [Vector],
+            rhsInputs: [Vector],
+            bridgeLoop: SLEEFBinaryBridgeLoop
         ) -> (accumulator: Vector, seconds: Double) {
+            let laneCount = Vector.benchWidth.laneCount
             var outputScalars = [Double](repeating: 0.0, count: laneCount)
-            let (_, seconds) = SIMDBenchClock.measureSeconds {
-                flattenedLhs.withUnsafeBufferPointer { lhsBuffer in
-                    flattenedRhs.withUnsafeBufferPointer { rhsBuffer in
+            let seconds =
+                Vector.withDoublePointer(lhsInputs) { lhsBase in
+                    Vector.withDoublePointer(rhsInputs) { rhsBase in
                         outputScalars.withUnsafeMutableBufferPointer { outputBuffer in
-                            guard let lhsBase = lhsBuffer.baseAddress,
-                                let rhsBase = rhsBuffer.baseAddress,
-                                let outputBase = outputBuffer.baseAddress
-                            else { return }
-                            bridgeLoop(
-                                Int64(laneCount), Int64(iterations), tableMask, lhsBase, rhsBase, outputBase
-                            )
+                            guard let outputBase = outputBuffer.baseAddress else { return 1.0e-9 }
+                            return SIMDBenchClock.measureSeconds {
+                                bridgeLoop(
+                                    Int64(laneCount), Int64(iterations), tableMask, lhsBase, rhsBase, outputBase
+                                )
+                            }.seconds
                         }
-                    }
-                }
-            }
+                    } ?? 1.0e-9
+                } ?? 1.0e-9
             return (accumulator: Vector.fromScalars(outputScalars), seconds: seconds)
         }
 
         private static func measureSLEEFTernary<Vector: SIMDBenchDoubleVector>(
-            laneCount: Int,
             iterations: Int,
             tableMask: Int64,
-            flattenedFirst: [Double],
-            flattenedSecond: [Double],
-            flattenedThird: [Double],
-            bridgeLoop: SLEEFTernaryBridgeLoop,
-            vectorType _: Vector.Type
+            firstInputs: [Vector],
+            secondInputs: [Vector],
+            thirdInputs: [Vector],
+            bridgeLoop: SLEEFTernaryBridgeLoop
         ) -> (accumulator: Vector, seconds: Double) {
+            let laneCount = Vector.benchWidth.laneCount
             var outputScalars = [Double](repeating: 0.0, count: laneCount)
-            let (_, seconds) = SIMDBenchClock.measureSeconds {
-                flattenedFirst.withUnsafeBufferPointer { firstBuffer in
-                    flattenedSecond.withUnsafeBufferPointer { secondBuffer in
-                        flattenedThird.withUnsafeBufferPointer { thirdBuffer in
+            let seconds =
+                Vector.withDoublePointer(firstInputs) { firstBase in
+                    Vector.withDoublePointer(secondInputs) { secondBase in
+                        Vector.withDoublePointer(thirdInputs) { thirdBase in
                             outputScalars.withUnsafeMutableBufferPointer { outputBuffer in
-                                guard let firstBase = firstBuffer.baseAddress,
-                                    let secondBase = secondBuffer.baseAddress,
-                                    let thirdBase = thirdBuffer.baseAddress,
-                                    let outputBase = outputBuffer.baseAddress
-                                else { return }
-                                bridgeLoop(
-                                    Int64(laneCount),
-                                    Int64(iterations),
-                                    tableMask,
-                                    firstBase,
-                                    secondBase,
-                                    thirdBase,
-                                    outputBase
-                                )
+                                guard let outputBase = outputBuffer.baseAddress else { return 1.0e-9 }
+                                return SIMDBenchClock.measureSeconds {
+                                    bridgeLoop(
+                                        Int64(laneCount),
+                                        Int64(iterations),
+                                        tableMask,
+                                        firstBase,
+                                        secondBase,
+                                        thirdBase,
+                                        outputBase
+                                    )
+                                }.seconds
                             }
-                        }
-                    }
-                }
-            }
+                        } ?? 1.0e-9
+                    } ?? 1.0e-9
+                } ?? 1.0e-9
             return (accumulator: Vector.fromScalars(outputScalars), seconds: seconds)
         }
     }
 
     extension SIMDBenchDoubleVector {
-        static func flatten(_ vectors: [Self]) -> [Double] {
-            let laneCount = benchWidth.laneCount
-            var flattened: [Double] = []
-            flattened.reserveCapacity(vectors.count * laneCount)
-            for vector in vectors {
-                for lane in 0..<laneCount { flattened.append(vector[lane]) }
+        static func withDoublePointer<Result>(
+            _ vectors: [Self],
+            _ body: (UnsafePointer<Double>) -> Result
+        ) -> Result? {
+            precondition(
+                MemoryLayout<Self>.stride == benchWidth.laneCount * MemoryLayout<Double>.stride,
+                "Expected tightly packed Double lanes for \(Self.self)"
+            )
+            return vectors.withUnsafeBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return nil }
+                return base.withMemoryRebound(
+                    to: Double.self,
+                    capacity: buffer.count * benchWidth.laneCount,
+                    body
+                )
             }
-            return flattened
         }
 
         static func fromScalars(_ scalars: [Double]) -> Self {
