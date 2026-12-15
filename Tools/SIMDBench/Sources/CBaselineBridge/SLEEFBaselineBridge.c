@@ -1,4 +1,6 @@
-#include "SLEEFBenchBridge.h"
+#if defined(__linux__)
+
+#include "BaselineBridge.h"
 #include <math.h>
 #include <stdint.h>
 
@@ -62,7 +64,7 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
 }
 
 #define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
-    void sleef_bench_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
+    void bench_baseline_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
         if (lanes == 2) {                                                  \
             float64x2_t a0 = vdupq_n_f64(0.0);                             \
             for (int64_t i = 0; i < iters; ++i) {                          \
@@ -99,7 +101,7 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
     }
 
 #define DEFINE_SLEEF_BINARY_BUF(NAME, FN)                                  \
-    void sleef_bench_buf_##NAME(                                           \
+    void bench_baseline_buf_##NAME(                                        \
         int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV \
     ) {                                                                    \
         if (lanes == 2) {                                                  \
@@ -141,7 +143,7 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
     }
 
 #define DEFINE_SLEEF_TERNARY_BUF(NAME, FN)                                 \
-    void sleef_bench_buf_##NAME(                                           \
+    void bench_baseline_buf_##NAME(                                        \
         int64_t lanes, int64_t iters, int64_t mask,                        \
         const double *aTable, const double *bTable, const double *cTable, double *outV \
     ) {                                                                    \
@@ -185,7 +187,7 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
     }
 
 #define DEFINE_SLEEF_DUAL_UNARY_BUF(NAME, FN)                              \
-    void sleef_bench_buf_##NAME(                                           \
+    void bench_baseline_buf_##NAME(                                        \
         int64_t lanes, int64_t iters, int64_t mask,                        \
         const double *table, double *outFirst, double *outSecond           \
     ) {                                                                    \
@@ -251,13 +253,13 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
 #else
 
 #define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
-    void sleef_bench_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
+    void bench_baseline_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
         (void)iters; (void)mask; (void)table;                              \
         for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
     }
 
 #define DEFINE_SLEEF_BINARY_BUF(NAME, FN)                                  \
-    void sleef_bench_buf_##NAME(                                           \
+    void bench_baseline_buf_##NAME(                                        \
         int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV \
     ) {                                                                    \
         (void)iters; (void)mask; (void)aTable; (void)bTable;               \
@@ -265,7 +267,7 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
     }
 
 #define DEFINE_SLEEF_TERNARY_BUF(NAME, FN)                                 \
-    void sleef_bench_buf_##NAME(                                           \
+    void bench_baseline_buf_##NAME(                                        \
         int64_t lanes, int64_t iters, int64_t mask,                        \
         const double *aTable, const double *bTable, const double *cTable, double *outV \
     ) {                                                                    \
@@ -274,7 +276,7 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
     }
 
 #define DEFINE_SLEEF_DUAL_UNARY_BUF(NAME, FN)                              \
-    void sleef_bench_buf_##NAME(                                           \
+    void bench_baseline_buf_##NAME(                                        \
         int64_t lanes, int64_t iters, int64_t mask,                        \
         const double *table, double *outFirst, double *outSecond           \
     ) {                                                                    \
@@ -335,3 +337,5 @@ DEFINE_SLEEF_TERNARY_BUF(smoothstep, neon_smoothstep_f64)
 
 DEFINE_SLEEF_DUAL_UNARY_BUF(sincos, Sleef_sincosd2_u10advsimd)
 DEFINE_SLEEF_DUAL_UNARY_BUF(sincospi, Sleef_sincospid2_u05advsimd)
+
+#endif

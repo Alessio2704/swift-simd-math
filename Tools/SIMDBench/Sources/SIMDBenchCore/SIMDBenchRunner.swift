@@ -246,7 +246,7 @@ extension SIMDBenchRunner {
     }
 
     @inline(never)
-    static func measureUnary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchUnaryKernel>(
+    private static func measureUnary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchUnaryKernel>(
         kernel _: Kernel.Type, iterations: Int, inputs: [Vector]
     ) -> (accumulator: Vector, seconds: Double) {
         inputs.withUnsafeBufferPointer { inputBuffer in
@@ -264,7 +264,7 @@ extension SIMDBenchRunner {
     }
 
     @inline(never)
-    static func measureDualUnary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchDualUnaryKernel>(
+    private static func measureDualUnary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchDualUnaryKernel>(
         kernel _: Kernel.Type, iterations: Int, inputs: [Vector]
     ) -> (accumulator: SIMDBenchDualOutput<Vector>, seconds: Double) {
         inputs.withUnsafeBufferPointer { inputBuffer in
@@ -287,7 +287,7 @@ extension SIMDBenchRunner {
     }
 
     @inline(never)
-    static func measureBinary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchBinaryKernel>(
+    private static func measureBinary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchBinaryKernel>(
         kernel _: Kernel.Type, iterations: Int, lhsInputs: [Vector], rhsInputs: [Vector]
     ) -> (accumulator: Vector, seconds: Double) {
         lhsInputs.withUnsafeBufferPointer { lhsBuffer in
@@ -309,7 +309,7 @@ extension SIMDBenchRunner {
     }
 
     @inline(never)
-    static func measureTernary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchTernaryKernel>(
+    private static func measureTernary<Vector: SIMDBenchDoubleVector, Kernel: SIMDBenchTernaryKernel>(
         kernel _: Kernel.Type, iterations: Int, firstInputs: [Vector], secondInputs: [Vector], thirdInputs: [Vector]
     ) -> (accumulator: Vector, seconds: Double) {
         firstInputs.withUnsafeBufferPointer { firstBuffer in

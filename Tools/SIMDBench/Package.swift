@@ -8,73 +8,6 @@ let swiftSettings: [SwiftSetting] = [
     .enableUpcomingFeature("MemberImportVisibility")
 ]
 
-#if os(Linux)
-    let targets: [Target] = [
-        .target(
-            name: "CSLEEFBridge",
-            cSettings: [
-                .unsafeFlags(["-O3"], .when(platforms: [.linux], configuration: .release))
-            ],
-            linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
-        ),
-        .target(
-            name: "SIMDBenchCore",
-            dependencies: [
-                "CSLEEFBridge",
-                .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
-            ],
-            swiftSettings: swiftSettings
-        ),
-        .executableTarget(
-            name: "SIMDBench",
-            dependencies: [
-                "SIMDBenchCore",
-                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
-            ],
-            swiftSettings: swiftSettings
-        ),
-        .testTarget(
-            name: "SIMDBenchTests",
-            dependencies: [
-                "CSLEEFBridge",
-                "SIMDBenchCore",
-                .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
-            ],
-            swiftSettings: swiftSettings
-        )
-    ]
-#else
-    let targets: [Target] = [
-        .target(
-            name: "SIMDBenchCore",
-            dependencies: [
-                .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
-            ],
-            swiftSettings: swiftSettings
-        ),
-        .executableTarget(
-            name: "SIMDBench",
-            dependencies: [
-                "SIMDBenchCore",
-                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
-            ],
-            swiftSettings: swiftSettings
-        ),
-        .testTarget(
-            name: "SIMDBenchTests",
-            dependencies: [
-                "SIMDBenchCore",
-                .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
-            ],
-            swiftSettings: swiftSettings
-        )
-    ]
-#endif
-
 let package = Package(
     name: "simd-bench",
     platforms: [
@@ -83,5 +16,39 @@ let package = Package(
     dependencies: [
         .package(path: "../..")
     ],
-    targets: targets
+    targets: [
+        .target(
+            name: "CBaselineBridge",
+            cSettings: [
+                .unsafeFlags(["-O3"], .when(configuration: .release))
+            ],
+            linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
+        ),
+        .target(
+            name: "SIMDBenchCore",
+            dependencies: [
+                "CBaselineBridge",
+                .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
+                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .executableTarget(
+            name: "SIMDBench",
+            dependencies: [
+                "SIMDBenchCore",
+                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "SIMDBenchTests",
+            dependencies: [
+                "SIMDBenchCore",
+                .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
+                .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
+            ],
+            swiftSettings: swiftSettings
+        )
+    ]
 )
