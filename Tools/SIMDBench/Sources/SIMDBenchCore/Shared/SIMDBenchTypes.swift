@@ -109,106 +109,34 @@ public enum SIMDBenchParity: Sendable {
         outcome.parityPassed && outcome.hasValidTimings && outcome.ratio >= minRatio
     }
 
-    struct ParityVectors {
-        let swiftInit: SIMD8<Double>
-        let refInit: SIMD8<Double>
-        let swiftAcc: SIMD8<Double>
-        let refAcc: SIMD8<Double>
-    }
-
-    struct DualParityVectors {
-        let swiftInitFirst: SIMD8<Double>
-        let swiftInitSecond: SIMD8<Double>
-        let refInitFirst: SIMD8<Double>
-        let refInitSecond: SIMD8<Double>
-        let swiftAccFirst: SIMD8<Double>
-        let swiftAccSecond: SIMD8<Double>
-        let refAccFirst: SIMD8<Double>
-        let refAccSecond: SIMD8<Double>
+    struct ParityResult {
+        let passed: Bool
+        let maxInitULP: UInt64
+        let maxAccRelDiff: Double
     }
 
     @inline(never)
     static func buildOutcome(
         label: String,
         baseline: SIMDBaselineKind,
-        iters: Int,
-        vectors: ParityVectors,
-        timings: (swiftSec: Double, baseSec: Double),
-        maxInitULP: UInt64,
-        laneCount: Int = 8
+        iterations: Int,
+        parity: ParityResult,
+        timings: (swiftSeconds: Double, baselineSeconds: Double),
+        laneCount: Int
     ) -> SIMDBenchmarkOutcome {
-        let initParity = verifyVectorParity(
-            swift: vectors.swiftInit,
-            ref: vectors.refInit,
-            maxULP: maxInitULP,
-            laneCount: laneCount
-        )
-        let accParity = verifyAccumulatorParity(
-            swiftAcc: vectors.swiftAcc,
-            refAcc: vectors.refAcc,
-            laneCount: laneCount
-        )
-        let totalEvals = Double(iters * laneCount)
-        let swiftMOps = (totalEvals / timings.swiftSec) / 1.0e6
-        let baseMOps = (totalEvals / timings.baseSec) / 1.0e6
+        let totalEvals = Double(iterations * laneCount)
+        let swiftMOps = (totalEvals / timings.swiftSeconds) / 1.0e6
+        let baseMOps = (totalEvals / timings.baselineSeconds) / 1.0e6
         return SIMDBenchmarkOutcome(
             label: label,
             baseline: baseline,
-            iters: iters,
+            iters: iterations,
             swiftMOps: swiftMOps,
             baselineMOps: baseMOps,
             ratio: swiftMOps / baseMOps,
-            parityPassed: initParity.passed && accParity.passed,
-            maxInitULP: initParity.maxObservedULP,
-            maxAccRelDiff: accParity.maxRelDiff
-        )
-    }
-
-    @inline(never)
-    static func buildDualOutcome(
-        label: String,
-        baseline: SIMDBaselineKind,
-        iters: Int,
-        vectors: DualParityVectors,
-        timings: (swiftSec: Double, baseSec: Double),
-        maxInitULP: UInt64,
-        laneCount: Int = 8
-    ) -> SIMDBenchmarkOutcome {
-        let initFirst = verifyVectorParity(
-            swift: vectors.swiftInitFirst,
-            ref: vectors.refInitFirst,
-            maxULP: maxInitULP,
-            laneCount: laneCount
-        )
-        let initSecond = verifyVectorParity(
-            swift: vectors.swiftInitSecond,
-            ref: vectors.refInitSecond,
-            maxULP: maxInitULP,
-            laneCount: laneCount
-        )
-        let accFirst = verifyAccumulatorParity(
-            swiftAcc: vectors.swiftAccFirst,
-            refAcc: vectors.refAccFirst,
-            laneCount: laneCount
-        )
-        let accSecond = verifyAccumulatorParity(
-            swiftAcc: vectors.swiftAccSecond,
-            refAcc: vectors.refAccSecond,
-            laneCount: laneCount
-        )
-        let totalEvals = Double(iters * laneCount)
-        let swiftMOps = (totalEvals / timings.swiftSec) / 1.0e6
-        let baseMOps = (totalEvals / timings.baseSec) / 1.0e6
-        return SIMDBenchmarkOutcome(
-            label: label,
-            baseline: baseline,
-            iters: iters,
-            swiftMOps: swiftMOps,
-            baselineMOps: baseMOps,
-            ratio: swiftMOps / baseMOps,
-            parityPassed: initFirst.passed && initSecond.passed && accFirst.passed && accSecond.passed,
-            maxInitULP: Swift.max(initFirst.maxObservedULP, initSecond.maxObservedULP),
-            maxAccRelDiff: Swift.max(accFirst.maxRelDiff, accSecond.maxRelDiff)
+            parityPassed: parity.passed,
+            maxInitULP: parity.maxInitULP,
+            maxAccRelDiff: parity.maxAccRelDiff
         )
     }
 }

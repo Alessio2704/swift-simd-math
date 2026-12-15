@@ -14,7 +14,6 @@ enum SIMDBenchMain {
     static func main() {
         let args = CommandLine.arguments
         let benchMode: SIMDBenchMode = args.contains("--divergent") ? .divergent : .coherent
-        let isQuick = args.contains("--quick")
         let enforceThreshold = !args.contains("--no-fail")
         let isCI = ProcessInfo.processInfo.environment["CI"] != nil
         #if os(Linux)
@@ -31,7 +30,6 @@ enum SIMDBenchMain {
         }
 
         let startNs = DispatchTime.now().uptimeNanoseconds
-        let depth = isQuick ? "quick" : "full"
         #if canImport(Darwin)
             let targetDesc = "Apple <simd/simd.h>"
         #else
@@ -42,7 +40,7 @@ enum SIMDBenchMain {
         let totalExpected = SIMDOperationCategory.totalOperationCount * widthCount
         print("=== SwiftSIMDMath vs \(targetDesc) Head-to-Head Throughput Benchmark ===")
         print(
-            "Mode: \(benchMode.rawValue) (\(depth)) | Widths: \(widthList)"
+            "Mode: \(benchMode.rawValue) | Widths: \(widthList)"
                 + " | Threshold: >= \(String(format: "%.2fx", minRatio))"
                 + " | Evals: \(totalExpected) (\(SIMDOperationCategory.totalOperationCount) ops x \(widthCount))"
         )
@@ -59,7 +57,6 @@ enum SIMDBenchMain {
             let outcomes = SIMDBenchRunner.runAll(
                 mode: benchMode,
                 width: width,
-                isQuick: isQuick,
                 retryBelowRatio: retryBelow
             )
             var widthPass = 0

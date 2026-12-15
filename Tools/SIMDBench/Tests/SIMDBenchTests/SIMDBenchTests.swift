@@ -10,7 +10,7 @@ struct SIMDBenchTests {
     )
     func verifyUnaryParity(op: SIMDUnaryOperation) {
         #if arch(arm64)
-            let outcome = SIMDBenchRunner.runUnaryBenchmark(op, isQuick: true)
+            let outcome = SIMDBenchRunner.runUnaryBenchmark(op)
             #expect(
                 outcome.parityPassed,
                 "Unary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
@@ -25,7 +25,7 @@ struct SIMDBenchTests {
     )
     func verifyBinaryParity(op: SIMDBinaryOperation) {
         #if arch(arm64)
-            let outcome = SIMDBenchRunner.runBinaryBenchmark(op, isQuick: true)
+            let outcome = SIMDBenchRunner.runBinaryBenchmark(op)
             #expect(
                 outcome.parityPassed,
                 "Binary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
@@ -40,7 +40,7 @@ struct SIMDBenchTests {
     )
     func verifyTernaryParity(op: SIMDTernaryOperation) {
         #if arch(arm64)
-            let outcome = SIMDBenchRunner.runTernaryBenchmark(op, isQuick: true)
+            let outcome = SIMDBenchRunner.runTernaryBenchmark(op)
             #expect(
                 outcome.parityPassed,
                 "Ternary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
@@ -55,7 +55,7 @@ struct SIMDBenchTests {
     )
     func verifyDualUnaryParity(op: SIMDDualUnaryOperation) {
         #if arch(arm64)
-            let outcome = SIMDBenchRunner.runDualUnaryBenchmark(op, isQuick: true)
+            let outcome = SIMDBenchRunner.runDualUnaryBenchmark(op)
             #expect(
                 outcome.parityPassed,
                 "Dual-unary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
@@ -71,7 +71,7 @@ struct SIMDBenchTests {
     func verifyWidthRunAll(width: SIMDVectorWidth) {
         #if arch(arm64)
             for mode in [SIMDBenchMode.coherent, SIMDBenchMode.divergent] {
-                let outcomes = SIMDBenchRunner.runAll(mode: mode, width: width, isQuick: true)
+                let outcomes = SIMDBenchRunner.runAll(mode: mode, width: width)
                 #expect(outcomes.map(\.label) == SIMDOperation.allCases.map(\.rawValue))
                 for item in outcomes {
                     #expect(

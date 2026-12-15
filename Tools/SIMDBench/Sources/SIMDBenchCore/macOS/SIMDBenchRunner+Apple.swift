@@ -2,127 +2,157 @@
     import SwiftSIMDMathTestSupport
 
     extension SIMDBenchRunner {
-        static func makeUnaryRefPlan<V: SIMDBenchDoubleVector>(
-            _ op: SIMDUnaryOperation, table: [V]
-        ) -> SIMDBenchRefPlan<V> {
-            func ref<A: SIMDBenchUnaryKernel>(_ a: A.Type) -> SIMDBenchRefPlan<V> {
-                Self.appleUnaryRefPlan(a, table: table)
+        static func makeUnaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
+            _ op: SIMDUnaryOperation, inputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<Vector> {
+            func makePlan<AppleKernel: SIMDBenchUnaryKernel>(
+                _ kernel: AppleKernel.Type
+            ) -> SIMDBenchBaselinePlan<Vector> {
+                Self.appleUnaryBaselinePlan(kernel: kernel, inputs: inputs)
             }
             return switch op {
-            case .exp: ref(AppleBenchExp.self)
-            case .exp2: ref(AppleBenchExp2.self)
-            case .exp10: ref(AppleBenchExp10.self)
-            case .expm1: ref(AppleBenchExpm1.self)
-            case .log: ref(AppleBenchLog.self)
-            case .log2: ref(AppleBenchLog2.self)
-            case .log10: ref(AppleBenchLog10.self)
-            case .log1p: ref(AppleBenchLog1p.self)
-            case .sin: ref(AppleBenchSin.self)
-            case .cos: ref(AppleBenchCos.self)
-            case .tan: ref(AppleBenchTan.self)
-            case .asin: ref(AppleBenchAsin.self)
-            case .acos: ref(AppleBenchAcos.self)
-            case .atan: ref(AppleBenchAtan.self)
-            case .sinpi: ref(AppleBenchSinpi.self)
-            case .cospi: ref(AppleBenchCospi.self)
-            case .tanpi: ref(AppleBenchTanpi.self)
-            case .abs: ref(AppleBenchAbs.self)
-            case .cbrt: ref(AppleBenchCbrt.self)
-            case .sign: ref(AppleBenchSign.self)
-            case .fract: ref(AppleBenchFract.self)
-            case .sinh: ref(AppleBenchSinh.self)
-            case .cosh: ref(AppleBenchCosh.self)
-            case .tanh: ref(AppleBenchTanh.self)
-            case .asinh: ref(AppleBenchAsinh.self)
-            case .acosh: ref(AppleBenchAcosh.self)
-            case .atanh: ref(AppleBenchAtanh.self)
-            case .erf: ref(AppleBenchErf.self)
-            case .erfc: ref(AppleBenchErfc.self)
-            case .tgamma: ref(AppleBenchTgamma.self)
-            case .lgamma: ref(AppleBenchLgamma.self)
+            case .exp: makePlan(AppleBenchExp.self)
+            case .exp2: makePlan(AppleBenchExp2.self)
+            case .exp10: makePlan(AppleBenchExp10.self)
+            case .expm1: makePlan(AppleBenchExpm1.self)
+            case .log: makePlan(AppleBenchLog.self)
+            case .log2: makePlan(AppleBenchLog2.self)
+            case .log10: makePlan(AppleBenchLog10.self)
+            case .log1p: makePlan(AppleBenchLog1p.self)
+            case .sin: makePlan(AppleBenchSin.self)
+            case .cos: makePlan(AppleBenchCos.self)
+            case .tan: makePlan(AppleBenchTan.self)
+            case .asin: makePlan(AppleBenchAsin.self)
+            case .acos: makePlan(AppleBenchAcos.self)
+            case .atan: makePlan(AppleBenchAtan.self)
+            case .sinpi: makePlan(AppleBenchSinpi.self)
+            case .cospi: makePlan(AppleBenchCospi.self)
+            case .tanpi: makePlan(AppleBenchTanpi.self)
+            case .abs: makePlan(AppleBenchAbs.self)
+            case .cbrt: makePlan(AppleBenchCbrt.self)
+            case .sign: makePlan(AppleBenchSign.self)
+            case .fract: makePlan(AppleBenchFract.self)
+            case .sinh: makePlan(AppleBenchSinh.self)
+            case .cosh: makePlan(AppleBenchCosh.self)
+            case .tanh: makePlan(AppleBenchTanh.self)
+            case .asinh: makePlan(AppleBenchAsinh.self)
+            case .acosh: makePlan(AppleBenchAcosh.self)
+            case .atanh: makePlan(AppleBenchAtanh.self)
+            case .erf: makePlan(AppleBenchErf.self)
+            case .erfc: makePlan(AppleBenchErfc.self)
+            case .tgamma: makePlan(AppleBenchTgamma.self)
+            case .lgamma: makePlan(AppleBenchLgamma.self)
             }
         }
 
-        static func makeDualRefPlan<V: SIMDBenchDoubleVector>(
-            _ op: SIMDDualUnaryOperation, table: [V]
-        ) -> SIMDBenchDualRefPlan<V> {
+        static func makeDualBaselinePlan<Vector: SIMDBenchDoubleVector>(
+            _ op: SIMDDualUnaryOperation, inputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<SIMDBenchDualOutput<Vector>> {
             switch op {
-            case .sincos: Self.appleDualUnaryRefPlan(AppleBenchSincos.self, table: table)
-            case .sincospi: Self.appleDualUnaryRefPlan(AppleBenchSincospi.self, table: table)
+            case .sincos: Self.appleDualUnaryBaselinePlan(kernel: AppleBenchSincos.self, inputs: inputs)
+            case .sincospi: Self.appleDualUnaryBaselinePlan(kernel: AppleBenchSincospi.self, inputs: inputs)
             }
         }
 
-        static func makeBinaryRefPlan<V: SIMDBenchDoubleVector>(
-            _ op: SIMDBinaryOperation, aTable: [V], bTable: [V]
-        ) -> SIMDBenchRefPlan<V> {
-            func ref<A: SIMDBenchBinaryKernel>(_ a: A.Type) -> SIMDBenchRefPlan<V> {
-                Self.appleBinaryRefPlan(a, aTable: aTable, bTable: bTable)
+        static func makeBinaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
+            _ op: SIMDBinaryOperation, lhsInputs: [Vector], rhsInputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<Vector> {
+            func makePlan<AppleKernel: SIMDBenchBinaryKernel>(
+                _ kernel: AppleKernel.Type
+            ) -> SIMDBenchBaselinePlan<Vector> {
+                Self.appleBinaryBaselinePlan(kernel: kernel, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
             }
             return switch op {
-            case .pow: ref(AppleBenchPow.self)
-            case .atan2: ref(AppleBenchAtan2.self)
-            case .hypot: ref(AppleBenchHypot.self)
-            case .min, .minimum: ref(AppleBenchMin.self)
-            case .max, .maximum: ref(AppleBenchMax.self)
-            case .step: ref(AppleBenchStep.self)
+            case .pow: makePlan(AppleBenchPow.self)
+            case .atan2: makePlan(AppleBenchAtan2.self)
+            case .hypot: makePlan(AppleBenchHypot.self)
+            case .min, .minimum: makePlan(AppleBenchMin.self)
+            case .max, .maximum: makePlan(AppleBenchMax.self)
+            case .step: makePlan(AppleBenchStep.self)
             }
         }
 
-        static func makeTernaryRefPlan<V: SIMDBenchDoubleVector>(
-            _ op: SIMDTernaryOperation, aTable: [V], bTable: [V], cTable: [V]
-        ) -> SIMDBenchRefPlan<V> {
-            func ref<A: SIMDBenchTernaryKernel>(_ a: A.Type) -> SIMDBenchRefPlan<V> {
-                Self.appleTernaryRefPlan(a, aTable: aTable, bTable: bTable, cTable: cTable)
+        static func makeTernaryBaselinePlan<Vector: SIMDBenchDoubleVector>(
+            _ op: SIMDTernaryOperation,
+            firstInputs: [Vector],
+            secondInputs: [Vector],
+            thirdInputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<Vector> {
+            func makePlan<AppleKernel: SIMDBenchTernaryKernel>(
+                _ kernel: AppleKernel.Type
+            ) -> SIMDBenchBaselinePlan<Vector> {
+                Self.appleTernaryBaselinePlan(
+                    kernel: kernel, firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
+                )
             }
             return switch op {
-            case .clamp, .clampPropagating: ref(AppleBenchClamp.self)
-            case .mix: ref(AppleBenchMix.self)
-            case .smoothstep: ref(AppleBenchSmoothstep.self)
+            case .clamp, .clampPropagating: makePlan(AppleBenchClamp.self)
+            case .mix: makePlan(AppleBenchMix.self)
+            case .smoothstep: makePlan(AppleBenchSmoothstep.self)
             }
         }
 
-        private static func appleUnaryRefPlan<V: SIMDBenchDoubleVector, A: SIMDBenchUnaryKernel>(
-            _: A.Type, table: [V]
-        ) -> SIMDBenchRefPlan<V> {
-            SIMDBenchRefPlan(
+        private static func appleUnaryBaselinePlan<Vector: SIMDBenchDoubleVector, AppleKernel: SIMDBenchUnaryKernel>(
+            kernel _: AppleKernel.Type, inputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<Vector> {
+            SIMDBenchBaselinePlan(
                 baseline: .appleSIMD,
-                refInit: V.applyUnary(A.self, table[0])
-            ) { iters in
-                Self.measureUnaryBuf(A.self, iters: iters, table: table)
+                initialOutput: Vector.applyUnary(AppleKernel.self, to: inputs[0])
+            ) { iterations in
+                Self.measureUnary(kernel: AppleKernel.self, iterations: iterations, inputs: inputs)
             }
         }
 
-        private static func appleDualUnaryRefPlan<V: SIMDBenchDoubleVector, A: SIMDBenchDualUnaryKernel>(
-            _: A.Type, table: [V]
-        ) -> SIMDBenchDualRefPlan<V> {
-            let initPair = V.applyDualUnary(A.self, table[0])
-            return SIMDBenchDualRefPlan(
+        private static func appleDualUnaryBaselinePlan<
+            Vector: SIMDBenchDoubleVector, AppleKernel: SIMDBenchDualUnaryKernel
+        >(
+            kernel _: AppleKernel.Type, inputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<SIMDBenchDualOutput<Vector>> {
+            let initialPair = Vector.applyDualUnary(AppleKernel.self, to: inputs[0])
+            return SIMDBenchBaselinePlan(
                 baseline: .appleSIMD,
-                refInit: SIMDBenchDualPair(first: initPair.first, second: initPair.second)
-            ) { iters in
-                Self.measureDualUnaryBuf(A.self, iters: iters, table: table)
+                initialOutput: SIMDBenchDualOutput(first: initialPair.first, second: initialPair.second)
+            ) { iterations in
+                Self.measureDualUnary(kernel: AppleKernel.self, iterations: iterations, inputs: inputs)
             }
         }
 
-        private static func appleBinaryRefPlan<V: SIMDBenchDoubleVector, A: SIMDBenchBinaryKernel>(
-            _: A.Type, aTable: [V], bTable: [V]
-        ) -> SIMDBenchRefPlan<V> {
-            SIMDBenchRefPlan(
+        private static func appleBinaryBaselinePlan<
+            Vector: SIMDBenchDoubleVector, AppleKernel: SIMDBenchBinaryKernel
+        >(
+            kernel _: AppleKernel.Type, lhsInputs: [Vector], rhsInputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<Vector> {
+            SIMDBenchBaselinePlan(
                 baseline: .appleSIMD,
-                refInit: V.applyBinary(A.self, aTable[0], bTable[0])
-            ) { iters in
-                Self.measureBinaryBuf(A.self, iters: iters, aTable: aTable, bTable: bTable)
+                initialOutput: Vector.applyBinary(AppleKernel.self, to: lhsInputs[0], rhsInputs[0])
+            ) { iterations in
+                Self.measureBinary(
+                    kernel: AppleKernel.self, iterations: iterations, lhsInputs: lhsInputs, rhsInputs: rhsInputs
+                )
             }
         }
 
-        private static func appleTernaryRefPlan<V: SIMDBenchDoubleVector, A: SIMDBenchTernaryKernel>(
-            _: A.Type, aTable: [V], bTable: [V], cTable: [V]
-        ) -> SIMDBenchRefPlan<V> {
-            SIMDBenchRefPlan(
+        private static func appleTernaryBaselinePlan<
+            Vector: SIMDBenchDoubleVector, AppleKernel: SIMDBenchTernaryKernel
+        >(
+            kernel _: AppleKernel.Type,
+            firstInputs: [Vector],
+            secondInputs: [Vector],
+            thirdInputs: [Vector]
+        ) -> SIMDBenchBaselinePlan<Vector> {
+            SIMDBenchBaselinePlan(
                 baseline: .appleSIMD,
-                refInit: V.applyTernary(A.self, aTable[0], bTable[0], cTable[0])
-            ) { iters in
-                Self.measureTernaryBuf(A.self, iters: iters, aTable: aTable, bTable: bTable, cTable: cTable)
+                initialOutput: Vector.applyTernary(
+                    AppleKernel.self, to: firstInputs[0], secondInputs[0], thirdInputs[0]
+                )
+            ) { iterations in
+                Self.measureTernary(
+                    kernel: AppleKernel.self,
+                    iterations: iterations,
+                    firstInputs: firstInputs,
+                    secondInputs: secondInputs,
+                    thirdInputs: thirdInputs
+                )
             }
         }
     }

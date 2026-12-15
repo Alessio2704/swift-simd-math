@@ -10,9 +10,9 @@
 
 enum SIMDBenchClock {
     @inline(__always)
-    static func measureSeconds<T>(_ body: () -> T) -> (T, Double) {
+    static func measureSeconds<Result>(_ operation: () -> Result) -> (result: Result, seconds: Double) {
         let start = Self.threadCPUTimeNanoseconds()
-        let result = body()
+        let result = operation()
         let end = Self.threadCPUTimeNanoseconds()
         return (result, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
     }
