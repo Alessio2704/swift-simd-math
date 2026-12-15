@@ -14,12 +14,7 @@ enum SIMDBenchMain {
     static func main() {
         let args = CommandLine.arguments
         let benchMode: SIMDBenchMode = args.contains("--divergent") ? .divergent : .coherent
-        let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-        #if os(Linux)
-            var minRatio = 0.70
-        #else
-            var minRatio = isCI ? 0.70 : 0.90
-        #endif
+        var minRatio = SIMDBenchRunner.defaultMinRatio
         if let idx = args.firstIndex(of: "--min-ratio"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
             minRatio = parsed
         }
@@ -49,7 +44,7 @@ enum SIMDBenchMain {
 
         for width in SIMDVectorWidth.allCases {
             print("\n--- Width: \(width.swiftTypeName) ---")
-            let outcomes = SIMDBenchRunner.runAll(mode: benchMode, width: width)
+            let outcomes = SIMDBenchRunner.runAll(mode: benchMode, width: width, minRatio: minRatio)
             var widthPass = 0
             for item in outcomes {
                 let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio)

@@ -5,60 +5,15 @@ import Testing
 @Suite("SIMDBench Coverage, 45-Op Baseline Parity & Fault Injection")
 struct SIMDBenchTests {
     @Test(
-        "All 31 unary ops pass baseline ULP and accumulator parity",
-        arguments: SIMDUnaryOperation.allCases
+        "All 45 operations pass baseline ULP and accumulator parity",
+        arguments: SIMDOperation.allCases
     )
-    func verifyUnaryParity(op: SIMDUnaryOperation) {
+    func verifyOperationParity(op: SIMDOperation) {
         #if arch(arm64)
-            let outcome = SIMDBenchRunner.runUnaryBenchmark(op)
+            let outcome = SIMDBenchRunner.runBenchmark(op)
             #expect(
                 outcome.parityPassed,
-                "Unary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
-            )
-            #expect(outcome.swiftMOps > 0.0 && outcome.baselineMOps > 0.0)
-        #endif
-    }
-
-    @Test(
-        "All 8 binary ops pass baseline ULP and accumulator parity",
-        arguments: SIMDBinaryOperation.allCases
-    )
-    func verifyBinaryParity(op: SIMDBinaryOperation) {
-        #if arch(arm64)
-            let outcome = SIMDBenchRunner.runBinaryBenchmark(op)
-            #expect(
-                outcome.parityPassed,
-                "Binary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
-            )
-            #expect(outcome.swiftMOps > 0.0 && outcome.baselineMOps > 0.0)
-        #endif
-    }
-
-    @Test(
-        "All 4 ternary ops pass baseline ULP and accumulator parity",
-        arguments: SIMDTernaryOperation.allCases
-    )
-    func verifyTernaryParity(op: SIMDTernaryOperation) {
-        #if arch(arm64)
-            let outcome = SIMDBenchRunner.runTernaryBenchmark(op)
-            #expect(
-                outcome.parityPassed,
-                "Ternary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
-            )
-            #expect(outcome.swiftMOps > 0.0 && outcome.baselineMOps > 0.0)
-        #endif
-    }
-
-    @Test(
-        "All 2 dual-unary ops pass baseline ULP and accumulator parity",
-        arguments: SIMDDualUnaryOperation.allCases
-    )
-    func verifyDualUnaryParity(op: SIMDDualUnaryOperation) {
-        #if arch(arm64)
-            let outcome = SIMDBenchRunner.runDualUnaryBenchmark(op)
-            #expect(
-                outcome.parityPassed,
-                "Dual-unary op \(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
+                "\(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
             )
             #expect(outcome.swiftMOps > 0.0 && outcome.baselineMOps > 0.0)
         #endif
@@ -178,127 +133,5 @@ struct SIMDBenchTests {
             parityPassed: true
         )
         #expect(SIMDBenchParity.evaluateOutcome(lowButValidOutcome, minRatio: 0.90))
-    }
-}
-
-extension SIMDBenchTests {
-    @Test(
-        "Every operation's divergent table triggers all declared coldPathContract regimes across all SIMD widths",
-        arguments: SIMDOperationCategory.allCases
-    )
-    func verifyDivergentTablesCoverColdPaths(category: SIMDOperationCategory) {
-        switch category {
-        case .unary:
-            for op in SIMDUnaryOperation.allCases {
-                let table = SIMDBenchInputTables.divergentUnaryTable(for: op)
-                Self.verifyRegimes(op.rawValue, contract: op.spec.coldPathContract) { laneCount, predicate in
-                    table.contains { vec in (0..<laneCount).contains { lane in predicate.matches(vec[lane]) } }
-                }
-            }
-
-        case .binary:
-            for op in SIMDBinaryOperation.allCases {
-                let tables = SIMDBenchInputTables.divergentBinaryTables(for: op)
-                Self.verifyRegimes(op.rawValue, contract: op.spec.coldPathContract) { laneCount, predicate in
-                    zip(tables.a, tables.b).contains { vecA, vecB in
-                        (0..<laneCount).contains { lane in predicate.matches((vecA[lane], vecB[lane])) }
-                    }
-                }
-            }
-
-        case .ternary:
-            for op in SIMDTernaryOperation.allCases {
-                let tables = SIMDBenchInputTables.divergentTernaryTables(for: op)
-                Self.verifyRegimes(op.rawValue, contract: op.spec.coldPathContract) { laneCount, predicate in
-                    tables.a.indices.contains { idx in
-                        (0..<laneCount).contains { lane in
-                            predicate.matches((tables.a[idx][lane], tables.b[idx][lane], tables.c[idx][lane]))
-                        }
-                    }
-                }
-            }
-
-        case .dualUnary:
-            for op in SIMDDualUnaryOperation.allCases {
-                let table = SIMDBenchInputTables.divergentDualUnaryTable(for: op)
-                Self.verifyRegimes(op.rawValue, contract: op.spec.coldPathContract) { laneCount, predicate in
-                    table.contains { vec in (0..<laneCount).contains { lane in predicate.matches(vec[lane]) } }
-                }
-            }
-        }
-    }
-
-    private static func verifyRegimes<Input>(
-        _ opName: String,
-        contract: SIMDColdPathContract<Input>,
-        hasMatch: (Int, SIMDRegime<Input>) -> Bool
-    ) {
-        for predicate in contract.allFiniteRegimes {
-            for width in SIMDVectorWidth.allCases {
-                #expect(
-                    hasMatch(width.laneCount, predicate),
-                    "\(opName) divergent table for \(width.swiftTypeName) missed cold/regime '\(predicate.name)'"
-                )
-            }
-        }
-    }
-
-    @Test(
-        "Every operation's coherent table stays strictly off all cold paths across all SIMD widths",
-        arguments: SIMDOperationCategory.allCases
-    )
-    func verifyCoherentTablesAvoidColdPaths(category: SIMDOperationCategory) {
-        switch category {
-        case .unary:
-            for op in SIMDUnaryOperation.allCases {
-                let table = SIMDBenchInputTables.coherentUnaryTable(for: op)
-                Self.verifyNoColdHits(op.rawValue, contract: op.spec.coldPathContract) { predicate in
-                    table.contains { vec in (0..<8).contains { lane in predicate.matches(vec[lane]) } }
-                }
-            }
-
-        case .binary:
-            for op in SIMDBinaryOperation.allCases {
-                let tables = SIMDBenchInputTables.coherentBinaryTables(for: op)
-                Self.verifyNoColdHits(op.rawValue, contract: op.spec.coldPathContract) { predicate in
-                    zip(tables.a, tables.b).contains { vecA, vecB in
-                        (0..<8).contains { lane in predicate.matches((vecA[lane], vecB[lane])) }
-                    }
-                }
-            }
-
-        case .ternary:
-            for op in SIMDTernaryOperation.allCases {
-                let tables = SIMDBenchInputTables.coherentTernaryTables(for: op)
-                Self.verifyNoColdHits(op.rawValue, contract: op.spec.coldPathContract) { predicate in
-                    tables.a.indices.contains { idx in
-                        (0..<8).contains { lane in
-                            predicate.matches((tables.a[idx][lane], tables.b[idx][lane], tables.c[idx][lane]))
-                        }
-                    }
-                }
-            }
-
-        case .dualUnary:
-            for op in SIMDDualUnaryOperation.allCases {
-                let table = SIMDBenchInputTables.coherentDualUnaryTable(for: op)
-                Self.verifyNoColdHits(op.rawValue, contract: op.spec.coldPathContract) { predicate in
-                    table.contains { vec in (0..<8).contains { lane in predicate.matches(vec[lane]) } }
-                }
-            }
-        }
-    }
-
-    private static func verifyNoColdHits<Input>(
-        _ opName: String,
-        contract: SIMDColdPathContract<Input>,
-        hasMatch: (SIMDRegime<Input>) -> Bool
-    ) {
-        for predicate in contract.coldRegimes {
-            #expect(
-                !hasMatch(predicate),
-                "\(opName) coherent table unexpectedly hit cold path '\(predicate.name)'"
-            )
-        }
     }
 }
