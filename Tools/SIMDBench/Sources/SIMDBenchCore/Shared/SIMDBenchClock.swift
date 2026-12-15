@@ -17,6 +17,14 @@ enum SIMDBenchClock {
         return (result, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
     }
 
+    static func sleepMilliseconds(_ milliseconds: Int) {
+        var request = timespec(
+            tv_sec: milliseconds / 1000,
+            tv_nsec: (milliseconds % 1000) * 1_000_000
+        )
+        _ = nanosleep(&request, nil)
+    }
+
     @inline(__always)
     private static func threadCPUTimeNanoseconds() -> UInt64 {
         #if canImport(Darwin)
