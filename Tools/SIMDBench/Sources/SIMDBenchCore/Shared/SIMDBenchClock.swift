@@ -1,0 +1,32 @@
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Glibc)
+    import Glibc
+#elseif canImport(Musl)
+    import Musl
+#else
+    #error("SIMDBenchClock requires Darwin, Glibc, or Musl for CLOCK_THREAD_CPUTIME_ID.")
+#endif
+
+enum SIMDBenchClock {
+    @inline(__always)
+    static func measureSeconds<T>(_ body: () -> T) -> (T, Double) {
+        let start = Self.threadCPUTimeNanoseconds()
+        let result = body()
+        let end = Self.threadCPUTimeNanoseconds()
+        return (result, end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
+    }
+
+    @inline(__always)
+    private static func threadCPUTimeNanoseconds() -> UInt64 {
+        #if canImport(Darwin)
+            return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        #elseif canImport(Glibc) || canImport(Musl)
+            var ts = timespec()
+            _ = clock_gettime(clockid_t(CLOCK_THREAD_CPUTIME_ID), &ts)
+            return UInt64(ts.tv_sec) &* 1_000_000_000 &+ UInt64(ts.tv_nsec)
+        #else
+            #error("SIMDBenchClock requires Darwin, Glibc, or Musl for CLOCK_THREAD_CPUTIME_ID.")
+        #endif
+    }
+}

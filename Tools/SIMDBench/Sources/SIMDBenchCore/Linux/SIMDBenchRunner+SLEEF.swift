@@ -209,22 +209,22 @@
         ) -> (SIMDBenchDualPair<V>, Double) {
             var outFirst = [Double](repeating: 0.0, count: lanes)
             var outSecond = [Double](repeating: 0.0, count: lanes)
-            let start = Self.threadCPUTimeNanoseconds()
-            flat.withUnsafeBufferPointer { ptr in
-                outFirst.withUnsafeMutableBufferPointer { firstPtr in
-                    outSecond.withUnsafeMutableBufferPointer { secondPtr in
-                        guard let base = ptr.baseAddress,
-                            let firstBase = firstPtr.baseAddress,
-                            let secondBase = secondPtr.baseAddress
-                        else { return }
-                        cLoop(Int64(lanes), Int64(iters), mask, base, firstBase, secondBase)
+            let (_, seconds) = SIMDBenchClock.measureSeconds {
+                flat.withUnsafeBufferPointer { ptr in
+                    outFirst.withUnsafeMutableBufferPointer { firstPtr in
+                        outSecond.withUnsafeMutableBufferPointer { secondPtr in
+                            guard let base = ptr.baseAddress,
+                                let firstBase = firstPtr.baseAddress,
+                                let secondBase = secondPtr.baseAddress
+                            else { return }
+                            cLoop(Int64(lanes), Int64(iters), mask, base, firstBase, secondBase)
+                        }
                     }
                 }
             }
-            let end = Self.threadCPUTimeNanoseconds()
             return (
                 SIMDBenchDualPair(first: V.fromArray(outFirst), second: V.fromArray(outSecond)),
-                end > start ? Double(end - start) / 1.0e9 : 1.0e-9
+                seconds
             )
         }
 
@@ -234,15 +234,15 @@
             as _: V.Type
         ) -> (V, Double) {
             var outArr = [Double](repeating: 0.0, count: lanes)
-            let start = Self.threadCPUTimeNanoseconds()
-            flat.withUnsafeBufferPointer { ptr in
-                outArr.withUnsafeMutableBufferPointer { outPtr in
-                    guard let base = ptr.baseAddress, let outBase = outPtr.baseAddress else { return }
-                    cLoop(Int64(lanes), Int64(iters), mask, base, outBase)
+            let (_, seconds) = SIMDBenchClock.measureSeconds {
+                flat.withUnsafeBufferPointer { ptr in
+                    outArr.withUnsafeMutableBufferPointer { outPtr in
+                        guard let base = ptr.baseAddress, let outBase = outPtr.baseAddress else { return }
+                        cLoop(Int64(lanes), Int64(iters), mask, base, outBase)
+                    }
                 }
             }
-            let end = Self.threadCPUTimeNanoseconds()
-            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
+            return (V.fromArray(outArr), seconds)
         }
 
         private static func measureCBufBinary<V: SIMDBenchDoubleVector>(
@@ -252,18 +252,18 @@
             as _: V.Type
         ) -> (V, Double) {
             var outArr = [Double](repeating: 0.0, count: lanes)
-            let start = Self.threadCPUTimeNanoseconds()
-            aFlat.withUnsafeBufferPointer { aPtr in
-                bFlat.withUnsafeBufferPointer { bPtr in
-                    outArr.withUnsafeMutableBufferPointer { outPtr in
-                        guard let ab = aPtr.baseAddress, let bb = bPtr.baseAddress, let ob = outPtr.baseAddress
-                        else { return }
-                        cLoop(Int64(lanes), Int64(iters), mask, ab, bb, ob)
+            let (_, seconds) = SIMDBenchClock.measureSeconds {
+                aFlat.withUnsafeBufferPointer { aPtr in
+                    bFlat.withUnsafeBufferPointer { bPtr in
+                        outArr.withUnsafeMutableBufferPointer { outPtr in
+                            guard let ab = aPtr.baseAddress, let bb = bPtr.baseAddress, let ob = outPtr.baseAddress
+                            else { return }
+                            cLoop(Int64(lanes), Int64(iters), mask, ab, bb, ob)
+                        }
                     }
                 }
             }
-            let end = Self.threadCPUTimeNanoseconds()
-            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
+            return (V.fromArray(outArr), seconds)
         }
 
         private static func measureCBufTernary<V: SIMDBenchDoubleVector>(
@@ -275,21 +275,21 @@
             as _: V.Type
         ) -> (V, Double) {
             var outArr = [Double](repeating: 0.0, count: lanes)
-            let start = Self.threadCPUTimeNanoseconds()
-            aFlat.withUnsafeBufferPointer { aPtr in
-                bFlat.withUnsafeBufferPointer { bPtr in
-                    cFlat.withUnsafeBufferPointer { cPtr in
-                        outArr.withUnsafeMutableBufferPointer { outPtr in
-                            guard let ab = aPtr.baseAddress, let bb = bPtr.baseAddress,
-                                let cb = cPtr.baseAddress, let ob = outPtr.baseAddress
-                            else { return }
-                            cLoop(Int64(lanes), Int64(iters), mask, ab, bb, cb, ob)
+            let (_, seconds) = SIMDBenchClock.measureSeconds {
+                aFlat.withUnsafeBufferPointer { aPtr in
+                    bFlat.withUnsafeBufferPointer { bPtr in
+                        cFlat.withUnsafeBufferPointer { cPtr in
+                            outArr.withUnsafeMutableBufferPointer { outPtr in
+                                guard let ab = aPtr.baseAddress, let bb = bPtr.baseAddress,
+                                    let cb = cPtr.baseAddress, let ob = outPtr.baseAddress
+                                else { return }
+                                cLoop(Int64(lanes), Int64(iters), mask, ab, bb, cb, ob)
+                            }
                         }
                     }
                 }
             }
-            let end = Self.threadCPUTimeNanoseconds()
-            return (V.fromArray(outArr), end > start ? Double(end - start) / 1.0e9 : 1.0e-9)
+            return (V.fromArray(outArr), seconds)
         }
     }
 
