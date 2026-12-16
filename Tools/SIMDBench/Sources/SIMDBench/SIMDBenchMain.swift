@@ -33,13 +33,13 @@ enum SIMDBenchMain {
         let startNs = DispatchTime.now().uptimeNanoseconds
         Self.printBanner(mode: benchMode, minRatio: minRatio, trivialMinRatio: trivialMinRatio)
 
-        var entries = Self.runInitialSweep(
-            mode: benchMode, minRatio: minRatio, trivialMinRatio: trivialMinRatio, warnRatio: warnRatio
+        let retryPolicy = SIMDBenchDeferredRetryPolicy(
+            minRatio: minRatio, trivialMinRatio: trivialMinRatio, warnRatio: warnRatio
         )
+        var entries = Self.runInitialSweep(mode: benchMode, policy: retryPolicy)
         let retrySummary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: minRatio,
-            trivialMinRatio: trivialMinRatio,
+            policy: retryPolicy,
             rerun: { width, operation in SIMDBenchRunner.runBenchmark(operation, width: width, mode: benchMode) },
             onEvent: { event in Self.handleRetryEvent(event) }
         )
@@ -83,12 +83,11 @@ enum SIMDBenchMain {
 
     private static func runInitialSweep(
         mode: SIMDBenchMode,
-        minRatio: Double,
-        trivialMinRatio: Double,
-        warnRatio: Double
+        policy: SIMDBenchDeferredRetryPolicy
     ) -> [SIMDBenchSweepEntry] {
         var entries: [SIMDBenchSweepEntry] = []
         entries.reserveCapacity(SIMDOperationCategory.totalOperationCount * SIMDVectorWidth.allCases.count)
+        let trivialMinRatio = policy.trivialMinRatio ?? SIMDBenchRunner.defaultTrivialMinRatio
 
         for width in SIMDVectorWidth.allCases {
             print("\n--- Width: \(width.swiftTypeName) ---")
@@ -99,19 +98,25 @@ enum SIMDBenchMain {
             for (operation, item) in zip(SIMDOperation.allCases, outcomes) {
                 entries.append(SIMDBenchSweepEntry(width: width, operation: operation, outcome: item))
                 let opMinRatio = SIMDBenchParity.effectiveMinRatio(
-                    for: operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio
+                    for: operation, minRatio: policy.minRatio, trivialMinRatio: trivialMinRatio
                 )
                 let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: opMinRatio)
-                let queuedForRetry = !passed && SIMDBenchDeferredRetry.shouldRetry(item, minRatio: opMinRatio)
+                let isWarn =
+                    if let warnRatio = policy.warnRatio {
+                        SIMDBenchParity.isLowHeadroom(
+                            item, operation: operation, minRatio: opMinRatio, warnRatio: warnRatio
+                        )
+                    } else {
+                        false
+                    }
+                let queuedForRetry = SIMDBenchDeferredRetry.shouldRetry(item, operation: operation, policy: policy)
                 if passed {
                     widthPass += 1
-                } else if queuedForRetry {
+                }
+                if queuedForRetry {
                     widthQueued += 1
                 }
 
-                let isWarn = SIMDBenchParity.isLowHeadroom(
-                    item, operation: operation, minRatio: opMinRatio, warnRatio: warnRatio
-                )
                 let status = passed ? (isWarn ? "WARN" : "PASS") : (queuedForRetry ? "RETRY" : "FAIL")
                 let label = Self.padRight(item.label, to: 10)
                 let baseTag = Self.padRight(item.baseline.rawValue, to: 5)
@@ -138,7 +143,7 @@ enum SIMDBenchMain {
             let opNoun = pendingCount == 1 ? "op" : "ops"
             print(
                 "\n--- Deferred Retry Pass \(pass)/\(maxPasses)"
-                    + " (\(pendingCount) \(opNoun) below threshold,"
+                    + " (\(pendingCount) \(opNoun) queued,"
                     + " after \(cooldownMilliseconds) ms cooldown) ---"
             )
 
@@ -206,10 +211,16 @@ extension SIMDBenchMain {
         }
 
         let geomean = Foundation.exp(logSum / Double(Swift.max(entries.count, 1)))
-        let retryNote =
-            retrySummary.retriedCount > 0
-            ? " | retried: \(retrySummary.retriedCount) (\(retrySummary.recoveredCount) recovered)"
-            : ""
+        var retryParts: [String] = []
+        if retrySummary.retriedCount > 0 {
+            retryParts.append("retried: \(retrySummary.retriedCount) (\(retrySummary.recoveredCount) recovered)")
+        }
+        if retrySummary.warnRetriedCount > 0 {
+            retryParts.append(
+                "warn-retried: \(retrySummary.warnRetriedCount) (\(retrySummary.warnClearedCount) cleared)"
+            )
+        }
+        let retryNote = retryParts.isEmpty ? "" : " | " + retryParts.joined(separator: " | ")
         print(
             "\nSummary: \(totalPass)/\(entries.count) passed"
                 + " | min: \(String(format: "%.2fx", minObserved))"

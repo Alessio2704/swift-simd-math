@@ -18,7 +18,7 @@ struct SIMDBenchDeferredRetryTests {
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: 0.90,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90),
             sleep: { sleepCalls.append($0) },
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
@@ -29,6 +29,8 @@ struct SIMDBenchDeferredRetryTests {
 
         #expect(summary.retriedCount == 0)
         #expect(summary.recoveredCount == 0)
+        #expect(summary.warnRetriedCount == 0)
+        #expect(summary.warnClearedCount == 0)
         #expect(summary.executedPasses == 0)
         #expect(sleepCalls.isEmpty)
         #expect(rerunTargets.isEmpty)
@@ -54,7 +56,7 @@ struct SIMDBenchDeferredRetryTests {
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: 0.90,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90),
             sleep: { sleepCalls.append($0) },
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
@@ -106,7 +108,7 @@ struct SIMDBenchDeferredRetryTests {
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: 0.90,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90),
             sleep: { sleepCalls.append($0) },
             rerun: { _, op in
                 powAttempt += 1
@@ -145,9 +147,7 @@ extension SIMDBenchDeferredRetryTests {
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: 0.90,
-            maxPasses: 3,
-            cooldownMilliseconds: 250,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, maxPasses: 3, cooldownMilliseconds: 250),
             sleep: { sleepCalls.append($0) },
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
@@ -191,8 +191,7 @@ extension SIMDBenchDeferredRetryTests {
         var zeroReruns = 0
         let zeroSummary = SIMDBenchDeferredRetry.execute(
             entries: &zeroAllowanceEntries,
-            minRatio: 0.90,
-            maxPasses: 0,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, maxPasses: 0),
             sleep: { _ in zeroSleeps += 1 },
             rerun: { _, op in
                 zeroReruns += 1
@@ -218,8 +217,7 @@ extension SIMDBenchDeferredRetryTests {
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: 0.90,
-            maxPasses: 2,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, maxPasses: 2),
             sleep: { sleepCalls.append($0) },
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
@@ -247,7 +245,7 @@ extension SIMDBenchDeferredRetryTests {
         #expect(entries[2].outcome.ratio == 0.50 && !entries[2].outcome.parityPassed)
     }
 
-    @Test("5. Deferred retry respects trivialMinRatio for hardware-trivial ops")
+    @Test("6. Deferred retry respects trivialMinRatio for hardware-trivial ops")
     func retryRespectsTrivialMinRatio() {
         var entries = [
             Self.entry(.lanes8, .ternary(.smoothstep), ratio: 0.82),
@@ -259,8 +257,7 @@ extension SIMDBenchDeferredRetryTests {
         var sleepCalls: [Int] = []
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
-            minRatio: 0.90,
-            trivialMinRatio: 0.75,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, trivialMinRatio: 0.75),
             sleep: { sleepCalls.append($0) },
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
@@ -319,5 +316,150 @@ extension SIMDBenchDeferredRetryTests {
             ratio: ratio,
             parityPassed: parityPassed
         )
+    }
+}
+
+extension SIMDBenchDeferredRetryTests {
+    @Test("7. Warn retry clears one-off jitter and skips hardware-trivial ops")
+    func warnRetryClearsJitterAndSkipsTrivialOps() {
+        var entries = [
+            Self.entry(.lanes4, .unary(.sinh), ratio: 1.02),
+            Self.entry(.lanes8, .ternary(.smoothstep), ratio: 0.85),
+            Self.entry(.lanes2, .unary(.exp), ratio: 1.25)
+        ]
+        var sleepCalls: [Int] = []
+        var rerunTargets: [String] = []
+        var attemptStatuses: [SIMDBenchDeferredRetryStatus] = []
+        var sinhAttempts = 0
+
+        let summary = SIMDBenchDeferredRetry.execute(
+            entries: &entries,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, trivialMinRatio: 0.75, warnRatio: 1.10),
+            sleep: { sleepCalls.append($0) },
+            rerun: { width, op in
+                rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
+                sinhAttempts += 1
+                return Self.makeOutcome(op, ratio: sinhAttempts == 1 ? 1.18 : 1.22)
+            },
+            onEvent: { event in
+                if case let .attemptFinished(attempt) = event {
+                    attemptStatuses.append(attempt.status)
+                }
+            }
+        )
+
+        #expect(summary.retriedCount == 0 && summary.recoveredCount == 0)
+        #expect(summary.warnRetriedCount == 1 && summary.warnClearedCount == 1 && summary.executedPasses == 2)
+        #expect(sleepCalls == [500, 500])
+        #expect(rerunTargets == ["SIMD4<Double>:sinh", "SIMD4<Double>:sinh"])
+        #expect(attemptStatuses == [.retryQueued, .passed])
+        #expect(entries[0].outcome.ratio == 1.18)
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                entries[0].outcome, operation: .unary(.sinh), minRatio: 0.90, warnRatio: 1.10
+            )
+        )
+        #expect(entries[1].outcome.ratio == 0.85 && entries[2].outcome.ratio == 1.25)
+    }
+
+    @Test("8. Warn retry confirms genuine low headroom and rejects single lucky spike")
+    func warnRetryConfirmsLowHeadroomAndRejectsSingleLuckySpike() {
+        var entries = [
+            Self.entry(.lanes4, .unary(.lgamma), ratio: 1.05),
+            Self.entry(.lanes8, .binary(.pow), ratio: 1.03)
+        ]
+        var rerunTargets: [String] = []
+        var attemptStatuses: [SIMDBenchDeferredRetryStatus] = []
+        var powAttempts = 0
+
+        let summary = SIMDBenchDeferredRetry.execute(
+            entries: &entries,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, trivialMinRatio: 0.75, warnRatio: 1.10),
+            sleep: { _ in () },
+            rerun: { width, op in
+                rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
+                if case .unary(.lgamma) = op {
+                    return Self.makeOutcome(op, ratio: 1.04)
+                }
+                powAttempts += 1
+                return Self.makeOutcome(op, ratio: powAttempts == 1 ? 1.16 : 1.04)
+            },
+            onEvent: { event in
+                if case let .attemptFinished(attempt) = event {
+                    attemptStatuses.append(attempt.status)
+                }
+            }
+        )
+
+        #expect(summary.warnRetriedCount == 2 && summary.warnClearedCount == 0 && summary.executedPasses == 2)
+        #expect(rerunTargets == ["SIMD4<Double>:lgamma", "SIMD8<Double>:pow", "SIMD8<Double>:pow"])
+        #expect(attemptStatuses == [.warned, .retryQueued, .warned])
+        #expect(entries.map(\.outcome.ratio) == [1.05, 1.04])
+        #expect(entries.allSatisfy { SIMDBenchParity.evaluateOutcome($0.outcome, minRatio: 0.90) })
+        #expect(
+            entries.allSatisfy { entry in
+                SIMDBenchParity.isLowHeadroom(
+                    entry.outcome, operation: entry.operation, minRatio: 0.90, warnRatio: 1.10
+                )
+            }
+        )
+    }
+
+    @Test("9. Mixed fail and warn sweep shares cooldown and catches parity failure")
+    func mixedBelowThresholdAndWarnSweepSharesCooldownAndCatchesParityFailure() {
+        var entries = [
+            Self.entry(.lanes2, .unary(.tan), ratio: 0.84),
+            Self.entry(.lanes4, .unary(.asinh), ratio: 1.01),
+            Self.entry(.lanes8, .unary(.erf), ratio: 1.04)
+        ]
+        var sleepCalls: [Int] = []
+        var attemptStatusesByOp: [String: [SIMDBenchDeferredRetryStatus]] = [:]
+        var tanAttempts = 0
+        var asinhAttempts = 0
+
+        let summary = SIMDBenchDeferredRetry.execute(
+            entries: &entries,
+            policy: SIMDBenchDeferredRetryPolicy(minRatio: 0.90, trivialMinRatio: 0.75, warnRatio: 1.10),
+            sleep: { sleepCalls.append($0) },
+            rerun: { _, op in
+                switch op {
+                case .unary(.tan):
+                    tanAttempts += 1
+                    return Self.makeOutcome(op, ratio: tanAttempts == 1 ? 0.98 : 1.02)
+
+                case .unary(.asinh):
+                    asinhAttempts += 1
+                    return Self.makeOutcome(op, ratio: asinhAttempts == 1 ? 1.20 : 1.25)
+
+                default:
+                    return Self.makeOutcome(op, ratio: 1.20, parityPassed: false)
+                }
+            },
+            onEvent: { event in
+                if case let .attemptFinished(attempt) = event {
+                    attemptStatusesByOp[attempt.operation.rawValue, default: []].append(attempt.status)
+                }
+            }
+        )
+
+        #expect(summary.retriedCount == 1 && summary.recoveredCount == 1)
+        #expect(summary.warnRetriedCount == 2 && summary.warnClearedCount == 1 && summary.executedPasses == 2)
+        #expect(sleepCalls == [500, 500])
+        #expect(attemptStatusesByOp["tan"] == [.retryQueued, .warned])
+        #expect(attemptStatusesByOp["asinh"] == [.retryQueued, .passed])
+        #expect(attemptStatusesByOp["erf"] == [.parityFailed])
+        #expect(entries[0].outcome.ratio == 0.98 && SIMDBenchParity.evaluateOutcome(entries[0].outcome, minRatio: 0.90))
+        #expect(
+            SIMDBenchParity.isLowHeadroom(
+                entries[0].outcome, operation: .unary(.tan), minRatio: 0.90, warnRatio: 1.10
+            )
+        )
+        #expect(entries[1].outcome.ratio == 1.20)
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                entries[1].outcome, operation: .unary(.asinh), minRatio: 0.90, warnRatio: 1.10
+            )
+        )
+        #expect(!entries[2].outcome.parityPassed)
     }
 }
