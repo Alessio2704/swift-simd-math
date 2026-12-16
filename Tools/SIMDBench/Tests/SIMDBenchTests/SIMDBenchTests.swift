@@ -9,14 +9,12 @@ struct SIMDBenchTests {
         arguments: SIMDOperation.allCases
     )
     func verifyOperationParity(op: SIMDOperation) {
-        #if arch(arm64)
-            let outcome = SIMDBenchRunner.runBenchmark(op)
-            #expect(
-                outcome.parityPassed,
-                "\(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
-            )
-            #expect(outcome.swiftMOps > 0.0 && outcome.baselineMOps > 0.0)
-        #endif
+        let outcome = SIMDBenchRunner.runBenchmark(op)
+        #expect(
+            outcome.parityPassed,
+            "\(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
+        )
+        #expect(outcome.swiftMOps > 0.0 && outcome.baselineMOps > 0.0)
     }
 
     @Test(
@@ -24,17 +22,15 @@ struct SIMDBenchTests {
         arguments: SIMDVectorWidth.allCases
     )
     func verifyWidthRunAll(width: SIMDVectorWidth) {
-        #if arch(arm64)
-            for mode in [SIMDBenchMode.coherent, SIMDBenchMode.divergent] {
-                let outcomes = SIMDBenchRunner.runAll(mode: mode, width: width)
-                #expect(outcomes.map(\.label) == SIMDOperation.allCases.map(\.rawValue))
-                for item in outcomes {
-                    #expect(
-                        item.parityPassed, "\(item.label) failed parity for \(width.swiftTypeName) (\(mode.rawValue))")
-                    #expect(item.ratio > 0.0)
-                }
+        for mode in [SIMDBenchMode.coherent, SIMDBenchMode.divergent] {
+            let outcomes = SIMDBenchRunner.runAll(mode: mode, width: width)
+            #expect(outcomes.map(\.label) == SIMDOperation.allCases.map(\.rawValue))
+            for item in outcomes {
+                #expect(
+                    item.parityPassed, "\(item.label) failed parity for \(width.swiftTypeName) (\(mode.rawValue))")
+                #expect(item.ratio > 0.0)
             }
-        #endif
+        }
     }
 
     @Test("Fault injection catches ULP drift, non-finite lanes, accumulator drift, and ratio regressions")

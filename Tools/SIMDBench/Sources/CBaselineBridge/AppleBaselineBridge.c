@@ -3,8 +3,6 @@
 #include "BaselineBridge.h"
 #include <stdint.h>
 #include <string.h>
-
-#if defined(__aarch64__) || defined(__arm64__)
 #include <simd/simd.h>
 
 static inline simd_double2 apple_load_d2(const double *p) {
@@ -244,45 +242,6 @@ static inline apple_d2_pair apple_sincospi_d2(simd_double2 x) {
         apple_store_d2(outSecond + 4, c2);                                 \
         apple_store_d2(outSecond + 6, c3);                                 \
     }
-
-#else
-
-#define DEFINE_APPLE_UNARY_BUF(NAME, FN)                                   \
-    void bench_baseline_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
-        (void)iters; (void)mask; (void)table;                              \
-        for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
-    }
-
-#define DEFINE_APPLE_BINARY_BUF(NAME, FN)                                  \
-    void bench_baseline_buf_##NAME(                                        \
-        int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV \
-    ) {                                                                    \
-        (void)iters; (void)mask; (void)aTable; (void)bTable;               \
-        for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
-    }
-
-#define DEFINE_APPLE_TERNARY_BUF(NAME, FN)                                 \
-    void bench_baseline_buf_##NAME(                                        \
-        int64_t lanes, int64_t iters, int64_t mask,                        \
-        const double *aTable, const double *bTable, const double *cTable, double *outV \
-    ) {                                                                    \
-        (void)iters; (void)mask; (void)aTable; (void)bTable; (void)cTable; \
-        for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
-    }
-
-#define DEFINE_APPLE_DUAL_UNARY_BUF(NAME, FN)                              \
-    void bench_baseline_buf_##NAME(                                        \
-        int64_t lanes, int64_t iters, int64_t mask,                        \
-        const double *table, double *outFirst, double *outSecond           \
-    ) {                                                                    \
-        (void)iters; (void)mask; (void)table;                              \
-        for (int64_t i = 0; i < lanes; ++i) {                              \
-            outFirst[i] = 0.0;                                             \
-            outSecond[i] = 0.0;                                            \
-        }                                                                  \
-    }
-
-#endif
 
 DEFINE_APPLE_UNARY_BUF(exp, exp)
 DEFINE_APPLE_UNARY_BUF(exp2, exp2)

@@ -3,8 +3,6 @@
 #include "BaselineBridge.h"
 #include <math.h>
 #include <stdint.h>
-
-#if defined(__aarch64__) || defined(__arm64__)
 #include <arm_neon.h>
 #include <sleefinline_advsimd.h>
 
@@ -249,45 +247,6 @@ static inline float64x2_t neon_smoothstep_f64(float64x2_t x, float64x2_t e0, flo
         vst1q_f64(outSecond + 4, c2);                                      \
         vst1q_f64(outSecond + 6, c3);                                      \
     }
-
-#else
-
-#define DEFINE_SLEEF_UNARY_BUF(NAME, FN)                                   \
-    void bench_baseline_buf_##NAME(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV) { \
-        (void)iters; (void)mask; (void)table;                              \
-        for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
-    }
-
-#define DEFINE_SLEEF_BINARY_BUF(NAME, FN)                                  \
-    void bench_baseline_buf_##NAME(                                        \
-        int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV \
-    ) {                                                                    \
-        (void)iters; (void)mask; (void)aTable; (void)bTable;               \
-        for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
-    }
-
-#define DEFINE_SLEEF_TERNARY_BUF(NAME, FN)                                 \
-    void bench_baseline_buf_##NAME(                                        \
-        int64_t lanes, int64_t iters, int64_t mask,                        \
-        const double *aTable, const double *bTable, const double *cTable, double *outV \
-    ) {                                                                    \
-        (void)iters; (void)mask; (void)aTable; (void)bTable; (void)cTable; \
-        for (int64_t i = 0; i < lanes; ++i) { outV[i] = 0.0; }             \
-    }
-
-#define DEFINE_SLEEF_DUAL_UNARY_BUF(NAME, FN)                              \
-    void bench_baseline_buf_##NAME(                                        \
-        int64_t lanes, int64_t iters, int64_t mask,                        \
-        const double *table, double *outFirst, double *outSecond           \
-    ) {                                                                    \
-        (void)iters; (void)mask; (void)table;                              \
-        for (int64_t i = 0; i < lanes; ++i) {                              \
-            outFirst[i] = 0.0;                                             \
-            outSecond[i] = 0.0;                                            \
-        }                                                                  \
-    }
-
-#endif
 
 DEFINE_SLEEF_UNARY_BUF(exp, Sleef_expd2_u10advsimd)
 DEFINE_SLEEF_UNARY_BUF(exp2, Sleef_exp2d2_u10advsimd)
