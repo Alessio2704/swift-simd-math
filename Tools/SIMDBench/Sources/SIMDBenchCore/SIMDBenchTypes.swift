@@ -105,8 +105,28 @@ public enum SIMDBenchParity: Sendable {
         return (passed, maxRelDiff)
     }
 
+    public static func effectiveMinRatio(
+        for operation: SIMDOperation,
+        minRatio: Double,
+        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio
+    ) -> Double {
+        operation.isHardwareTrivial ? Swift.min(minRatio, trivialMinRatio) : minRatio
+    }
+
     public static func evaluateOutcome(_ outcome: SIMDBenchmarkOutcome, minRatio: Double) -> Bool {
         outcome.parityPassed && outcome.hasValidTimings && outcome.ratio >= minRatio
+    }
+
+    public static func evaluateOutcome(
+        _ outcome: SIMDBenchmarkOutcome,
+        operation: SIMDOperation,
+        minRatio: Double,
+        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio
+    ) -> Bool {
+        Self.evaluateOutcome(
+            outcome,
+            minRatio: Self.effectiveMinRatio(for: operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio)
+        )
     }
 
     public static func isLowHeadroom(

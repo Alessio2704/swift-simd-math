@@ -18,25 +18,36 @@ enum SIMDBenchMain {
         if let idx = args.firstIndex(of: "--min-ratio"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
             minRatio = parsed
         }
+        var trivialMinRatio = SIMDBenchRunner.defaultTrivialMinRatio
+        if let idx = args.firstIndex(of: "--trivial-min-ratio"),
+            idx + 1 < args.count,
+            let parsed = Double(args[idx + 1])
+        {
+            trivialMinRatio = parsed
+        }
         var warnRatio = SIMDBenchRunner.defaultWarnRatio
         if let idx = args.firstIndex(of: "--warn-ratio"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
             warnRatio = parsed
         }
 
         let startNs = DispatchTime.now().uptimeNanoseconds
-        Self.printBanner(mode: benchMode, minRatio: minRatio)
+        Self.printBanner(mode: benchMode, minRatio: minRatio, trivialMinRatio: trivialMinRatio)
 
-        var entries = Self.runInitialSweep(mode: benchMode, minRatio: minRatio, warnRatio: warnRatio)
+        var entries = Self.runInitialSweep(
+            mode: benchMode, minRatio: minRatio, trivialMinRatio: trivialMinRatio, warnRatio: warnRatio
+        )
         let retrySummary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
             minRatio: minRatio,
+            trivialMinRatio: trivialMinRatio,
             rerun: { width, operation in SIMDBenchRunner.runBenchmark(operation, width: width, mode: benchMode) },
-            onEvent: { event in Self.handleRetryEvent(event, minRatio: minRatio) }
+            onEvent: { event in Self.handleRetryEvent(event) }
         )
         let elapsedSec = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1.0e9
         let failed = Self.printSummary(
             entries: entries,
             minRatio: minRatio,
+            trivialMinRatio: trivialMinRatio,
             warnRatio: warnRatio,
             retrySummary: retrySummary,
             elapsedSec: elapsedSec
@@ -51,7 +62,7 @@ enum SIMDBenchMain {
         }
     }
 
-    private static func printBanner(mode: SIMDBenchMode, minRatio: Double) {
+    private static func printBanner(mode: SIMDBenchMode, minRatio: Double, trivialMinRatio: Double) {
         #if canImport(Darwin)
             let targetDesc = "Apple <simd/simd.h>"
         #else
@@ -60,10 +71,12 @@ enum SIMDBenchMain {
         let widthCount = SIMDVectorWidth.allCases.count
         let widthList = SIMDVectorWidth.allCases.map { "\($0.laneCount)" }.joined(separator: ", ")
         let totalExpected = SIMDOperationCategory.totalOperationCount * widthCount
+        let effectiveTrivial = Swift.min(minRatio, trivialMinRatio)
         print("=== SwiftSIMDMath vs \(targetDesc) Head-to-Head Throughput Benchmark ===")
         print(
             "Mode: \(mode.rawValue) | Widths: \(widthList)"
                 + " | Threshold: >= \(String(format: "%.2fx", minRatio))"
+                + " (trivial >= \(String(format: "%.2fx", effectiveTrivial)))"
                 + " | Evals: \(totalExpected) (\(SIMDOperationCategory.totalOperationCount) ops x \(widthCount))"
         )
     }
@@ -71,6 +84,7 @@ enum SIMDBenchMain {
     private static func runInitialSweep(
         mode: SIMDBenchMode,
         minRatio: Double,
+        trivialMinRatio: Double,
         warnRatio: Double
     ) -> [SIMDBenchSweepEntry] {
         var entries: [SIMDBenchSweepEntry] = []
@@ -84,8 +98,11 @@ enum SIMDBenchMain {
 
             for (operation, item) in zip(SIMDOperation.allCases, outcomes) {
                 entries.append(SIMDBenchSweepEntry(width: width, operation: operation, outcome: item))
-                let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio)
-                let queuedForRetry = !passed && SIMDBenchDeferredRetry.shouldRetry(item, minRatio: minRatio)
+                let opMinRatio = SIMDBenchParity.effectiveMinRatio(
+                    for: operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio
+                )
+                let passed = SIMDBenchParity.evaluateOutcome(item, minRatio: opMinRatio)
+                let queuedForRetry = !passed && SIMDBenchDeferredRetry.shouldRetry(item, minRatio: opMinRatio)
                 if passed {
                     widthPass += 1
                 } else if queuedForRetry {
@@ -93,7 +110,7 @@ enum SIMDBenchMain {
                 }
 
                 let isWarn = SIMDBenchParity.isLowHeadroom(
-                    item, operation: operation, minRatio: minRatio, warnRatio: warnRatio
+                    item, operation: operation, minRatio: opMinRatio, warnRatio: warnRatio
                 )
                 let status = passed ? (isWarn ? "WARN" : "PASS") : (queuedForRetry ? "RETRY" : "FAIL")
                 let label = Self.padRight(item.label, to: 10)
@@ -115,13 +132,13 @@ enum SIMDBenchMain {
         return entries
     }
 
-    private static func handleRetryEvent(_ event: SIMDBenchDeferredRetryEvent, minRatio: Double) {
+    private static func handleRetryEvent(_ event: SIMDBenchDeferredRetryEvent) {
         switch event {
         case let .passStarted(pass, maxPasses, pendingCount, cooldownMilliseconds):
             let opNoun = pendingCount == 1 ? "op" : "ops"
             print(
                 "\n--- Deferred Retry Pass \(pass)/\(maxPasses)"
-                    + " (\(pendingCount) \(opNoun) below \(String(format: "%.2fx", minRatio)),"
+                    + " (\(pendingCount) \(opNoun) below threshold,"
                     + " after \(cooldownMilliseconds) ms cooldown) ---"
             )
 
@@ -145,9 +162,16 @@ enum SIMDBenchMain {
         }
     }
 
+    private static func padRight(_ text: String, to width: Int) -> String {
+        text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
+    }
+}
+
+extension SIMDBenchMain {
     private static func printSummary(
         entries: [SIMDBenchSweepEntry],
         minRatio: Double,
+        trivialMinRatio: Double,
         warnRatio: Double,
         retrySummary: SIMDBenchDeferredRetrySummary,
         elapsedSec: Double
@@ -161,10 +185,13 @@ enum SIMDBenchMain {
 
         for entry in entries {
             let item = entry.outcome
-            if SIMDBenchParity.evaluateOutcome(item, minRatio: minRatio) {
+            let opMinRatio = SIMDBenchParity.effectiveMinRatio(
+                for: entry.operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio
+            )
+            if SIMDBenchParity.evaluateOutcome(item, minRatio: opMinRatio) {
                 totalPass += 1
                 if SIMDBenchParity.isLowHeadroom(
-                    item, operation: entry.operation, minRatio: minRatio, warnRatio: warnRatio
+                    item, operation: entry.operation, minRatio: opMinRatio, warnRatio: warnRatio
                 ) {
                     warnLabels.append(
                         "\(entry.width.swiftTypeName):\(item.label) (\(String(format: "%.2fx", item.ratio)))"
@@ -208,9 +235,5 @@ enum SIMDBenchMain {
         if !item.parityPassed { return "PARITY_FAIL" }
         if !item.hasValidTimings { return "INVALID_TIMING" }
         return String(format: "%.2fx", item.ratio)
-    }
-
-    private static func padRight(_ text: String, to width: Int) -> String {
-        text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
     }
 }

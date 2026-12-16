@@ -58,16 +58,34 @@ package enum SIMDBenchDeferredRetry {
         return ordered[ordered.count / 2]
     }
 
+    private static func threshold(
+        for operation: SIMDOperation,
+        minRatio: Double,
+        trivialMinRatio: Double?
+    ) -> Double {
+        guard let trivialMinRatio else { return minRatio }
+        return SIMDBenchParity.effectiveMinRatio(
+            for: operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio
+        )
+    }
+
     package static func execute(
         entries: inout [SIMDBenchSweepEntry],
         minRatio: Double,
+        trivialMinRatio: Double? = nil,
         maxPasses: Int = Self.defaultMaxPasses,
         cooldownMilliseconds: Int = Self.defaultCooldownMilliseconds,
         sleep: (_ milliseconds: Int) -> Void = SIMDBenchClock.sleepMilliseconds,
         rerun: (_ width: SIMDVectorWidth, _ operation: SIMDOperation) -> SIMDBenchmarkOutcome,
         onEvent: ((SIMDBenchDeferredRetryEvent) -> Void)? = nil
     ) -> SIMDBenchDeferredRetrySummary {
-        var pendingIndices = entries.indices.filter { Self.shouldRetry(entries[$0].outcome, minRatio: minRatio) }
+        var pendingIndices = entries.indices.filter { index in
+            let entry = entries[index]
+            let opMinRatio = Self.threshold(
+                for: entry.operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio
+            )
+            return Self.shouldRetry(entry.outcome, minRatio: opMinRatio)
+        }
         guard maxPasses > 0, !pendingIndices.isEmpty else {
             return SIMDBenchDeferredRetrySummary(retriedCount: 0, recoveredCount: 0, executedPasses: 0)
         }
@@ -110,8 +128,11 @@ package enum SIMDBenchDeferredRetry {
                     samplesByIndex[index] = entrySamples
                     entries[index].outcome = Self.medianOutcome(entrySamples)
 
+                    let opMinRatio = Self.threshold(
+                        for: entry.operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio
+                    )
                     var passCount = passCountsByIndex[index] ?? 0
-                    if SIMDBenchParity.evaluateOutcome(candidate, minRatio: minRatio) {
+                    if SIMDBenchParity.evaluateOutcome(candidate, minRatio: opMinRatio) {
                         passCount += 1
                         passCountsByIndex[index] = passCount
                     }

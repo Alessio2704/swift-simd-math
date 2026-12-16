@@ -246,6 +246,49 @@ extension SIMDBenchDeferredRetryTests {
         #expect(!entries[1].outcome.parityPassed)
         #expect(entries[2].outcome.ratio == 0.50 && !entries[2].outcome.parityPassed)
     }
+
+    @Test("5. Deferred retry respects trivialMinRatio for hardware-trivial ops")
+    func retryRespectsTrivialMinRatio() {
+        var entries = [
+            Self.entry(.lanes8, .ternary(.smoothstep), ratio: 0.82),
+            Self.entry(.lanes4, .ternary(.clamp), ratio: 0.70),
+            Self.entry(.lanes4, .unary(.lgamma), ratio: 0.82)
+        ]
+
+        var rerunTargets: [String] = []
+        var sleepCalls: [Int] = []
+        let summary = SIMDBenchDeferredRetry.execute(
+            entries: &entries,
+            minRatio: 0.90,
+            trivialMinRatio: 0.75,
+            sleep: { sleepCalls.append($0) },
+            rerun: { width, op in
+                rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
+                return switch op {
+                case .ternary(.clamp): Self.makeOutcome(op, ratio: 0.78)
+                case .unary(.lgamma): Self.makeOutcome(op, ratio: 0.95)
+                default: Self.makeOutcome(op, ratio: 0.50)
+                }
+            }
+        )
+
+        #expect(summary.retriedCount == 2)
+        #expect(summary.recoveredCount == 2)
+        #expect(sleepCalls == [500, 500])
+        #expect(
+            rerunTargets == [
+                "SIMD4<Double>:clamp", "SIMD4<Double>:lgamma",
+                "SIMD4<Double>:clamp", "SIMD4<Double>:lgamma"
+            ]
+        )
+        #expect(
+            entries.allSatisfy { entry in
+                SIMDBenchParity.evaluateOutcome(
+                    entry.outcome, operation: entry.operation, minRatio: 0.90, trivialMinRatio: 0.75
+                )
+            }
+        )
+    }
 }
 
 extension SIMDBenchDeferredRetryTests {

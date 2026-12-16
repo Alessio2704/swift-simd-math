@@ -7,6 +7,7 @@ public enum SIMDBenchRunner: Sendable {
     private static let maxCalibratedIters = 20_000_000
 
     public static let defaultMinRatio = 0.90
+    public static let defaultTrivialMinRatio = 0.75
     public static let defaultWarnRatio = 1.10
 
     @inline(never)

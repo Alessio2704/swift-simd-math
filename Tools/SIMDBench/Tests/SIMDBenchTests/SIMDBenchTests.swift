@@ -188,3 +188,55 @@ struct SIMDBenchTests {
                 failingOutcome, operation: .unary(.lgamma), minRatio: 0.90, warnRatio: 1.10))
     }
 }
+
+extension SIMDBenchTests {
+    @Test("effectiveMinRatio applies trivialMinRatio only to hardware-trivial ops")
+    func verifyEffectiveMinRatioForTrivialOps() {
+        #expect(
+            SIMDBenchParity.effectiveMinRatio(for: .ternary(.smoothstep), minRatio: 0.90, trivialMinRatio: 0.75)
+                == 0.75
+        )
+        #expect(SIMDBenchParity.effectiveMinRatio(for: .unary(.abs), minRatio: 0.90, trivialMinRatio: 0.75) == 0.75)
+        #expect(SIMDBenchParity.effectiveMinRatio(for: .ternary(.clamp), minRatio: 0.50, trivialMinRatio: 0.75) == 0.50)
+        #expect(SIMDBenchParity.effectiveMinRatio(for: .unary(.lgamma), minRatio: 0.90, trivialMinRatio: 0.75) == 0.90)
+        #expect(SIMDBenchParity.effectiveMinRatio(for: .binary(.pow), minRatio: 0.90, trivialMinRatio: 0.75) == 0.90)
+
+        let outcome082 = SIMDBenchmarkOutcome(
+            label: "0.82", baseline: .appleSIMD, iters: 100_000,
+            swiftMOps: 82.0, baselineMOps: 100.0, ratio: 0.82, parityPassed: true
+        )
+        let outcome074 = SIMDBenchmarkOutcome(
+            label: "0.74", baseline: .appleSIMD, iters: 100_000,
+            swiftMOps: 74.0, baselineMOps: 100.0, ratio: 0.74, parityPassed: true
+        )
+        let outcome090 = SIMDBenchmarkOutcome(
+            label: "0.90", baseline: .appleSIMD, iters: 100_000,
+            swiftMOps: 90.0, baselineMOps: 100.0, ratio: 0.90, parityPassed: true
+        )
+        #expect(
+            SIMDBenchParity.evaluateOutcome(
+                outcome082, operation: .ternary(.smoothstep), minRatio: 0.90, trivialMinRatio: 0.75
+            )
+        )
+        #expect(
+            SIMDBenchParity.evaluateOutcome(
+                outcome082, operation: .unary(.abs), minRatio: 0.90, trivialMinRatio: 0.75
+            )
+        )
+        #expect(
+            !SIMDBenchParity.evaluateOutcome(
+                outcome074, operation: .ternary(.clamp), minRatio: 0.90, trivialMinRatio: 0.75
+            )
+        )
+        #expect(
+            !SIMDBenchParity.evaluateOutcome(
+                outcome082, operation: .unary(.lgamma), minRatio: 0.90, trivialMinRatio: 0.75
+            )
+        )
+        #expect(
+            SIMDBenchParity.evaluateOutcome(
+                outcome090, operation: .unary(.exp), minRatio: 0.90, trivialMinRatio: 0.75
+            )
+        )
+    }
+}
