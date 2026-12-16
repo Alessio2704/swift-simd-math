@@ -21,6 +21,18 @@ public enum MPFRGoldenCorpusEmitter: Sendable {
         try contents.write(to: dirURL.appendingPathComponent(Self.goldenFileName), atomically: true, encoding: .utf8)
     }
 
+    public static func emitGoldenCorpusIfCertified(
+        to directoryPath: String,
+        scorecards: [MPFRAuditOperationScorecard]
+    ) throws -> Bool {
+        guard !scorecards.isEmpty, scorecards.allSatisfy(\.passed) else {
+            return false
+        }
+        let byName = Dictionary(uniqueKeysWithValues: scorecards.map { ($0.operationName, $0) })
+        try Self.emitGoldenCorpus(to: directoryPath, scorecardsByOperationName: byName)
+        return true
+    }
+
     /// Compile-time exhaustive single-file golden renderer across every `SIMDOperationCategory` (zero `default:` branches).
     package static func renderGoldenFile(
         scorecardsByOperationName: [String: MPFRAuditOperationScorecard]

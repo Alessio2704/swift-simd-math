@@ -104,4 +104,107 @@ struct MPFRGoldenCorpusEmitterTests {
         #expect(top.contains([(256.0).bitPattern]))
         #expect(!top.contains([(0.0625).bitPattern]))
     }
+
+    @Test("emitGoldenCorpusIfCertified emits golden vectors when all scorecards pass")
+    func verifyCertifiedEmissionWhenAllPass() async throws {
+        let passingExp = await Self.makeScorecard(operationName: "exp", ulpDrift: 1, maxULP: 2)
+        let passingSin = await Self.makeScorecard(operationName: "sin", ulpDrift: 0, maxULP: 2)
+        #expect(passingExp.passed && passingSin.passed)
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mpfr-audit-certified-pass-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let emitted = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+            to: tempDir.path,
+            scorecards: [passingExp, passingSin]
+        )
+        #expect(emitted)
+
+        let goldenURL = tempDir.appendingPathComponent(MPFRGoldenCorpusEmitter.goldenFileName)
+        #expect(FileManager.default.fileExists(atPath: goldenURL.path))
+        let content = try String(contentsOf: goldenURL, encoding: .utf8)
+        #expect(content.contains("label: \"worst-0\""))
+        #expect(content.contains(MPFRGoldenCorpusEmitter.swiftHex((2.0).bitPattern)))
+    }
+
+    @Test("emitGoldenCorpusIfCertified refuses to emit when any scorecard fails or scorecards are empty")
+    func verifyCertifiedEmissionSkippedWhenAnyFailsOrEmpty() async throws {
+        let passingCard = await Self.makeScorecard(operationName: "exp", ulpDrift: 1, maxULP: 2)
+        let failingCard = await Self.makeScorecard(operationName: "sin", ulpDrift: 3, maxULP: 2)
+        #expect(passingCard.passed && !failingCard.passed)
+
+        // 1. Empty directory stays empty when a scorecard fails.
+        let emptyDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mpfr-audit-certified-fail-empty-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: emptyDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: emptyDir) }
+
+        let emittedOnFail = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+            to: emptyDir.path,
+            scorecards: [passingCard, failingCard]
+        )
+        #expect(!emittedOnFail)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: emptyDir.path).isEmpty)
+
+        // 2. Existing golden file and legacy slices remain untouched when a scorecard fails.
+        let populatedDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mpfr-audit-certified-fail-pop-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: populatedDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: populatedDir) }
+
+        let existingGoldenURL = populatedDir.appendingPathComponent(MPFRGoldenCorpusEmitter.goldenFileName)
+        let existingSliceURL = populatedDir.appendingPathComponent("SIMDMPFRGoldenVectors+Legacy.swift")
+        let sentinelContent = "// existing certified corpus\n"
+        let sliceContent = "// legacy slice\n"
+        try sentinelContent.write(to: existingGoldenURL, atomically: true, encoding: .utf8)
+        try sliceContent.write(to: existingSliceURL, atomically: true, encoding: .utf8)
+
+        let emittedOverExisting = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+            to: populatedDir.path,
+            scorecards: [passingCard, failingCard]
+        )
+        #expect(!emittedOverExisting)
+        #expect(try String(contentsOf: existingGoldenURL, encoding: .utf8) == sentinelContent)
+        #expect(try String(contentsOf: existingSliceURL, encoding: .utf8) == sliceContent)
+
+        // 3. Empty scorecards list refuses to emit.
+        let emittedOnEmpty = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+            to: emptyDir.path,
+            scorecards: []
+        )
+        #expect(!emittedOnEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: emptyDir.path).isEmpty)
+    }
+
+    private static func makeScorecard(
+        operationName: String,
+        ulpDrift: Int,
+        maxULP: UInt64
+    ) async -> MPFRAuditOperationScorecard {
+        let profile = MPFRUnaryAuditProfile(
+            maxULP: maxULP,
+            referenceEvaluator: { $0 },
+            sampleGenerator: { _ in [] },
+            goldenAnchors: []
+        )
+        let perturb: @Sendable (Double) -> Double = { value in
+            guard value == 2.0 else { return value }
+            var out = value
+            for _ in 0..<ulpDrift { out = out.nextUp }
+            return out
+        }
+        return await MPFRAuditExecutor.auditWithEvaluators(
+            operationName: operationName,
+            items: [1.0, 2.0, 4.0],
+            profile: profile,
+            evaluators: MPFRUnaryEvaluators(
+                eval1: perturb,
+                eval2: { vec in SIMD2(perturb(vec[0]), perturb(vec[1])) },
+                eval4: { vec in SIMD4((0..<4).map { perturb(vec[$0]) }) },
+                eval8: { vec in SIMD8((0..<8).map { perturb(vec[$0]) }) }
+            )
+        )
+    }
 }

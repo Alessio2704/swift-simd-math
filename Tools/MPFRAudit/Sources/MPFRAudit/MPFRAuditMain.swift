@@ -62,9 +62,11 @@ enum MPFRAuditMain {
         }
 
         if let outDir = emitGoldenDir {
-            let byName = Dictionary(uniqueKeysWithValues: orderedCards.map { ($0.operationName, $0) })
-            try MPFRGoldenCorpusEmitter.emitGoldenCorpus(to: outDir, scorecardsByOperationName: byName)
-            print("\nEmitted MPFR-certified golden vectors to \(outDir)")
+            if try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(to: outDir, scorecards: orderedCards) {
+                print("\nEmitted MPFR-certified golden vectors to \(outDir)")
+            } else {
+                print("\nSkipped emitting golden vectors to \(outDir) because certification failed.")
+            }
         }
 
         let elapsedSec = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1.0e9
