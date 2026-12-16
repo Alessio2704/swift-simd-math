@@ -1,12 +1,16 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-let swiftSettings: [SwiftSetting] = [
+let baseSwiftSettings: [SwiftSetting] = [
     .swiftLanguageMode(.v6),
     .enableUpcomingFeature("ExistentialAny"),
-    .enableUpcomingFeature("InternalImportsByDefault"),
-    .enableUpcomingFeature("MemberImportVisibility")
+    .enableUpcomingFeature("InternalImportsByDefault")
 ]
+#if compiler(>=6.1)
+    let swiftSettings = baseSwiftSettings + [.enableUpcomingFeature("MemberImportVisibility")]
+#else
+    let swiftSettings = baseSwiftSettings
+#endif
 
 let package = Package(
     name: "simd-bench",
