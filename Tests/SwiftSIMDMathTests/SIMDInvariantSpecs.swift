@@ -494,7 +494,7 @@ extension SIMDBinaryOperation {
         case .pow: Self.powInvariant
         case .atan2: Self.atan2Invariant
         case .hypot: Self.hypotInvariant
-        case .min, .max, .minimum, .maximum: Self.minMaxInvariant
+        case .min, .max: Self.minMaxInvariant
         case .step: Self.stepInvariant
         }
     }
@@ -634,7 +634,7 @@ extension SIMDBinaryOperation {
 extension SIMDTernaryOperation {
     var invariantSpec: TernaryInvariantSpec {
         switch self {
-        case .clamp, .clampPropagating:
+        case .clamp:
             TernaryInvariantSpec(enforcesBoundsAndIdempotence: true) {
                 var rng = DeterministicSplitMix64(seed: 0xC1A0_2026)
                 var triplets: [TernaryInput] = [

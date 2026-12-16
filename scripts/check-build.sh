@@ -3,6 +3,11 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OS="$(uname -s)"
+ARCH="$(uname -m)"
+SLEEF_HEADER="sleefinline_advsimd.h"
+if [ "$ARCH" = "x86_64" ]; then
+    SLEEF_HEADER="sleefinline_avx2128.h"
+fi
 FIX_FORMAT=0
 STAGE_FORMATTED=0
 SCRATCH_BASE=""
@@ -82,13 +87,20 @@ build_package_with_index() {
         scratch_args+=(--scratch-path "$scratch_dir")
     fi
 
+    local extra_swift_args=()
+    if [ "$pkg_dir" != "$REPO_ROOT" ] && [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+        extra_swift_args+=(-Xswiftc -target-cpu -Xswiftc haswell)
+    fi
+
     swift build ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} \
-        -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store"
+        -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store" \
+        ${extra_swift_args[@]+"${extra_swift_args[@]}"}
 
     if command -v periphery >/dev/null 2>&1 && [ ! -d "$index_store/v5" ]; then
         swift package ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} clean
         swift build ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} \
-            -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store"
+            -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store" \
+            ${extra_swift_args[@]+"${extra_swift_args[@]}"}
     fi
 }
 
@@ -130,8 +142,8 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
             fi
             ;;
         SIMDBench)
-            if [ "$OS" = "Linux" ] && [ ! -f /usr/local/include/sleefinline_advsimd.h ]; then
-                echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
+            if [ "$OS" = "Linux" ] && [ ! -f "/usr/local/include/$SLEEF_HEADER" ]; then
+                echo "error: /usr/local/include/$SLEEF_HEADER is required on Linux (run ./scripts/setup.sh)" >&2
                 exit 1
             fi
             ;;

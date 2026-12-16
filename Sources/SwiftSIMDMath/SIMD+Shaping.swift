@@ -25,23 +25,23 @@ extension SIMDMath {
         SIMD8<Double>(lowHalf: sign(x.lowHalf), highHalf: sign(x.highHalf))
     }
 
-    // MARK: - fract (Fractional part clamped strictly to [0, 1) matching Apple simd.fract)
+    // MARK: - fract (NaN-propagating fractional part clamped strictly to [0, 1))
 
-    /// Returns `min(x - floor(x), 1.0.nextDown)` matching Apple `simd.fract`.
+    /// Returns NaN-propagating `min(x - floor(x), 1.0.nextDown)`.
     @inlinable
     @inline(__always)
     public static func fract(_ x: SIMD2<Double>) -> SIMD2<Double> {
         Self.min(x - x.rounded(.down), SIMD2<Double>(repeating: 0x1.FFFF_FFFF_FFFF_Fp-1))
     }
 
-    /// Returns `min(x - floor(x), 1.0.nextDown)` matching Apple `simd.fract`.
+    /// Returns NaN-propagating `min(x - floor(x), 1.0.nextDown)`.
     @inlinable
     @inline(__always)
     public static func fract(_ x: SIMD4<Double>) -> SIMD4<Double> {
         SIMD4<Double>(lowHalf: fract(x.lowHalf), highHalf: fract(x.highHalf))
     }
 
-    /// Returns `min(x - floor(x), 1.0.nextDown)` matching Apple `simd.fract`.
+    /// Returns NaN-propagating `min(x - floor(x), 1.0.nextDown)`.
     @inlinable
     @inline(__always)
     public static func fract(_ x: SIMD8<Double>) -> SIMD8<Double> {
@@ -106,9 +106,21 @@ extension SIMDMath {
         )
     }
 
-    // MARK: - smoothstep (Cubic Hermite S-curve matching Apple simd.smoothstep)
+    // MARK: - smoothstep (NaN-propagating cubic Hermite S-curve)
 
-    /// Evaluates cubic Hermite `smoothstep` on `SIMD2<Double>` matching Apple `simd.smoothstep`.
+    @inlinable
+    @inline(__always)
+    static func smoothstepImpl<V: SIMD>(
+        _ x: V,
+        edge0: V,
+        edge1: V,
+        clamp: (V, V, V) -> V
+    ) -> V where V.Scalar == Double {
+        let u = clamp((x - edge0) / (edge1 - edge0), .zero, V(repeating: 1.0))
+        return u * u * V(repeating: 3.0).addingProduct(V(repeating: -2.0), u)
+    }
+
+    /// Evaluates NaN-propagating cubic Hermite `smoothstep` on `SIMD2<Double>`.
     @inlinable
     @inline(__always)
     public static func smoothstep(
@@ -116,11 +128,10 @@ extension SIMDMath {
         edge0: SIMD2<Double>,
         edge1: SIMD2<Double>
     ) -> SIMD2<Double> {
-        let u = Self.clamp((x - edge0) / (edge1 - edge0), min: .zero, max: SIMD2<Double>(repeating: 1.0))
-        return u * u * SIMD2<Double>(repeating: 3.0).addingProduct(SIMD2<Double>(repeating: -2.0), u)
+        smoothstepImpl(x, edge0: edge0, edge1: edge1, clamp: Self.clamp)
     }
 
-    /// Evaluates cubic Hermite `smoothstep` on `SIMD4<Double>` matching Apple `simd.smoothstep`.
+    /// Evaluates NaN-propagating cubic Hermite `smoothstep` on `SIMD4<Double>`.
     @inlinable
     @inline(__always)
     public static func smoothstep(
@@ -128,13 +139,10 @@ extension SIMDMath {
         edge0: SIMD4<Double>,
         edge1: SIMD4<Double>
     ) -> SIMD4<Double> {
-        SIMD4<Double>(
-            lowHalf: smoothstep(x.lowHalf, edge0: edge0.lowHalf, edge1: edge1.lowHalf),
-            highHalf: smoothstep(x.highHalf, edge0: edge0.highHalf, edge1: edge1.highHalf)
-        )
+        smoothstepImpl(x, edge0: edge0, edge1: edge1, clamp: Self.clamp)
     }
 
-    /// Evaluates cubic Hermite `smoothstep` on `SIMD8<Double>` matching Apple `simd.smoothstep`.
+    /// Evaluates NaN-propagating cubic Hermite `smoothstep` on `SIMD8<Double>`.
     @inlinable
     @inline(__always)
     public static func smoothstep(
@@ -142,9 +150,6 @@ extension SIMDMath {
         edge0: SIMD8<Double>,
         edge1: SIMD8<Double>
     ) -> SIMD8<Double> {
-        SIMD8<Double>(
-            lowHalf: smoothstep(x.lowHalf, edge0: edge0.lowHalf, edge1: edge1.lowHalf),
-            highHalf: smoothstep(x.highHalf, edge0: edge0.highHalf, edge1: edge1.highHalf)
-        )
+        smoothstepImpl(x, edge0: edge0, edge1: edge1, clamp: Self.clamp)
     }
 }

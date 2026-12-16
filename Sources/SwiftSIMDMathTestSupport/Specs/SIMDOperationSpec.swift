@@ -578,7 +578,6 @@ enum SIMDSharedSpecAnchors {
         5.92078722874239300e+15, 6.13489952541704500e+15,
         Double(bitPattern: 0x43CE_3957_08F0_5C22),
         Double(bitPattern: 0x4679_397E_307C_D3AA),
-        5.319372648326541e+255,
         Double(sign: .plus, exponent: 797, significand: 6_381_956_970_095_103.0),
         Double(bitPattern: 0x7506_AC5B_262C_A1FF),
         Double(bitPattern: 0x7FE9_21FB_5444_2D18),

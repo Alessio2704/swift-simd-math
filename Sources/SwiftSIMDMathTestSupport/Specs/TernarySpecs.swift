@@ -4,7 +4,6 @@ extension SIMDTernaryOperation {
     public var spec: SIMDTernarySpec {
         switch self {
         case .clamp: Self.clampSpec
-        case .clampPropagating: Self.clampPropagatingSpec
         case .mix: Self.mixSpec
         case .smoothstep: Self.smoothstepSpec
         }
@@ -19,20 +18,11 @@ extension SIMDTernaryOperation {
         hardwareComplexity: .hardwareTrivial,
         codomain: .unbounded,
         coldPathContract: .branchless,
-        boundaryAnchors: [(-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0), (.nan, -1.0, 1.0)],
-        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.clamp)
-    )
-
-    private static let clampPropagatingSpec = SIMDTernarySpec(
-        maxULP: 0,
-        hardwareComplexity: .hardwareTrivial,
-        codomain: .unbounded,
-        coldPathContract: .branchless,
         boundaryAnchors: [
             (-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0),
             (.nan, -1.0, 1.0), (0.0, .nan, 1.0), (0.0, -1.0, .nan)
         ],
-        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.clampPropagating)
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.clamp)
     )
 
     private static let mixSpec = SIMDTernarySpec(

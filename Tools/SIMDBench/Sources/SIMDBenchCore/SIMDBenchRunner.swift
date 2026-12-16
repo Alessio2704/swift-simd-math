@@ -484,8 +484,6 @@ extension SIMDBenchRunner {
         case .hypot: run(SwiftBenchHypot.self)
         case .min: run(SwiftBenchMin.self)
         case .max: run(SwiftBenchMax.self)
-        case .minimum: run(SwiftBenchMinimum.self)
-        case .maximum: run(SwiftBenchMaximum.self)
         case .step: run(SwiftBenchStep.self)
         }
     }
@@ -553,7 +551,6 @@ extension SIMDBenchRunner {
         }
         return switch op {
         case .clamp: run(SwiftBenchClamp.self)
-        case .clampPropagating: run(SwiftBenchClampPropagating.self)
         case .mix: run(SwiftBenchMix.self)
         case .smoothstep: run(SwiftBenchSmoothstep.self)
         }

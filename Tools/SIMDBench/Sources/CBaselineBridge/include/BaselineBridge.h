@@ -53,19 +53,12 @@ void bench_baseline_buf_min(
     int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV);
 void bench_baseline_buf_max(
     int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV);
-void bench_baseline_buf_minimum(
-    int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV);
-void bench_baseline_buf_maximum(
-    int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV);
 void bench_baseline_buf_step(
     int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV);
 
-// MARK: - Ring-Buffer Ternary (4)
+// MARK: - Ring-Buffer Ternary (3)
 
 void bench_baseline_buf_clamp(
-    int64_t lanes, int64_t iters, int64_t mask,
-    const double *aTable, const double *bTable, const double *cTable, double *outV);
-void bench_baseline_buf_clampPropagating(
     int64_t lanes, int64_t iters, int64_t mask,
     const double *aTable, const double *bTable, const double *cTable, double *outV);
 void bench_baseline_buf_mix(

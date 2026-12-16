@@ -339,7 +339,7 @@ extension SIMDBenchInputTables {
         case .atan2: (Self.atan2YTable, Self.binaryRhsTable)
         case .hypot: (Self.hypotXTable, Self.hypotYTable)
 
-        case .min, .max, .minimum, .maximum, .step:
+        case .min, .max, .step:
             (Self.boundedSignedTable, Self.binaryRhsTable)
         }
     }
@@ -348,7 +348,7 @@ extension SIMDBenchInputTables {
         for op: SIMDTernaryOperation
     ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
         switch op {
-        case .clamp, .clampPropagating, .smoothstep:
+        case .clamp, .smoothstep:
             (
                 Self.boundedSignedTable,
                 Self.rangeLoTable,
@@ -393,7 +393,7 @@ extension SIMDBenchInputTables {
             case .pow: (Self.powBaseSeed, Self.powExpSeed)
             case .atan2: (Self.trigPoleSafeSeed, Self.binaryRhsSeed)
 
-            case .hypot, .min, .max, .minimum, .maximum, .step:
+            case .hypot, .min, .max, .step:
                 (Self.boundedSignedSeed, Self.binaryRhsSeed)
             }
         return (Self.coherentTable(from: seedA), Self.coherentTable(from: seedB))
@@ -404,7 +404,7 @@ extension SIMDBenchInputTables {
     ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
         let (seedA, seedB, seedC): (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) =
             switch op {
-            case .clamp, .clampPropagating, .smoothstep:
+            case .clamp, .smoothstep:
                 (
                     Self.boundedSignedSeed,
                     Self.rangeLoSeed,

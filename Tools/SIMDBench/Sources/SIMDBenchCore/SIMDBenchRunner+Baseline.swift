@@ -25,7 +25,9 @@ extension SIMDBenchRunner {
     }
 
     private static var intrinsicBaselineKind: SIMDBaselineKind {
-        #if os(Linux)
+        #if os(Linux) && arch(x86_64)
+            .avx2
+        #elseif os(Linux)
             .neon
         #else
             .appleSIMD
@@ -103,10 +105,8 @@ extension SIMDBenchRunner {
         case .pow: makeBaseline(bridgeLoop: bench_baseline_buf_pow)
         case .atan2: makeBaseline(bridgeLoop: bench_baseline_buf_atan2)
         case .hypot: makeBaseline(bridgeLoop: bench_baseline_buf_hypot)
-        case .min: makeBaseline(bridgeLoop: bench_baseline_buf_min)
-        case .max: makeBaseline(bridgeLoop: bench_baseline_buf_max)
-        case .minimum: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_minimum)
-        case .maximum: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_maximum)
+        case .min: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_min)
+        case .max: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_max)
         case .step: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_step)
         }
     }
@@ -127,7 +127,6 @@ extension SIMDBenchRunner {
         }
         return switch op {
         case .clamp: makeBaseline(bridgeLoop: bench_baseline_buf_clamp)
-        case .clampPropagating: makeBaseline(bridgeLoop: bench_baseline_buf_clampPropagating)
         case .mix: makeBaseline(bridgeLoop: bench_baseline_buf_mix)
         case .smoothstep: makeBaseline(bridgeLoop: bench_baseline_buf_smoothstep)
         }

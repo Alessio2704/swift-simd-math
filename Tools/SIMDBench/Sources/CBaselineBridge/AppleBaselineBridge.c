@@ -280,12 +280,9 @@ DEFINE_APPLE_BINARY_BUF(atan2, atan2)
 DEFINE_APPLE_BINARY_BUF(hypot, hypot)
 DEFINE_APPLE_BINARY_BUF(min, simd_min)
 DEFINE_APPLE_BINARY_BUF(max, simd_max)
-DEFINE_APPLE_BINARY_BUF(minimum, simd_min)
-DEFINE_APPLE_BINARY_BUF(maximum, simd_max)
 DEFINE_APPLE_BINARY_BUF(step, apple_step_d2)
 
 DEFINE_APPLE_TERNARY_BUF(clamp, simd_clamp)
-DEFINE_APPLE_TERNARY_BUF(clampPropagating, simd_clamp)
 DEFINE_APPLE_TERNARY_BUF(mix, simd_mix)
 DEFINE_APPLE_TERNARY_BUF(smoothstep, apple_smoothstep_d2)
 

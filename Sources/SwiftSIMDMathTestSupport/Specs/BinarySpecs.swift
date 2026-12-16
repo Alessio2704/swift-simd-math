@@ -10,8 +10,6 @@ extension SIMDBinaryOperation {
         case .hypot: Self.hypotSpec
         case .min: Self.minSpec
         case .max: Self.maxSpec
-        case .minimum: Self.minimumSpec
-        case .maximum: Self.maximumSpec
         case .step: Self.stepSpec
         }
     }
@@ -77,35 +75,13 @@ extension SIMDBinaryOperation {
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [
-            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754.canonicalSignalingNaN, 3.0)
-        ],
-        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimumNumber)
-    )
-
-    private static let maxSpec = SIMDBinarySpec(
-        maxULP: 0,
-        hardwareComplexity: .hardwareTrivial,
-        codomain: .unbounded,
-        coldPathContract: .branchless,
-        boundaryAnchors: [
-            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (SIMDIEEE754.canonicalSignalingNaN, 3.0)
-        ],
-        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximumNumber)
-    )
-
-    private static let minimumSpec = SIMDBinarySpec(
-        maxULP: 0,
-        hardwareComplexity: .hardwareTrivial,
-        codomain: .unbounded,
-        coldPathContract: .branchless,
-        boundaryAnchors: [
             (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
             (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
         ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
     )
 
-    private static let maximumSpec = SIMDBinarySpec(
+    private static let maxSpec = SIMDBinarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         codomain: .unbounded,

@@ -3,6 +3,11 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OS="$(uname -s)"
+ARCH="$(uname -m)"
+SLEEF_HEADER="sleefinline_advsimd.h"
+if [ "$ARCH" = "x86_64" ]; then
+    SLEEF_HEADER="sleefinline_avx2128.h"
+fi
 SCRATCH_BASE=""
 
 while [ "$#" -gt 0 ]; do
@@ -55,8 +60,8 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
             fi
             ;;
         SIMDBench)
-            if [ "$OS" = "Linux" ] && [ ! -f /usr/local/include/sleefinline_advsimd.h ]; then
-                echo "error: /usr/local/include/sleefinline_advsimd.h is required on Linux (run ./scripts/setup.sh)" >&2
+            if [ "$OS" = "Linux" ] && [ ! -f "/usr/local/include/$SLEEF_HEADER" ]; then
+                echo "error: /usr/local/include/$SLEEF_HEADER is required on Linux (run ./scripts/setup.sh)" >&2
                 exit 1
             fi
             ;;
@@ -70,8 +75,14 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
     fi
     tool_index_store="${tool_scratch:-$tool_dir/.build}/periphery-index"
 
+    tool_extra_swift_args=()
+    if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+        tool_extra_swift_args+=(-Xswiftc -target-cpu -Xswiftc haswell)
+    fi
+
     swift build ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} \
-        -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$tool_index_store" --package-path "$tool_dir"
+        -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$tool_index_store" \
+        ${tool_extra_swift_args[@]+"${tool_extra_swift_args[@]}"} --package-path "$tool_dir"
 
     if [ -d "$tool_dir/Tests" ]; then
         echo "Running Tools/$tool_name unit test suite..."

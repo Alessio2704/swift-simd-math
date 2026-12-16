@@ -65,6 +65,8 @@ enum SIMDBenchMain {
     private static func printBanner(mode: SIMDBenchMode, minRatio: Double, trivialMinRatio: Double) {
         #if canImport(Darwin)
             let targetDesc = "Apple <simd/simd.h>"
+        #elseif arch(x86_64)
+            let targetDesc = "SLEEF / AVX2"
         #else
             let targetDesc = "SLEEF / NEON"
         #endif

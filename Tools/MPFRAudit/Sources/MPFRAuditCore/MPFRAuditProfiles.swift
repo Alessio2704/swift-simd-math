@@ -493,8 +493,6 @@ extension SIMDBinaryOperation {
         case .hypot: Self.hypotProfile
         case .min: Self.minProfile
         case .max: Self.maxProfile
-        case .minimum: Self.minimumProfile
-        case .maximum: Self.maximumProfile
         case .step: Self.stepProfile
         }
     }
@@ -593,7 +591,7 @@ extension SIMDBinaryOperation {
 
     private static let minProfile = MPFRBinaryAuditProfile(
         maxULP: Self.min.spec.maxULP,
-        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMinimumNumber(a, b) },
+        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMinimum(a, b) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB004)
             return (0..<count).map { _ in
@@ -608,7 +606,7 @@ extension SIMDBinaryOperation {
 
     private static let maxProfile = MPFRBinaryAuditProfile(
         maxULP: Self.max.spec.maxULP,
-        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMaximumNumber(a, b) },
+        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMaximum(a, b) },
         sampleGenerator: { count in
             var rng = DeterministicSplitMix64(seed: 0xB005)
             return (0..<count).map { _ in
@@ -619,36 +617,6 @@ extension SIMDBinaryOperation {
             }
         },
         goldenAnchors: Self.max.spec.criticalAnchors
-    )
-
-    private static let minimumProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.minimum.spec.maxULP,
-        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMinimum(a, b) },
-        sampleGenerator: { count in
-            var rng = DeterministicSplitMix64(seed: 0xB007)
-            return (0..<count).map { _ in
-                (
-                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true),
-                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
-                )
-            }
-        },
-        goldenAnchors: Self.minimum.spec.criticalAnchors
-    )
-
-    private static let maximumProfile = MPFRBinaryAuditProfile(
-        maxULP: Self.maximum.spec.maxULP,
-        referenceEvaluator: { a, b in SIMDExactReferenceOracles.ieeeMaximum(a, b) },
-        sampleGenerator: { count in
-            var rng = DeterministicSplitMix64(seed: 0xB008)
-            return (0..<count).map { _ in
-                (
-                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true),
-                    rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
-                )
-            }
-        },
-        goldenAnchors: Self.maximum.spec.criticalAnchors
     )
 
     private static let stepProfile = MPFRBinaryAuditProfile(
@@ -676,14 +644,6 @@ extension SIMDTernaryOperation {
                 referenceEvaluator: { x, lo, hi in SIMDExactReferenceOracles.clamp(x, min: lo, max: hi) },
                 sampleGenerator: { count in Self.ternarySamples(seed: 0xC001, count: count) },
                 goldenAnchors: Self.clamp.spec.criticalAnchors
-            )
-
-        case .clampPropagating:
-            MPFRTernaryAuditProfile(
-                maxULP: Self.clampPropagating.spec.maxULP,
-                referenceEvaluator: { x, lo, hi in SIMDExactReferenceOracles.clampPropagating(x, min: lo, max: hi) },
-                sampleGenerator: { count in Self.ternarySamples(seed: 0xC004, count: count) },
-                goldenAnchors: Self.clampPropagating.spec.criticalAnchors
             )
 
         case .mix:

@@ -2,10 +2,10 @@ import SIMDBenchCore
 import SwiftSIMDMathTestSupport
 import Testing
 
-@Suite("SIMDBench Coverage, 45-Op Baseline Parity & Fault Injection")
+@Suite("SIMDBench Coverage, 42-Op Baseline Parity & Fault Injection")
 struct SIMDBenchTests {
     @Test(
-        "All 45 operations pass baseline ULP and accumulator parity",
+        "All 42 operations pass baseline ULP and accumulator parity",
         arguments: SIMDOperation.allCases
     )
     func verifyOperationParity(op: SIMDOperation) {
@@ -36,6 +36,10 @@ struct SIMDBenchTests {
     @Test("Fault injection catches ULP drift, non-finite lanes, accumulator drift, and ratio regressions")
     func verifyParityAndThresholdFaultInjection() {
         let base = SIMD8<Double>(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+        #expect(
+            Set([SIMDBaselineKind.appleSIMD, .sleef, .neon, .avx2].map(\.rawValue))
+                == ["Apple", "SLEEF", "NEON", "AVX2"]
+        )
         #expect(SIMDBenchParity.verifyVectorParity(swift: base, ref: base, maxULP: 0).passed)
 
         var ulpDrifted = base

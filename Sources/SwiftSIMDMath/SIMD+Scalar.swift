@@ -1,4 +1,4 @@
-// MARK: - Scalar Double Overloads (45 Cataloged Operations)
+// MARK: - Scalar Double Overloads (42 Cataloged Operations)
 
 extension SIMDMath {
     // MARK: Unary
@@ -243,32 +243,18 @@ extension SIMDMath {
         hypot(SIMD2<Double>(repeating: x), SIMD2<Double>(repeating: y))[0]
     }
 
-    /// Evaluates IEEE-754 `min(a, b)` on scalar `Double`.
+    /// Evaluates IEEE-754-2019 NaN-propagating `minimum(a, b)` on scalar `Double`.
     @inlinable
     @inline(__always)
     public static func min(_ a: Double, _ b: Double) -> Double {
         min(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
     }
 
-    /// Evaluates IEEE-754 `max(a, b)` on scalar `Double`.
+    /// Evaluates IEEE-754-2019 NaN-propagating `maximum(a, b)` on scalar `Double`.
     @inlinable
     @inline(__always)
     public static func max(_ a: Double, _ b: Double) -> Double {
         max(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
-    }
-
-    /// Evaluates IEEE-754-2019 NaN-propagating `minimum(a, b)` on scalar `Double`.
-    @inlinable
-    @inline(__always)
-    public static func minimum(_ a: Double, _ b: Double) -> Double {
-        minimum(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
-    }
-
-    /// Evaluates IEEE-754-2019 NaN-propagating `maximum(a, b)` on scalar `Double`.
-    @inlinable
-    @inline(__always)
-    public static func maximum(_ a: Double, _ b: Double) -> Double {
-        maximum(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
     }
 
     /// Evaluates `step(x, edge)` on scalar `Double`.
@@ -280,20 +266,11 @@ extension SIMDMath {
 
     // MARK: Ternary
 
-    /// Evaluates `clamp(x, min, max)` on scalar `Double`.
+    /// Evaluates IEEE-754-2019 NaN-propagating `clamp(x, min, max)` on scalar `Double`.
     @inlinable
     @inline(__always)
     public static func clamp(_ x: Double, min: Double, max: Double) -> Double {
         clamp(SIMD2<Double>(repeating: x), min: SIMD2<Double>(repeating: min), max: SIMD2<Double>(repeating: max))[0]
-    }
-
-    /// Evaluates IEEE-754-2019 NaN-propagating `clampPropagating(x, min, max)` on scalar `Double`.
-    @inlinable
-    @inline(__always)
-    public static func clampPropagating(_ x: Double, min: Double, max: Double) -> Double {
-        clampPropagating(
-            SIMD2<Double>(repeating: x), min: SIMD2<Double>(repeating: min), max: SIMD2<Double>(repeating: max)
-        )[0]
     }
 
     /// Evaluates `mix(a, b, t)` on scalar `Double`.

@@ -1,30 +1,16 @@
 // MARK: - Exact IEEE-754-2019 Min / Max Reference Oracles
 
-/// Pure-Swift IEEE-754-2019 `min`/`max` reference specifications (NaN-ignoring `minNum`/`maxNum`
-/// and NaN-propagating `minimum`/`maximum` with signed-zero rules) not defined by GNU MPFR.
+/// Pure-Swift IEEE-754-2019 NaN-propagating `min`/`max` reference specifications
+/// (`minimum`/`maximum` with signed-zero rules) not defined by GNU MPFR.
 public enum SIMDExactReferenceOracles: Sendable {
-    /// Strict IEEE-754-2019 `minimumNumber(a, b)` matching ARM64 `fminnm` with signaling NaN propagation.
-    public static func ieeeMinimumNumber(_ a: Double, _ b: Double) -> Double {
-        if a.isSignalingNaN || b.isSignalingNaN { return .nan }
-        if a == 0.0, b == 0.0 { return (a.sign == .minus || b.sign == .minus) ? -0.0 : 0.0 }
-        return Double.minimum(a, b)
-    }
-
-    /// Strict IEEE-754-2019 `maximumNumber(a, b)` matching ARM64 `fmaxnm` with signaling NaN propagation.
-    public static func ieeeMaximumNumber(_ a: Double, _ b: Double) -> Double {
-        if a.isSignalingNaN || b.isSignalingNaN { return .nan }
-        if a == 0.0, b == 0.0 { return (a.sign == .plus || b.sign == .plus) ? 0.0 : -0.0 }
-        return Double.maximum(a, b)
-    }
-
-    /// Strict IEEE-754-2019 `minimum(a, b)` matching ARM64 `fmin` (NaN-propagating).
+    /// Strict IEEE-754-2019 `minimum(a, b)` (NaN-propagating).
     public static func ieeeMinimum(_ a: Double, _ b: Double) -> Double {
         if a.isNaN || b.isNaN { return .nan }
         if a == 0.0, b == 0.0 { return (a.sign == .minus || b.sign == .minus) ? -0.0 : 0.0 }
         return a < b ? a : b
     }
 
-    /// Strict IEEE-754-2019 `maximum(a, b)` matching ARM64 `fmax` (NaN-propagating).
+    /// Strict IEEE-754-2019 `maximum(a, b)` (NaN-propagating).
     public static func ieeeMaximum(_ a: Double, _ b: Double) -> Double {
         if a.isNaN || b.isNaN { return .nan }
         if a == 0.0, b == 0.0 { return (a.sign == .plus || b.sign == .plus) ? 0.0 : -0.0 }
@@ -43,9 +29,9 @@ public enum SIMDExactReferenceOracles: Sendable {
         return 0.0
     }
 
-    /// Fractional part clamped strictly to `[0, 1)` matching `SIMDMath.fract`.
+    /// NaN-propagating fractional part clamped strictly to `[0, 1)` matching `SIMDMath.fract`.
     public static func fract(_ x: Double) -> Double {
-        Self.ieeeMinimumNumber(x - x.rounded(.down), 0x1.FFFF_FFFF_FFFF_Fp-1)
+        Self.ieeeMinimum(x - x.rounded(.down), 0x1.FFFF_FFFF_FFFF_Fp-1)
     }
 
     /// Heaviside step function returning `0.0` if `x < edge`, else `1.0`.
@@ -53,13 +39,8 @@ public enum SIMDExactReferenceOracles: Sendable {
         x < edge ? 0.0 : 1.0
     }
 
-    /// NaN-ignoring `clamp(x, min: lower, max: upper)`.
+    /// NaN-propagating `clamp(x, min: lower, max: upper)`.
     public static func clamp(_ x: Double, min lower: Double, max upper: Double) -> Double {
-        Self.ieeeMinimumNumber(Self.ieeeMaximumNumber(x, lower), upper)
-    }
-
-    /// NaN-propagating `clampPropagating(x, min: lower, max: upper)`.
-    public static func clampPropagating(_ x: Double, min lower: Double, max upper: Double) -> Double {
         Self.ieeeMinimum(Self.ieeeMaximum(x, lower), upper)
     }
 

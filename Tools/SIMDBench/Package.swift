@@ -12,6 +12,17 @@ let baseSwiftSettings: [SwiftSetting] = [
     let swiftSettings = baseSwiftSettings
 #endif
 
+#if os(Linux) && arch(x86_64)
+    let baselineCSettings: [CSetting] = [
+        .unsafeFlags(["-mavx2", "-mfma"]),
+        .unsafeFlags(["-O3"], .when(configuration: .release))
+    ]
+#else
+    let baselineCSettings: [CSetting] = [
+        .unsafeFlags(["-O3"], .when(configuration: .release))
+    ]
+#endif
+
 let package = Package(
     name: "simd-bench",
     platforms: [
@@ -23,9 +34,7 @@ let package = Package(
     targets: [
         .target(
             name: "CBaselineBridge",
-            cSettings: [
-                .unsafeFlags(["-O3"], .when(configuration: .release))
-            ],
+            cSettings: baselineCSettings,
             linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
         ),
         .target(

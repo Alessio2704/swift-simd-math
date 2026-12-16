@@ -248,7 +248,7 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(SIMDUnaryDomain.nonPoleReal.contains(-0.5) && !SIMDUnaryDomain.nonPoleReal.contains(-1.0))
     }
 
-    @Test("Shared ULP neighborhood, bit-identity helper, exact oracles, and 45-op contracts are consistent")
+    @Test("Shared ULP neighborhood, bit-identity helper, exact oracles, and 42-op contracts are consistent")
     func verifySharedContractsAndOracles() {
         let window = SIMDDomainSamplers.anchorULPNeighborhood(around: 0.0, denseRadius: 32, includePrimeStrides: true)
         #expect(window.contains(0.0))
@@ -263,7 +263,7 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(SIMDExactReferenceOracles.fract(-0.0).bitPattern == (0.0).bitPattern)
         #expect(SIMDExactReferenceOracles.step(1.0.nextDown, edge: 1.0) == 0.0)
         #expect(SIMDExactReferenceOracles.clamp(5.0, min: -1.0, max: 1.0) == 1.0)
-        #expect(SIMDExactReferenceOracles.clampPropagating(.nan, min: -1.0, max: 1.0).isNaN)
+        #expect(SIMDExactReferenceOracles.clamp(.nan, min: -1.0, max: 1.0).isNaN)
         #expect(SIMDExactReferenceOracles.mix(1.0, 5.0, t: 0.5) == 3.0)
         #expect(SIMDExactReferenceOracles.smoothstep(0.5, edge0: 0.0, edge1: 1.0) == 0.5)
 
@@ -440,7 +440,7 @@ struct SIMDMathSpecialOrFiniteMatcherTests {
     func verifyHardwareComplexityMetadataConsistency() {
         let trivialOps = SIMDOperation.allCases.filter(\.isHardwareTrivial)
         let algorithmicOps = SIMDOperation.allCases.filter { !$0.isHardwareTrivial }
-        #expect(trivialOps.count == 12)
+        #expect(trivialOps.count == 9)
         #expect(algorithmicOps.count == 33)
         for op in trivialOps {
             #expect(op.hardwareComplexity == .hardwareTrivial)

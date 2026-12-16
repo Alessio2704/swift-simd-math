@@ -292,24 +292,6 @@ enum SwiftBenchMax: SIMDBenchBinaryKernel {
     @inline(__always) static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.max(a, b) }
 }
 
-enum SwiftBenchMinimum: SIMDBenchBinaryKernel {
-    @inline(__always)
-    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.minimum(a, b) }
-    @inline(__always)
-    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.minimum(a, b) }
-    @inline(__always)
-    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.minimum(a, b) }
-}
-
-enum SwiftBenchMaximum: SIMDBenchBinaryKernel {
-    @inline(__always)
-    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.maximum(a, b) }
-    @inline(__always)
-    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.maximum(a, b) }
-    @inline(__always)
-    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.maximum(a, b) }
-}
-
 enum SwiftBenchStep: SIMDBenchBinaryKernel {
     @inline(__always)
     static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.step(a, edge: b) }
@@ -335,23 +317,6 @@ enum SwiftBenchClamp: SIMDBenchTernaryKernel {
     @inline(__always)
     static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double> {
         SIMDMath.clamp(a, min: b, max: c)
-    }
-}
-
-enum SwiftBenchClampPropagating: SIMDBenchTernaryKernel {
-    @inline(__always)
-    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>) -> SIMD2<Double> {
-        SIMDMath.clampPropagating(a, min: b, max: c)
-    }
-
-    @inline(__always)
-    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>, _ c: SIMD4<Double>) -> SIMD4<Double> {
-        SIMDMath.clampPropagating(a, min: b, max: c)
-    }
-
-    @inline(__always)
-    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>, _ c: SIMD8<Double>) -> SIMD8<Double> {
-        SIMDMath.clampPropagating(a, min: b, max: c)
     }
 }
 

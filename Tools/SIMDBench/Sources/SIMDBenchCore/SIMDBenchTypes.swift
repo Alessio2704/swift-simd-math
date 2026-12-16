@@ -10,6 +10,7 @@ public enum SIMDBaselineKind: String, Sendable {
     case appleSIMD = "Apple"
     case sleef = "SLEEF"
     case neon = "NEON"
+    case avx2 = "AVX2"
 }
 
 public struct SIMDBenchmarkOutcome: Sendable {
