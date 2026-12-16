@@ -7,12 +7,18 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func log(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
-        if _slowPath(any(uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
+        let table = Self.logTablePointer.pointer
+        let u = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        if _slowPath(any((u &- 1) .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
             return logCold(x)
         }
-        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
-        return combineNaturalLog(lnM: lnM, expInt: expInt)
+        let isSub = u .< SIMD2<UInt64>(repeating: 0x0010_0000_0000_0000)
+        let uNorm = unsafeBitCast(
+            x.replacing(with: x * SIMD2<Double>(repeating: 0x1.0p54), where: isSub),
+            to: SIMD2<UInt64>.self
+        )
+        let expAdj = SIMD2<Int64>.zero.replacing(with: SIMD2<Int64>(repeating: 54), where: isSub)
+        return logTableFast(u: uNorm, expAdjust: expAdj, table: table)
     }
 
     /// Evaluates IEEE-754 natural logarithm `ln(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -33,12 +39,18 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func log2(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
-        if _slowPath(any(uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
+        let table = Self.logTablePointer.pointer
+        let u = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        if _slowPath(any((u &- 1) .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
             return log2Cold(x)
         }
-        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
-        return combineLog2(lnM: lnM, expInt: expInt)
+        let isSub = u .< SIMD2<UInt64>(repeating: 0x0010_0000_0000_0000)
+        let uNorm = unsafeBitCast(
+            x.replacing(with: x * SIMD2<Double>(repeating: 0x1.0p54), where: isSub),
+            to: SIMD2<UInt64>.self
+        )
+        let expAdj = SIMD2<Int64>.zero.replacing(with: SIMD2<Int64>(repeating: 54), where: isSub)
+        return log2TableFast(u: uNorm, expAdjust: expAdj, table: table)
     }
 
     /// Evaluates IEEE-754 base-2 logarithm `log2(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -59,12 +71,18 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func log10(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
-        if _slowPath(any(uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
+        let table = Self.logTablePointer.pointer
+        let u = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        if _slowPath(any((u &- 1) .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF))) {
             return log10Cold(x)
         }
-        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
-        return combineLog10(lnM: lnM, expInt: expInt)
+        let isSub = u .< SIMD2<UInt64>(repeating: 0x0010_0000_0000_0000)
+        let uNorm = unsafeBitCast(
+            x.replacing(with: x * SIMD2<Double>(repeating: 0x1.0p54), where: isSub),
+            to: SIMD2<UInt64>.self
+        )
+        let expAdj = SIMD2<Int64>.zero.replacing(with: SIMD2<Int64>(repeating: 54), where: isSub)
+        return log10TableFast(u: uNorm, expAdjust: expAdj, table: table)
     }
 
     /// Evaluates IEEE-754 base-10 logarithm `log10(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -114,43 +132,139 @@ extension SIMDMath {
         return (s.addingProduct(z, (-s).addingProduct(z2, q)), expInt)
     }
 
-    // MARK: - Vectorized Subnormal Normalization & Special-Value Masking
+    // MARK: - 128-Entry 16-Byte Gal Table-Driven Zero-Division Log Kernels
+
+    @usableFromInline
+    struct LogGalReduced: Sendable {
+        @usableFromInline
+        let k: SIMD2<Double>
+        @usableFromInline
+        let hi: SIMD2<Double>
+        @usableFromInline
+        let lo: SIMD2<Double>
+
+        @usableFromInline
+        @inline(__always)
+        init(k: SIMD2<Double>, hi: SIMD2<Double>, lo: SIMD2<Double>) {
+            self.k = k
+            self.hi = hi
+            self.lo = lo
+        }
+    }
 
     @inlinable
     @inline(__always)
-    static func mantissaLogWithSubnormals(
-        _ x: SIMD2<Double>,
-        uMinus1: SIMD2<UInt64>
-    ) -> (lnM: SIMD2<Double>, expInt: SIMD2<Double>) {
+    static func mantissaLogGalReduced(
+        u: SIMD2<UInt64>,
+        expAdjust: SIMD2<Int64>,
+        table: UnsafePointer<LogTableEntry>
+    ) -> LogGalReduced {
+        let uOff = u &- SIMD2<UInt64>(repeating: 0x3FE6_9009_0000_0000)
+        let k = SIMD2<Double>((unsafeBitCast(uOff, to: SIMD2<Int64>.self) &>> 52) &- expAdjust)
+        let z = unsafeBitCast(u &- (uOff & 0xFFF0_0000_0000_0000), to: SIMD2<Double>.self)
+
+        let idx = (uOff &>> 45) & 127
+        let e0 = table[Int(truncatingIfNeeded: idx[0])]
+        let e1 = table[Int(truncatingIfNeeded: idx[1])]
+        let invC = SIMD2(e0.invC, e1.invC)
+        let logC = SIMD2(e0.logC, e1.logC)
+
+        let r = SIMD2<Double>(repeating: -1.0).addingProduct(z, invC)
+        let r2 = r * r
+        let r4 = r2 * r2
+        let p01 = SIMD2<Double>(repeating: -0.5)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.5555555555555p-2))
+        let p23 = SIMD2<Double>(repeating: -0.25)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.999999999999ap-3))
+        let p45 = SIMD2<Double>(repeating: -0x1.5555555555555p-3)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.2492492492492p-3))
+        let poly = r2 * p01.addingProduct(r2, p23).addingProduct(r4, p45)
+        let hi = logC + r
+        let lo = ((logC - hi) + r) + poly
+        return LogGalReduced(k: k, hi: hi, lo: lo)
+    }
+
+    @inlinable
+    @inline(__always)
+    static func logTableFast(
+        u: SIMD2<UInt64>,
+        expAdjust: SIMD2<Int64>,
+        table: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        let reduced = mantissaLogGalReduced(u: u, expAdjust: expAdjust, table: table)
+        let ln2Hi = SIMD2<Double>(repeating: 0x1.62e42fefa3800p-1)
+        let ln2Lo = SIMD2<Double>(repeating: 0x1.ef35793c76730p-45)
+        let lo = reduced.lo.addingProduct(reduced.k, ln2Lo)
+        return (reduced.hi + lo).addingProduct(reduced.k, ln2Hi)
+    }
+
+    @inlinable
+    @inline(__always)
+    static func log2TableFast(
+        u: SIMD2<UInt64>,
+        expAdjust: SIMD2<Int64>,
+        table: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        let reduced = mantissaLogGalReduced(u: u, expAdjust: expAdjust, table: table)
+        let invLn2Hi = SIMD2<Double>(repeating: 1.44269504088896339e+00)
+        let invLn2Lo = SIMD2<Double>(repeating: 2.03552737409310331e-17)
+        let tail = (reduced.lo * invLn2Hi).addingProduct(reduced.hi, invLn2Lo)
+        return reduced.k + tail.addingProduct(reduced.hi, invLn2Hi)
+    }
+
+    @inlinable
+    @inline(__always)
+    static func log10TableFast(
+        u: SIMD2<UInt64>,
+        expAdjust: SIMD2<Int64>,
+        table: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        let reduced = mantissaLogGalReduced(u: u, expAdjust: expAdjust, table: table)
+        let log10Of2Hi = SIMD2<Double>(repeating: 0x1.34413509f7800p-2)
+        let log10Of2Lo = SIMD2<Double>(repeating: 0x1.fef311f12b358p-46)
+        let invLn10Hi = SIMD2<Double>(repeating: 4.34294481903251817e-01)
+        let invLn10Lo = SIMD2<Double>(repeating: 1.09831965021676507e-17)
+        let tail = (reduced.lo * invLn10Hi)
+            .addingProduct(reduced.hi, invLn10Lo)
+            .addingProduct(reduced.k, log10Of2Lo)
+        return tail.addingProduct(reduced.hi, invLn10Hi).addingProduct(reduced.k, log10Of2Hi)
+    }
+
+    @inline(__always)
+    private static func prepareLogColdInputs(
+        _ x: SIMD2<Double>
+    ) -> (uSafe: SIMD2<UInt64>, expAdjust: SIMD2<Int64>, uMinus1: SIMD2<UInt64>) {
+        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
         let isSubnormal = uMinus1 .< SIMD2<UInt64>(repeating: 0x000F_FFFF_FFFF_FFFF)
-        let scaled = x.replacing(with: x * SIMD2<Double>(repeating: 0x1.0p54), where: isSubnormal)
-        let expBias = SIMD2<Int64>(repeating: 1023).replacing(
-            with: SIMD2<Int64>(repeating: 1077), where: isSubnormal)
-        return mantissaLog(scaled, expBias: expBias)
+        let isNotPosFinite = uMinus1 .>= SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF)
+        var safeX = x.replacing(with: x * SIMD2<Double>(repeating: 0x1.0p54), where: isSubnormal)
+        safeX = safeX.replacing(with: 1.0, where: isNotPosFinite)
+        let expAdjust = SIMD2<Int64>.zero.replacing(with: SIMD2<Int64>(repeating: 54), where: isSubnormal)
+        return (unsafeBitCast(safeX, to: SIMD2<UInt64>.self), expAdjust, uMinus1)
     }
 
     @usableFromInline
     @inline(never)
     static func logCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
-        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
-        return finalizeLogCold(x: x, finiteResult: combineNaturalLog(lnM: lnM, expInt: expInt), uMinus1: uMinus1)
+        let (uSafe, expAdjust, uMinus1) = prepareLogColdInputs(x)
+        let finite = logTableFast(u: uSafe, expAdjust: expAdjust, table: Self.logTablePointer.pointer)
+        return finalizeLogCold(x: x, finiteResult: finite, uMinus1: uMinus1)
     }
 
     @usableFromInline
     @inline(never)
     static func log2Cold(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
-        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
-        return finalizeLogCold(x: x, finiteResult: combineLog2(lnM: lnM, expInt: expInt), uMinus1: uMinus1)
+        let (uSafe, expAdjust, uMinus1) = prepareLogColdInputs(x)
+        let finite = log2TableFast(u: uSafe, expAdjust: expAdjust, table: Self.logTablePointer.pointer)
+        return finalizeLogCold(x: x, finiteResult: finite, uMinus1: uMinus1)
     }
 
     @usableFromInline
     @inline(never)
     static func log10Cold(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let uMinus1 = unsafeBitCast(x, to: SIMD2<UInt64>.self) &- SIMD2<UInt64>(repeating: 1)
-        let (lnM, expInt) = mantissaLogWithSubnormals(x, uMinus1: uMinus1)
-        return finalizeLogCold(x: x, finiteResult: combineLog10(lnM: lnM, expInt: expInt), uMinus1: uMinus1)
+        let (uSafe, expAdjust, uMinus1) = prepareLogColdInputs(x)
+        let finite = log10TableFast(u: uSafe, expAdjust: expAdjust, table: Self.logTablePointer.pointer)
+        return finalizeLogCold(x: x, finiteResult: finite, uMinus1: uMinus1)
     }
 
     @inline(__always)
@@ -174,26 +288,6 @@ extension SIMDMath {
         let ln2Hi = SIMD2<Double>(repeating: 6.93147180559945286e-01)
         let ln2Lo = SIMD2<Double>(repeating: 2.31904681384629956e-17)
         return lnM.addingProduct(expInt, ln2Lo).addingProduct(expInt, ln2Hi)
-    }
-
-    @inlinable
-    @inline(__always)
-    static func combineLog2(lnM: SIMD2<Double>, expInt: SIMD2<Double>) -> SIMD2<Double> {
-        let invLn2Hi = SIMD2<Double>(repeating: 1.44269504088896339e+00)
-        let invLn2Lo = SIMD2<Double>(repeating: 2.03552737409310331e-17)
-        return expInt + (lnM * invLn2Lo).addingProduct(lnM, invLn2Hi)
-    }
-
-    @inlinable
-    @inline(__always)
-    static func combineLog10(lnM: SIMD2<Double>, expInt: SIMD2<Double>) -> SIMD2<Double> {
-        let log10Of2Hi = SIMD2<Double>(repeating: 3.01029995663981198e-01)
-        let log10Of2Lo = SIMD2<Double>(repeating: -2.80372812778517039e-18)
-        let invLn10Hi = SIMD2<Double>(repeating: 4.34294481903251817e-01)
-        let invLn10Lo = SIMD2<Double>(repeating: 1.09831965021676507e-17)
-        let eHi = expInt * log10Of2Hi
-        let eLo = (-eHi).addingProduct(expInt, log10Of2Hi).addingProduct(expInt, log10Of2Lo)
-        return eHi + eLo.addingProduct(lnM, invLn10Lo).addingProduct(lnM, invLn10Hi)
     }
 
     /// Evaluates IEEE-754 `log1p(x) = ln(1 + x)` on `SIMD2<Double>` (`<= 1 ULP`).

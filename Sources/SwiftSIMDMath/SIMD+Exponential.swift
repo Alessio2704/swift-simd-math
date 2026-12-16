@@ -7,14 +7,33 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func exp(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let table = Self.expTablePointer.pointer
         let safeX = Self.min(Self.max(x, SIMD2<Double>(repeating: -746.0)), SIMD2<Double>(repeating: 710.0))
-        let invLn2 = SIMD2<Double>(repeating: 1.4426950408889634)
-        let ln2Hi = SIMD2<Double>(repeating: 6.93147180559945286e-01)
-        let ln2Lo = SIMD2<Double>(repeating: 2.31904681384629956e-17)
+        let magic = SIMD2<Double>(repeating: 0x1.8p+52)
+        let z = magic.addingProduct(safeX, SIMD2<Double>(repeating: 0x1.71547652b82fep+7))
+        let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
+        let n = z - magic
+        let r =
+            safeX
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.62e42fefa39efp-8))
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.abc9e3b39803fp-63))
+        let r2 = r * r
+        let p01 = SIMD2<Double>(repeating: 0.5).addingProduct(r, SIMD2<Double>(repeating: 0x1.5555555555555p-3))
+        let p23 = SIMD2<Double>(repeating: 0x1.5555555555555p-5)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.1111111111111p-7))
+        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
 
-        let k = (safeX * invLn2).rounded(.toNearestOrAwayFromZero)
-        let r = safeX.addingProduct(-k, ln2Hi).addingProduct(-k, ln2Lo)
-        return splitScalePow2(expPoly(r), k: k).replacing(with: x + x, where: x .!= x)
+        let j = u & 127
+        let e0 = table[Int(truncatingIfNeeded: j[0])]
+        let e1 = table[Int(truncatingIfNeeded: j[1])]
+        let nInt = unsafeBitCast(u, to: SIMD2<Int64>.self) &- SIMD2<Int64>(repeating: 0x4338_0000_0000_0000)
+        let k1Shift = unsafeBitCast((nInt &>> 8) &<< 52, to: SIMD2<UInt64>.self)
+        let scale1 = unsafeBitCast(SIMD2<UInt64>(repeating: 0x3FF0_0000_0000_0000) &+ k1Shift, to: SIMD2<Double>.self)
+        let sbits = unsafeBitCast(SIMD2(e0.sbits, e1.sbits), to: SIMD2<UInt64>.self)
+        let scale2 = unsafeBitCast(sbits &+ (u &<< 45) &- k1Shift, to: SIMD2<Double>.self)
+        let tail = SIMD2(e0.tail, e1.tail)
+        let result = scale1 * scale2.addingProduct(scale2, poly + tail)
+        return result.replacing(with: x + x, where: x .!= x)
     }
 
     /// Evaluates IEEE-754 `exp(x)` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -55,19 +74,54 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func expFast(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let invLn2 = SIMD2<Double>(repeating: 1.4426950408889634)
-        let ln2Hi = SIMD2<Double>(repeating: 6.93147180559945286e-01)
-        let ln2Lo = SIMD2<Double>(repeating: 2.31904681384629956e-17)
+    static func expFast(_ x: SIMD2<Double>, table: UnsafePointer<ExpTableEntry>) -> SIMD2<Double> {
+        let magic = SIMD2<Double>(repeating: 0x1.8p+52)
+        let z = magic.addingProduct(x, SIMD2<Double>(repeating: 0x1.71547652b82fep+7))
+        let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
+        let n = z - magic
+        let r =
+            x
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.62e42fefa39efp-8))
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.abc9e3b39803fp-63))
+        let r2 = r * r
+        let p01 = SIMD2<Double>(repeating: 0.5).addingProduct(r, SIMD2<Double>(repeating: 0x1.5555555555555p-3))
+        let p23 = SIMD2<Double>(repeating: 0x1.5555555555555p-5)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.1111111111111p-7))
+        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
 
-        let k = (x * invLn2).rounded(.toNearestOrAwayFromZero)
-        let r = x.addingProduct(-k, ln2Hi).addingProduct(-k, ln2Lo)
-        let expR = expPoly(r)
+        let j = u & 127
+        let e0 = table[Int(truncatingIfNeeded: j[0])]
+        let e1 = table[Int(truncatingIfNeeded: j[1])]
+        let sbits = unsafeBitCast(SIMD2(e0.sbits, e1.sbits), to: SIMD2<UInt64>.self)
+        let scale = unsafeBitCast(sbits &+ (u &<< 45), to: SIMD2<Double>.self)
+        let tail = SIMD2(e0.tail, e1.tail)
+        return scale.addingProduct(scale, poly + tail)
+    }
 
-        let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
-        let bits = unsafeBitCast(k + magic, to: SIMD2<Int64>.self)
-        let scale = unsafeBitCast((bits &<< 52) &+ (1023 << 52), to: SIMD2<Double>.self)
-        return expR * scale
+    @inlinable
+    @inline(__always)
+    static func expm1Fast(_ x: SIMD2<Double>, table: UnsafePointer<ExpTableEntry>) -> SIMD2<Double> {
+        let magic = SIMD2<Double>(repeating: 0x1.8p+52)
+        let z = magic.addingProduct(x, SIMD2<Double>(repeating: 0x1.71547652b82fep+7))
+        let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
+        let n = z - magic
+        let r =
+            x
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.62e42fefa39efp-8))
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.abc9e3b39803fp-63))
+        let r2 = r * r
+        let p01 = SIMD2<Double>(repeating: 0.5).addingProduct(r, SIMD2<Double>(repeating: 0x1.5555555555555p-3))
+        let p23 = SIMD2<Double>(repeating: 0x1.5555555555555p-5)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.1111111111111p-7))
+        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
+
+        let j = u & 127
+        let e0 = table[Int(truncatingIfNeeded: j[0])]
+        let e1 = table[Int(truncatingIfNeeded: j[1])]
+        let sbits = unsafeBitCast(SIMD2(e0.sbits, e1.sbits), to: SIMD2<UInt64>.self)
+        let scale = unsafeBitCast(sbits &+ (u &<< 45), to: SIMD2<Double>.self)
+        let tail = SIMD2(e0.tail, e1.tail)
+        return (scale - SIMD2<Double>(repeating: 1.0)).addingProduct(scale, poly + tail)
     }
 
     // MARK: - Public API: exp2, exp10, expm1
@@ -76,10 +130,32 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func exp2(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let table = Self.expTablePointer.pointer
         let safeX = Self.min(Self.max(x, SIMD2<Double>(repeating: -1075.0)), SIMD2<Double>(repeating: 1024.0))
-        let k = safeX.rounded(.toNearestOrAwayFromZero)
-        let f = safeX - k
-        return splitScalePow2(exp2Poly(f), k: k).replacing(with: x + x, where: x .!= x)
+        let shift = SIMD2<Double>(repeating: 0x1.8p+45)
+        let z = safeX + shift
+        let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
+        let n = z - shift
+        let r = safeX - n
+        let r2 = r * r
+        let p01 = SIMD2<Double>(repeating: 0x1.62e42fefa39efp-1)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.ebfbdff82c58fp-3))
+        let p23 = SIMD2<Double>(repeating: 0x1.c6b08d704a0c0p-5)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.3b2ab6fba4e77p-7))
+            .addingProduct(r2, SIMD2<Double>(repeating: 0x1.5d87fe78a6731p-10))
+        let poly = r * p01.addingProduct(r2, p23)
+
+        let j = u & 127
+        let e0 = table[Int(truncatingIfNeeded: j[0])]
+        let e1 = table[Int(truncatingIfNeeded: j[1])]
+        let nInt = unsafeBitCast(u, to: SIMD2<Int64>.self) &- SIMD2<Int64>(repeating: 0x42C8_0000_0000_0000)
+        let k1Shift = unsafeBitCast((nInt &>> 8) &<< 52, to: SIMD2<UInt64>.self)
+        let scale1 = unsafeBitCast(SIMD2<UInt64>(repeating: 0x3FF0_0000_0000_0000) &+ k1Shift, to: SIMD2<Double>.self)
+        let sbits = unsafeBitCast(SIMD2(e0.sbits, e1.sbits), to: SIMD2<UInt64>.self)
+        let scale2 = unsafeBitCast(sbits &+ (u &<< 45) &- k1Shift, to: SIMD2<Double>.self)
+        let tail = SIMD2(e0.tail, e1.tail)
+        let result = scale1 * scale2.addingProduct(scale2, poly + tail)
+        return result.replacing(with: x + x, where: x .!= x)
     }
 
     /// Evaluates IEEE-754 `exp2(x) = 2^x` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -100,13 +176,34 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func exp10(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let table = Self.expTablePointer.pointer
         let safeX = Self.min(Self.max(x, SIMD2<Double>(repeating: -324.0)), SIMD2<Double>(repeating: 309.0))
-        let invLog10Of2 = SIMD2<Double>(repeating: 3.32192809488736218e+00)
-        let negLog10Of2Hi = SIMD2<Double>(repeating: -0x1.34413509f6000p-2)
-        let negLog10Of2Lo = SIMD2<Double>(repeating: -0x1.9fef311f12b36p-42)
-        let k = (safeX * invLog10Of2).rounded(.toNearestOrAwayFromZero)
-        let f = safeX.addingProduct(k, negLog10Of2Hi).addingProduct(k, negLog10Of2Lo)
-        return splitScalePow2(exp10Poly(f), k: k).replacing(with: x + x, where: x .!= x)
+        let magic = SIMD2<Double>(repeating: 0x1.8p+52)
+        let z = magic.addingProduct(safeX, SIMD2<Double>(repeating: 0x1.a934f0979a371p+8))
+        let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
+        let n = z - magic
+        let r =
+            safeX
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.34413509f79ffp-9))
+            .addingProduct(-n, SIMD2<Double>(repeating: -0x1.9dc1da994fd21p-66))
+        let y = r * SIMD2<Double>(repeating: 0x1.26bb1bbb55516p+1)
+        let y2 = y * y
+        let p01 = SIMD2<Double>(repeating: 0.5).addingProduct(y, SIMD2<Double>(repeating: 0x1.5555555555555p-3))
+        let p23 = SIMD2<Double>(repeating: 0x1.5555555555555p-5)
+            .addingProduct(y, SIMD2<Double>(repeating: 0x1.1111111111111p-7))
+        let poly = y.addingProduct(y2, p01.addingProduct(y2, p23))
+
+        let j = u & 127
+        let e0 = table[Int(truncatingIfNeeded: j[0])]
+        let e1 = table[Int(truncatingIfNeeded: j[1])]
+        let nInt = unsafeBitCast(u, to: SIMD2<Int64>.self) &- SIMD2<Int64>(repeating: 0x4338_0000_0000_0000)
+        let k1Shift = unsafeBitCast((nInt &>> 8) &<< 52, to: SIMD2<UInt64>.self)
+        let scale1 = unsafeBitCast(SIMD2<UInt64>(repeating: 0x3FF0_0000_0000_0000) &+ k1Shift, to: SIMD2<Double>.self)
+        let sbits = unsafeBitCast(SIMD2(e0.sbits, e1.sbits), to: SIMD2<UInt64>.self)
+        let scale2 = unsafeBitCast(sbits &+ (u &<< 45) &- k1Shift, to: SIMD2<Double>.self)
+        let tail = SIMD2(e0.tail, e1.tail)
+        let result = scale1 * scale2.addingProduct(scale2, poly + tail)
+        return result.replacing(with: x + x, where: x .!= x)
     }
 
     /// Evaluates IEEE-754 `exp10(x) = 10^x` on `SIMD4<Double>` (`<= 1 ULP`).
@@ -127,27 +224,36 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func expm1(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let table = Self.expTablePointer.pointer
         let safeX = Self.min(Self.max(x, SIMD2<Double>(repeating: -40.0)), SIMD2<Double>(repeating: 710.0))
-        let invLn2 = SIMD2<Double>(repeating: 1.4426950408889634)
-        let ln2Hi = SIMD2<Double>(repeating: 6.93147180559945286e-01)
-        let ln2Lo = SIMD2<Double>(repeating: 2.31904681384629956e-17)
+        let magic = SIMD2<Double>(repeating: 0x1.8p+52)
+        let z = magic.addingProduct(safeX, SIMD2<Double>(repeating: 0x1.71547652b82fep+7))
+        let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
+        let n = z - magic
+        let r =
+            safeX
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.62e42fefa39efp-8))
+            .addingProduct(-n, SIMD2<Double>(repeating: 0x1.abc9e3b39803fp-63))
+        let r2 = r * r
+        let p01 = SIMD2<Double>(repeating: 0.5).addingProduct(r, SIMD2<Double>(repeating: 0x1.5555555555555p-3))
+        let p23 = SIMD2<Double>(repeating: 0x1.5555555555555p-5)
+            .addingProduct(r, SIMD2<Double>(repeating: 0x1.1111111111111p-7))
+        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
 
-        let k = (safeX * invLn2).rounded(.toNearestOrAwayFromZero)
-        let r = safeX.addingProduct(-k, ln2Hi).addingProduct(-k, ln2Lo)
-        let p = expm1Poly(r)
-
-        // For k >= 1000 (x >= 693), shift exponent by -512 so 2^kAdj never overflows;
-        // since 2^kAdj >= 2^488 >> 2^53, (scale - 1.0) == scale bit-exact.
-        let isHigh = k .>= SIMD2<Double>(repeating: 1000.0)
-        let kAdj = k.replacing(with: k - SIMD2<Double>(repeating: 512.0), where: isHigh)
-        let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
-        let bits = unsafeBitCast(kAdj + magic, to: SIMD2<Int64>.self)
-        let scale = unsafeBitCast((bits &<< 52) &+ (1023 << 52), to: SIMD2<Double>.self)
-
-        var result = (scale - SIMD2<Double>(repeating: 1.0)).addingProduct(scale, p)
-        result = result.replacing(with: result * SIMD2<Double>(repeating: 0x1.0p512), where: isHigh)
-        result = result.replacing(with: x, where: x .== .zero)
-        return result.replacing(with: x + x, where: x .!= x)
+        let j = u & 127
+        let e0 = table[Int(truncatingIfNeeded: j[0])]
+        let e1 = table[Int(truncatingIfNeeded: j[1])]
+        let nInt = unsafeBitCast(u, to: SIMD2<Int64>.self) &- SIMD2<Int64>(repeating: 0x4338_0000_0000_0000)
+        let k1Shift = unsafeBitCast((nInt &>> 8) &<< 52, to: SIMD2<UInt64>.self)
+        let bias = SIMD2<UInt64>(repeating: 0x3FF0_0000_0000_0000)
+        let scale1 = unsafeBitCast(bias &+ k1Shift, to: SIMD2<Double>.self)
+        let invScale1 = unsafeBitCast(bias &- k1Shift, to: SIMD2<Double>.self)
+        let sbits = unsafeBitCast(SIMD2(e0.sbits, e1.sbits), to: SIMD2<UInt64>.self)
+        let scale2 = unsafeBitCast(sbits &+ (u &<< 45) &- k1Shift, to: SIMD2<Double>.self)
+        let tail = SIMD2(e0.tail, e1.tail)
+        let raw = scale1 * (scale2 - invScale1).addingProduct(scale2, poly + tail)
+        let zeroFixed = raw.replacing(with: x, where: x .== .zero)
+        return zeroFixed.replacing(with: x + x, where: x .!= x)
     }
 
     /// Evaluates IEEE-754 `expm1(x) = e^x - 1` on `SIMD4<Double>` (`<= 2 ULP`).
@@ -164,70 +270,7 @@ extension SIMDMath {
         SIMD8<Double>(lowHalf: expm1(x.lowHalf), highHalf: expm1(x.highHalf))
     }
 
-    // MARK: - Fast Vectorized Kernels & Estrin Minimax Polynomials
-
-    @inlinable
-    @inline(__always)
-    static func exp2Poly(_ f: SIMD2<Double>) -> SIMD2<Double> {
-        let f2 = f * f
-        let f4 = f2 * f2
-        let p01 = SIMD2<Double>(repeating: 6.93147180559945286e-01)
-            .addingProduct(f, SIMD2<Double>(repeating: 2.40226506959100972e-01))
-        let p23 = SIMD2<Double>(repeating: 5.55041086648215970e-02)
-            .addingProduct(f, SIMD2<Double>(repeating: 9.61812910760688825e-03))
-        let p45 = SIMD2<Double>(repeating: 1.33335581464169356e-03)
-            .addingProduct(f, SIMD2<Double>(repeating: 1.54035304417360499e-04))
-        let p67 = SIMD2<Double>(repeating: 1.52527338298361192e-05)
-            .addingProduct(f, SIMD2<Double>(repeating: 1.32154425879216893e-06))
-        let p89 = SIMD2<Double>(repeating: 1.01780624458457737e-07)
-            .addingProduct(f, SIMD2<Double>(repeating: 7.07258594926922339e-09))
-            .addingProduct(f2, SIMD2<Double>(repeating: 4.45496059818651856e-10))
-        let q0 = p01.addingProduct(f2, p23)
-        let q1 = p45.addingProduct(f2, p67).addingProduct(f4, p89)
-        return SIMD2<Double>(repeating: 1.0).addingProduct(f, q0.addingProduct(f4, q1))
-    }
-
-    @inlinable
-    @inline(__always)
-    static func expm1Poly(_ r: SIMD2<Double>) -> SIMD2<Double> {
-        let r2 = r * r
-        let r4 = r2 * r2
-        let p01 = SIMD2<Double>(repeating: 1.66666666666666657e-01)
-            .addingProduct(r, SIMD2<Double>(repeating: 4.16666666666512184e-02))
-        let p23 = SIMD2<Double>(repeating: 8.33333333333214493e-03)
-            .addingProduct(r, SIMD2<Double>(repeating: 1.38888889059971595e-03))
-        let p45 = SIMD2<Double>(repeating: 1.98412698544275237e-04)
-            .addingProduct(r, SIMD2<Double>(repeating: 2.48015361579733741e-05))
-        let p67 = SIMD2<Double>(repeating: 2.75572798895883074e-06)
-            .addingProduct(r, SIMD2<Double>(repeating: 2.76139347503020042e-07))
-            .addingProduct(r2, SIMD2<Double>(repeating: 2.50956530270867840e-08))
-        let q0 = p01.addingProduct(r2, p23)
-        let q1 = p45.addingProduct(r2, p67)
-        let tail = SIMD2<Double>(repeating: 0.5).addingProduct(r, q0.addingProduct(r4, q1))
-        return r.addingProduct(r2, tail)
-    }
-
-    @inlinable
-    @inline(__always)
-    static func exp10Poly(_ f: SIMD2<Double>) -> SIMD2<Double> {
-        let f2 = f * f
-        let f4 = f2 * f2
-        let p12 = SIMD2<Double>(repeating: 2.65094905523920188e+00)
-            .addingProduct(f, SIMD2<Double>(repeating: 2.03467859229334502e+00))
-        let p34 = SIMD2<Double>(repeating: 1.17125514890935056e+00)
-            .addingProduct(f, SIMD2<Double>(repeating: 5.39382929222619545e-01))
-        let p56 = SIMD2<Double>(repeating: 2.06995849404968207e-01)
-            .addingProduct(f, SIMD2<Double>(repeating: 6.80893626454187745e-02))
-        let p78 = SIMD2<Double>(repeating: 1.95976253578695331e-02)
-            .addingProduct(f, SIMD2<Double>(repeating: 5.01402402965115106e-03))
-        let p910 = SIMD2<Double>(repeating: 1.15746758493659690e-03)
-            .addingProduct(f, SIMD2<Double>(repeating: 2.40517482351672697e-04))
-        let q0 = p12.addingProduct(f2, p34)
-        let q1 = p56.addingProduct(f2, p78).addingProduct(f4, p910)
-        let tail = (f2 * q0.addingProduct(f4, q1))
-            .addingProduct(f, SIMD2<Double>(repeating: 2.30258509299404590e+00))
-        return SIMD2<Double>(repeating: 1.0) + tail
-    }
+    // MARK: - Split-Exponent Scaling Helper
 
     @inlinable
     @inline(__always)

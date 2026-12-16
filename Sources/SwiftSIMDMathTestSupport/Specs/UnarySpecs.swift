@@ -533,35 +533,17 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        coldPathContract: .finiteRegimes(fast: [
-            .init("small(|x| < 0.84375)", anchors: [-0.0, 0.0]) { Swift.abs($0) < 0.84375 },
-            .init("mid(0.84375 <= |x| < 6)", anchors: [-1.84, -0.84375, 0.84375, 1.84, 4.5]) { x in
-                let a = Swift.abs(x)
-                return a >= 0.84375 && a < 6.0
-            },
-            .init("asymptotic(|x| >= 6)", anchors: [-6.5, -6.0, 6.0, 6.5]) { Swift.abs($0) >= 6.0 }
-        ]),
+        coldPathContract: .branchless,
+        boundaryAnchors: [-0.0, 0.0, -1.84, -0.84375, 0.84375, 1.84, 4.5, -6.5, -6.0, 6.0, 6.5],
         ieee754Spec: tanhIEEE754
     )
 
     private static let erfcSpec = SIMDUnarySpec(
-        maxULP: 6,
+        maxULP: 2,
         domain: .allFinite,
         codomain: .closed(0.0...2.0),
-        coldPathContract: .finiteRegimes(
-            cold: [
-                .init("subnormalTail(26.5 <= x < 27.35)", anchors: [26.54, 27.1, 27.2]) { x in
-                    x >= 26.5 && x < 27.35
-                }
-            ],
-            fast: [
-                .init("small(|x| < 0.84)", anchors: [0.0]) { Swift.abs($0) < 0.84 },
-                .init("tail(0.84 <= x < 27.35)", anchors: [0.84375, 1.84, 4.5]) { x in
-                    x >= 0.84 && x < 27.35
-                }
-            ]
-        ),
-        boundaryAnchors: [-6.0, -0.84375, 27.35],
+        coldPathContract: .branchless,
+        boundaryAnchors: [26.54, 27.1, 27.2, 0.0, 0.84375, 1.84, 4.5, -6.0, -0.84375, 27.35],
         ieee754Spec: UnaryIEEE754Spec { cls in
             switch cls {
             case .negativeInfinity: .exact(2.0)
@@ -574,7 +556,7 @@ extension SIMDUnaryOperation {
     )
 
     private static let tgammaSpec = SIMDUnarySpec(
-        maxULP: 4,
+        maxULP: 2,
         domain: .nonPoleReal,
         codomain: .unbounded,
         coldPathContract: .finiteRegimes(
@@ -602,7 +584,7 @@ extension SIMDUnaryOperation {
     )
 
     private static let lgammaSpec = SIMDUnarySpec(
-        maxULP: 4,
+        maxULP: 2,
         domain: .nonPoleReal,
         codomain: .unbounded,
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance(

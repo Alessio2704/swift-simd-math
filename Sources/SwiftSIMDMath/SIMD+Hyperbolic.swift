@@ -36,12 +36,13 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func cosh(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let table = Self.expTablePointer.pointer
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & 0x7FFF_FFFF_FFFF_FFFF
         if _slowPath(any(absBits .>= SIMD2<UInt64>(repeating: 0x4086_2000_0000_0000))) {
             return coshCold(x)
         }
         let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
-        let e = expFast(ax)
+        let e = expFast(ax, table: table)
         return SIMD2<Double>(repeating: 0.5) * (e + SIMD2<Double>(repeating: 1.0) / e)
     }
 
@@ -63,12 +64,20 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func tanh(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let table = Self.expTablePointer.pointer
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let signBit = bits & 0x8000_0000_0000_0000
-        let ax = unsafeBitCast(bits & 0x7FFF_FFFF_FFFF_FFFF, to: SIMD2<Double>.self)
-        let clamped = ax.replacing(with: SIMD2<Double>(repeating: 20.0), where: ax .>= SIMD2<Double>(repeating: 20.0))
-        let clampedBits = unsafeBitCast(clamped, to: SIMD2<UInt64>.self)
-        let mag = tanhPositiveFast(clamped, absBits: clampedBits)
+        let absBits = bits & 0x7FFF_FFFF_FFFF_FFFF
+        let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
+        let isLarge = absBits .>= SIMD2<UInt64>(repeating: 0x4034_0000_0000_0000)
+        let safeAx = ax.replacing(with: SIMD2<Double>(repeating: 20.0), where: isLarge)
+        let q = expm1Fast(safeAx + safeAx, table: table)
+        let denom = q + SIMD2<Double>(repeating: 2.0)
+        let isSmall = q .< SIMD2<Double>(repeating: 2.0)
+        let num = SIMD2<Double>(repeating: -2.0).replacing(with: q, where: isSmall)
+        let base = SIMD2<Double>(repeating: 1.0).replacing(with: 0.0, where: isSmall)
+        let raw = base + num / denom
+        let mag = raw.replacing(with: SIMD2<Double>(repeating: 1.0), where: isLarge)
         let signed = unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
         return signed.replacing(with: x + x, where: x .!= x)
     }
@@ -130,32 +139,6 @@ extension SIMDMath {
         return a.addingProduct(b, r) + (a * coshM1).addingProduct(b, sinhTail)
     }
 
-    @inlinable
-    @inline(__always)
-    static func tanhPositiveFast(_ ax: SIMD2<Double>, absBits: SIMD2<UInt64>) -> SIMD2<Double> {
-        let e2 = expFast(ax + ax)
-        let mag = SIMD2<Double>(repeating: 1.0) - SIMD2<Double>(repeating: 2.0) / (e2 + SIMD2<Double>(repeating: 1.0))
-        let isSmall = absBits .< SIMD2<UInt64>(repeating: 0x3FE2_0000_0000_0000)
-        let t = ax * ax
-        let t2 = t * t
-        let t4 = t2 * t2
-        let p01 = SIMD2<Double>(repeating: -3.33333333333333315e-01)
-            .addingProduct(t, SIMD2<Double>(repeating: 1.33333333333332998e-01))
-        let p23 = SIMD2<Double>(repeating: -5.39682539682039483e-02)
-            .addingProduct(t, SIMD2<Double>(repeating: 2.18694885331814498e-02))
-        let p45 = SIMD2<Double>(repeating: -8.86323543840872655e-03)
-            .addingProduct(t, SIMD2<Double>(repeating: 3.59212637177144887e-03))
-        let p67 = SIMD2<Double>(repeating: -1.45581511742611100e-03)
-            .addingProduct(t, SIMD2<Double>(repeating: 5.89879842727136956e-04))
-        let p89 = SIMD2<Double>(repeating: -2.38368466591282652e-04)
-            .addingProduct(t, SIMD2<Double>(repeating: 9.42869008666269811e-05))
-        let p1011 = SIMD2<Double>(repeating: -3.33427281963895338e-05)
-            .addingProduct(t, SIMD2<Double>(repeating: 7.64136237747253556e-06))
-        let q = p01.addingProduct(t2, p23)
-            .addingProduct(t4, p45.addingProduct(t2, p67).addingProduct(t4, p89.addingProduct(t2, p1011)))
-        return mag.replacing(with: ax.addingProduct(ax * t, q), where: isSmall)
-    }
-
     @usableFromInline
     @inline(never)
     static func sinhCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
@@ -189,7 +172,7 @@ extension SIMDMath {
         let isLarge = (ax .>= SIMD2<Double>(repeating: 708.0)) .& .!isOverflow .& .!isNaN
         let safeSmall = ax.replacing(with: 0.0, where: isNaN .| isOverflow .| isLarge)
 
-        let e = expFast(safeSmall)
+        let e = expFast(safeSmall, table: Self.expTablePointer.pointer)
         var mag = SIMD2<Double>(repeating: 0.5) * (e + SIMD2<Double>(repeating: 1.0) / e)
         if any(isLarge) {
             let safeLarge = ax.replacing(with: SIMD2<Double>(repeating: 708.0), where: .!isLarge)
