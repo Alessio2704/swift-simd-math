@@ -48,6 +48,16 @@ package enum SIMDBenchDeferredRetry {
         outcome.parityPassed && outcome.hasValidTimings && outcome.ratio < minRatio
     }
 
+    package static func requiredPassingRetries(maxPasses: Int) -> Int {
+        guard maxPasses > 0 else { return 0 }
+        return Swift.min(maxPasses, (maxPasses + 2) / 2)
+    }
+
+    private static func medianOutcome(_ samples: [SIMDBenchmarkOutcome]) -> SIMDBenchmarkOutcome {
+        let ordered = samples.sorted { $0.ratio < $1.ratio }
+        return ordered[ordered.count / 2]
+    }
+
     package static func execute(
         entries: inout [SIMDBenchSweepEntry],
         minRatio: Double,
@@ -62,6 +72,9 @@ package enum SIMDBenchDeferredRetry {
             return SIMDBenchDeferredRetrySummary(retriedCount: 0, recoveredCount: 0, executedPasses: 0)
         }
 
+        let requiredPasses = Self.requiredPassingRetries(maxPasses: maxPasses)
+        var samplesByIndex = Dictionary(uniqueKeysWithValues: pendingIndices.map { ($0, [entries[$0].outcome]) })
+        var passCountsByIndex = Dictionary(uniqueKeysWithValues: pendingIndices.map { ($0, 0) })
         let initialRetriedCount = pendingIndices.count
         var totalRecovered = 0
         var executedPasses = 0
@@ -78,6 +91,7 @@ package enum SIMDBenchDeferredRetry {
                 )
             )
 
+            let remainingPassesAfterThis = maxPasses - pass
             var nextPending: [Int] = []
             var passRecovered = 0
 
@@ -85,28 +99,33 @@ package enum SIMDBenchDeferredRetry {
                 let entry = entries[index]
                 let previous = entry.outcome
                 let candidate = rerun(entry.width, entry.operation)
-
-                if !candidate.parityPassed
-                    || !previous.hasValidTimings
-                    || (candidate.hasValidTimings && candidate.ratio > previous.ratio)
-                {
-                    entries[index].outcome = candidate
-                }
-
-                let updated = entries[index].outcome
-                let passed = SIMDBenchParity.evaluateOutcome(updated, minRatio: minRatio)
                 let status: SIMDBenchDeferredRetryStatus
-                if passed {
-                    status = .passed
-                    passRecovered += 1
-                    totalRecovered += 1
-                } else if !updated.parityPassed {
-                    status = .parityFailed
-                } else if pass < maxPasses, Self.shouldRetry(updated, minRatio: minRatio) {
-                    status = .retryQueued
-                    nextPending.append(index)
+
+                if !candidate.parityPassed || !candidate.hasValidTimings {
+                    entries[index].outcome = candidate
+                    status = !candidate.parityPassed ? .parityFailed : .failed
                 } else {
-                    status = .failed
+                    var entrySamples = samplesByIndex[index] ?? [previous]
+                    entrySamples.append(candidate)
+                    samplesByIndex[index] = entrySamples
+                    entries[index].outcome = Self.medianOutcome(entrySamples)
+
+                    var passCount = passCountsByIndex[index] ?? 0
+                    if SIMDBenchParity.evaluateOutcome(candidate, minRatio: minRatio) {
+                        passCount += 1
+                        passCountsByIndex[index] = passCount
+                    }
+
+                    if passCount >= requiredPasses {
+                        status = .passed
+                        passRecovered += 1
+                        totalRecovered += 1
+                    } else if passCount + remainingPassesAfterThis >= requiredPasses {
+                        status = .retryQueued
+                        nextPending.append(index)
+                    } else {
+                        status = .failed
+                    }
                 }
 
                 onEvent?(
@@ -116,7 +135,7 @@ package enum SIMDBenchDeferredRetry {
                             operation: entry.operation,
                             previous: previous,
                             candidate: candidate,
-                            updated: updated,
+                            updated: entries[index].outcome,
                             status: status
                         )
                     )

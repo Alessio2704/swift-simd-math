@@ -120,11 +120,11 @@ enum SIMDBenchMain {
             let baseStr = String(format: "%8.2f", attempt.candidate.baselineMOps)
             let prevStr = String(format: "%.2fx", attempt.previous.ratio)
             let candStr = String(format: "%.2fx", attempt.candidate.ratio)
-            let bestStr = String(format: "%.2fx", attempt.updated.ratio)
+            let medianStr = String(format: "%.2fx", attempt.updated.ratio)
             let ulpStr = Self.padRight("\(attempt.candidate.maxInitULP)", to: 2)
             print(
                 "RETRY [\(target)] | Base: \(baseTag) | Swift: \(swiftStr) M ops/s"
-                    + " | Ref: \(baseStr) M ops/s | Ratio: \(prevStr) -> \(candStr) (best: \(bestStr))"
+                    + " | Ref: \(baseStr) M ops/s | Ratio: \(prevStr) -> \(candStr) (median: \(medianStr))"
                     + " | ULP: \(ulpStr) | [\(attempt.status.rawValue)]"
             )
 

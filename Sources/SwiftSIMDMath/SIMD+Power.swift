@@ -14,6 +14,20 @@ struct PowLog: Sendable {
     }
 }
 
+@usableFromInline
+struct PowTablePointers: @unchecked Sendable {
+    @usableFromInline
+    let log: UnsafePointer<PowLog>
+    @usableFromInline
+    let exp: UnsafePointer<Double>
+
+    @inline(__always)
+    init(log: UnsafePointer<PowLog>, exp: UnsafePointer<Double>) {
+        self.log = log
+        self.exp = exp
+    }
+}
+
 extension SIMDMath {
     // MARK: - Public Power API
 
@@ -21,6 +35,7 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func pow(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
+        let tables = powerTables
         let uX = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         if _slowPath(
             any(
@@ -30,7 +45,7 @@ extension SIMDMath {
         ) {
             return powCold(x, y)
         }
-        let (log2Hi, log2Lo) = log2HiLoTable(bits: uX)
+        let (log2Hi, log2Lo) = log2HiLoTable(bits: uX, logTable: tables.log)
         let pHi = y * log2Hi
         let absP = unsafeBitCast(pHi, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF)
         if _slowPath(any(absP .>= SIMD2<UInt64>(repeating: 0x408F_E800_0000_0000))) {
@@ -42,7 +57,7 @@ extension SIMDMath {
             return exp2SplitScaleOutOfLine(hi: pHi, lo: pLo)
         }
         let pLo = (-pHi).addingProduct(y, log2Hi).addingProduct(y, log2Lo)
-        return exp2TableFast(hi: pHi, lo: pLo)
+        return exp2TableFast(hi: pHi, lo: pLo, expTable: tables.exp)
     }
 
     /// Evaluates IEEE-754 `pow(x, y)` on `SIMD4<Double>` (`<= 2 ULP`).
@@ -65,15 +80,16 @@ extension SIMDMath {
     @inline(__always)
     static func log2HiLoTable(
         bits uX: SIMD2<UInt64>,
-        expAdjust: SIMD2<Double> = .zero
+        expAdjust: SIMD2<Double> = .zero,
+        logTable: UnsafePointer<PowLog>
     ) -> (hi: SIMD2<Double>, lo: SIMD2<Double>) {
         let uRound = uX &+ 0x0000_0800_0000_0000
         let roundExp = uRound & 0x7FF0_0000_0000_0000
         let expInt = SIMD2<Double>(unsafeBitCast(uRound &>> 52, to: SIMD2<Int64>.self) &- 1023) + expAdjust
         let m = unsafeBitCast((uX &- roundExp) &+ 0x3FF0_0000_0000_0000, to: SIMD2<Double>.self)
         let idx = (uRound &>> 44) & 255
-        let e0 = powerLogTable[Int(idx[0])]
-        let e1 = powerLogTable[Int(idx[1])]
+        let e0 = logTable[Int(idx[0])]
+        let e1 = logTable[Int(idx[1])]
         return log2HiLoCore(
             m: m, expInt: expInt,
             invC: SIMD2(e0.invC, e1.invC),
@@ -125,7 +141,11 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func exp2TableFast(hi: SIMD2<Double>, lo: SIMD2<Double>) -> SIMD2<Double> {
+    static func exp2TableFast(
+        hi: SIMD2<Double>,
+        lo: SIMD2<Double>,
+        expTable: UnsafePointer<Double>
+    ) -> SIMD2<Double> {
         let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
         let shifted = magic.addingProduct(hi, SIMD2<Double>(repeating: 128.0))
         let n = shifted - magic
@@ -133,7 +153,7 @@ extension SIMDMath {
         let poly = exp2PolyMinusOne(f)
         let bits = unsafeBitCast(shifted, to: SIMD2<UInt64>.self)
         let j = bits & 127
-        let s = SIMD2(powerExpTable[Int(j[0])], powerExpTable[Int(j[1])])
+        let s = SIMD2(expTable[Int(j[0])], expTable[Int(j[1])])
         let base = s.addingProduct(s, poly)
         let kShift = (bits &<< 45) & 0xFFF0_0000_0000_0000
         return unsafeBitCast(unsafeBitCast(base, to: SIMD2<UInt64>.self) &+ kShift, to: SIMD2<Double>.self)
@@ -221,7 +241,11 @@ extension SIMDMath {
         let safeX = scaled.replacing(with: 1.0, where: .!isFinitePos)
         let adj = SIMD2<Double>.zero.replacing(with: -54.0, where: isSubnormal)
 
-        let (log2Hi, log2Lo) = log2HiLoTable(bits: unsafeBitCast(safeX, to: SIMD2<UInt64>.self), expAdjust: adj)
+        let (log2Hi, log2Lo) = log2HiLoTable(
+            bits: unsafeBitCast(safeX, to: SIMD2<UInt64>.self),
+            expAdjust: adj,
+            logTable: powerTables.log
+        )
         let safeY = y.replacing(with: 0.0, where: (abs(y) .== SIMD2<Double>(repeating: .infinity)) .| (y .!= y))
         let pHi = safeY * log2Hi
         let pLo = (-pHi).addingProduct(safeY, log2Hi).addingProduct(safeY, log2Lo)
@@ -247,7 +271,7 @@ extension SIMDMath {
         let k = nInt &>> 7
         let k1 = k &>> 1
         let k2 = k &- k1
-        let s = SIMD2(powerExpTable[Int(j[0])], powerExpTable[Int(j[1])])
+        let s = SIMD2(powerTables.exp[Int(j[0])], powerTables.exp[Int(j[1])])
         let scale1 = unsafeBitCast((k1 &<< 52) &+ (1023 << 52), to: SIMD2<Double>.self)
         let scale2 = unsafeBitCast((k2 &<< 52) &+ (1023 << 52), to: SIMD2<Double>.self)
 
@@ -265,9 +289,20 @@ extension SIMDMath {
         return v.replacing(with: flipped, where: mask)
     }
 
-    /// 128-entry `2^(j / 128)` lookup table for `j in 0..<128` (`1 KB`, 8-byte stride).
     @usableFromInline
-    static let powerExpTable: [Double] = [
+    static let powerTables: PowTablePointers = {
+        let logBytes = 256 * MemoryLayout<PowLog>.stride
+        let expBytes = 128 * MemoryLayout<Double>.stride
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: logBytes + expBytes, alignment: 64)
+        let logStart = raw.bindMemory(to: PowLog.self, capacity: 256)
+        _ = UnsafeMutableBufferPointer(start: logStart, count: 256).initialize(fromContentsOf: Self.powerLogTable)
+        let expStart = (raw + logBytes).bindMemory(to: Double.self, capacity: 128)
+        _ = UnsafeMutableBufferPointer(start: expStart, count: 128).initialize(fromContentsOf: Self.powerExpTable)
+        return PowTablePointers(log: UnsafePointer(logStart), exp: UnsafePointer(expStart))
+    }()
+
+    /// 128-entry `2^(j / 128)` lookup table for `j in 0..<128` (`1 KB`, 8-byte stride).
+    private static let powerExpTable: [Double] = [
         0x1.0000000000000p+0, 0x1.0163da9fb3335p+0, 0x1.02c9a3e778061p+0, 0x1.04315e86e7f85p+0,
         0x1.059b0d3158574p+0, 0x1.0706b29ddf6dep+0, 0x1.0874518759bc8p+0, 0x1.09e3ecac6f383p+0,
         0x1.0b5586cf9890fp+0, 0x1.0cc922b7247f7p+0, 0x1.0e3ec32d3d1a2p+0, 0x1.0fb66affed31bp+0,
@@ -316,8 +351,7 @@ extension SIMDMath {
     }
 
     /// 256-entry 16-byte table where each `invC` is chosen so `-log2(invC)` matches `log2Hi` to `>= 72` bits.
-    @usableFromInline
-    static let powerLogTable: [PowLog] = [
+    private static let powerLogTable: [PowLog] = [
         PowLog(0x1.0000000000000p+0, 0x0.0p+0), PowLog(0x1.fe01fe0211d4fp-1, 0x1.709c46c94fae1p-8),
         PowLog(0x1.fc07f01fdaf95p-1, 0x1.6fe50b6550a9ep-7), PowLog(0x1.fa11caa03f8d9p-1, 0x1.13631174c4a01p-6),
         PowLog(0x1.f81f81f806c23p-1, 0x1.6e796860b5902p-6), PowLog(0x1.f6310aca25e44p-1, 0x1.c9363ba3dfd19p-6),

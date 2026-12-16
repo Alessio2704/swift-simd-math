@@ -178,8 +178,9 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     static func tgammaStirling(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let tables = powerTables
         let uX = unsafeBitCast(x, to: SIMD2<UInt64>.self)
-        let (lHi, lLo) = log2HiLoTable(bits: uX)
+        let (lHi, lLo) = log2HiLoTable(bits: uX, logTable: tables.log)
         let h = x - SIMD2<Double>(repeating: 0.5)
         let pHi = h * lHi
         let pLo = (-pHi).addingProduct(h, lHi).addingProduct(h, lLo)
@@ -211,7 +212,7 @@ extension SIMDMath {
         let scale = SIMD2<Double>(repeating: 1.0).replacing(
             with: SIMD2<Double>(repeating: 0x1.0p512), where: nearOverflow
         )
-        return exp2TableFast(hi: hiAdj, lo: finalLo) * scale
+        return exp2TableFast(hi: hiAdj, lo: finalLo, expTable: tables.exp) * scale
     }
 
     @usableFromInline

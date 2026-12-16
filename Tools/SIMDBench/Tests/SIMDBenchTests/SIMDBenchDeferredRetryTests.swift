@@ -37,8 +37,8 @@ struct SIMDBenchDeferredRetryTests {
         #expect(entries.allSatisfy { SIMDBenchParity.evaluateOutcome($0.outcome, minRatio: 0.90) })
     }
 
-    @Test("2. Retries below-threshold ops and passes on first retry pass")
-    func retriesAndPassesOnFirstPass() {
+    @Test("2. Retries below-threshold ops and requires 2 passing confirmation passes")
+    func retriesAndConfirmsRecoveryAcrossTwoPasses() {
         var entries = [
             Self.entry(.lanes2, .unary(.exp), ratio: 1.30),
             Self.entry(.lanes4, .unary(.lgamma), ratio: 0.89),
@@ -49,6 +49,8 @@ struct SIMDBenchDeferredRetryTests {
         var rerunTargets: [String] = []
         var attemptStatuses: [SIMDBenchDeferredRetryStatus] = []
         var passRecoveredCounts: [Int] = []
+        var lgammaAttempt = 0
+        var mixAttempt = 0
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
@@ -56,10 +58,17 @@ struct SIMDBenchDeferredRetryTests {
             sleep: { sleepCalls.append($0) },
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
-                return switch op {
-                case .unary(.lgamma): Self.makeOutcome(op, ratio: 0.96)
-                case .ternary(.mix): Self.makeOutcome(op, ratio: 1.05)
-                default: Self.makeOutcome(op, ratio: 0.50)
+                switch op {
+                case .unary(.lgamma):
+                    lgammaAttempt += 1
+                    return Self.makeOutcome(op, ratio: lgammaAttempt == 1 ? 0.96 : 0.98)
+
+                case .ternary(.mix):
+                    mixAttempt += 1
+                    return Self.makeOutcome(op, ratio: mixAttempt == 1 ? 1.05 : 1.02)
+
+                default:
+                    return Self.makeOutcome(op, ratio: 0.50)
                 }
             },
             onEvent: { event in
@@ -73,16 +82,55 @@ struct SIMDBenchDeferredRetryTests {
 
         #expect(summary.retriedCount == 2)
         #expect(summary.recoveredCount == 2)
-        #expect(summary.executedPasses == 1)
-        #expect(sleepCalls == [500])
-        #expect(rerunTargets == ["SIMD4<Double>:lgamma", "SIMD8<Double>:mix"])
-        #expect(attemptStatuses == [.passed, .passed])
-        #expect(passRecoveredCounts == [2])
-        #expect(entries.map(\.outcome.ratio) == [1.30, 0.96, 1.05])
+        #expect(summary.executedPasses == 2)
+        #expect(sleepCalls == [500, 500])
+        #expect(
+            rerunTargets == [
+                "SIMD4<Double>:lgamma", "SIMD8<Double>:mix",
+                "SIMD4<Double>:lgamma", "SIMD8<Double>:mix"
+            ]
+        )
+        #expect(attemptStatuses == [.retryQueued, .retryQueued, .passed, .passed])
+        #expect(passRecoveredCounts == [0, 2])
+        #expect(entries.map(\.outcome.ratio) == [1.30, 0.96, 1.02])
         #expect(entries.allSatisfy { SIMDBenchParity.evaluateOutcome($0.outcome, minRatio: 0.90) })
     }
 
-    @Test("3. Retries and passes within explicit retry allowance")
+    @Test("3. Rejects single lucky retry dip and keeps paired median")
+    func rejectsSingleLuckyRetryDip() {
+        var entries = [Self.entry(.lanes2, .binary(.pow), ratio: 0.83)]
+
+        var sleepCalls: [Int] = []
+        var attemptStatuses: [SIMDBenchDeferredRetryStatus] = []
+        var powAttempt = 0
+
+        let summary = SIMDBenchDeferredRetry.execute(
+            entries: &entries,
+            minRatio: 0.90,
+            sleep: { sleepCalls.append($0) },
+            rerun: { _, op in
+                powAttempt += 1
+                return Self.makeOutcome(op, ratio: powAttempt == 1 ? 0.95 : 0.83)
+            },
+            onEvent: { event in
+                if case let .attemptFinished(attempt) = event {
+                    attemptStatuses.append(attempt.status)
+                }
+            }
+        )
+
+        #expect(summary.retriedCount == 1)
+        #expect(summary.recoveredCount == 0)
+        #expect(summary.executedPasses == 2)
+        #expect(sleepCalls == [500, 500])
+        #expect(attemptStatuses == [.retryQueued, .failed])
+        #expect(entries[0].outcome.ratio == 0.83)
+        #expect(!SIMDBenchParity.evaluateOutcome(entries[0].outcome, minRatio: 0.90))
+    }
+}
+
+extension SIMDBenchDeferredRetryTests {
+    @Test("4. Retries and passes within explicit retry allowance")
     func retriesAndPassesWithinAllowance() {
         var entries = [
             Self.entry(.lanes2, .unary(.sin), ratio: 0.87),
@@ -92,6 +140,7 @@ struct SIMDBenchDeferredRetryTests {
         var sleepCalls: [Int] = []
         var rerunTargets: [String] = []
         var attemptStatuses: [SIMDBenchDeferredRetryStatus] = []
+        var sinAttempts = 0
         var cosAttempts = 0
 
         let summary = SIMDBenchDeferredRetry.execute(
@@ -103,14 +152,15 @@ struct SIMDBenchDeferredRetryTests {
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
                 if case .unary(.sin) = op {
-                    return Self.makeOutcome(op, ratio: 0.95)
+                    sinAttempts += 1
+                    return Self.makeOutcome(op, ratio: sinAttempts == 1 ? 0.95 : 0.97)
                 }
                 cosAttempts += 1
                 let ratio =
                     switch cosAttempts {
                     case 1: 0.81
-                    case 2: 0.88
-                    default: 0.94
+                    case 2: 0.94
+                    default: 0.96
                     }
                 return Self.makeOutcome(op, ratio: ratio)
             },
@@ -125,8 +175,14 @@ struct SIMDBenchDeferredRetryTests {
         #expect(summary.recoveredCount == 2)
         #expect(summary.executedPasses == 3)
         #expect(sleepCalls == [250, 250, 250])
-        #expect(rerunTargets == ["SIMD2<Double>:sin", "SIMD8<Double>:cos", "SIMD8<Double>:cos", "SIMD8<Double>:cos"])
-        #expect(attemptStatuses == [.passed, .retryQueued, .retryQueued, .passed])
+        #expect(
+            rerunTargets == [
+                "SIMD2<Double>:sin", "SIMD8<Double>:cos",
+                "SIMD2<Double>:sin", "SIMD8<Double>:cos",
+                "SIMD8<Double>:cos"
+            ]
+        )
+        #expect(attemptStatuses == [.retryQueued, .retryQueued, .passed, .retryQueued, .passed])
         #expect(entries.map(\.outcome.ratio) == [0.95, 0.94])
         #expect(entries.allSatisfy { SIMDBenchParity.evaluateOutcome($0.outcome, minRatio: 0.90) })
 
@@ -148,8 +204,8 @@ struct SIMDBenchDeferredRetryTests {
         #expect(!SIMDBenchParity.evaluateOutcome(zeroAllowanceEntries[0].outcome, minRatio: 0.90))
     }
 
-    @Test("4. Retries and fails after exhausting allowance while keeping best ratio and parity failures")
-    func retriesAndFailsAfterExhaustingAllowance() {
+    @Test("5. Fails fast when confirmation becomes impossible and preserves parity failures")
+    func failsFastAndPreservesParityFailures() {
         var entries = [
             Self.entry(.lanes8, .unary(.lgamma), ratio: 0.85),
             Self.entry(.lanes4, .unary(.erf), ratio: 0.84),
@@ -159,7 +215,6 @@ struct SIMDBenchDeferredRetryTests {
         var sleepCalls: [Int] = []
         var rerunTargets: [String] = []
         var attemptStatuses: [SIMDBenchDeferredRetryStatus] = []
-        var lgammaAttempts = 0
 
         let summary = SIMDBenchDeferredRetry.execute(
             entries: &entries,
@@ -169,8 +224,7 @@ struct SIMDBenchDeferredRetryTests {
             rerun: { width, op in
                 rerunTargets.append("\(width.swiftTypeName):\(op.rawValue)")
                 if case .unary(.lgamma) = op {
-                    lgammaAttempts += 1
-                    return Self.makeOutcome(op, ratio: lgammaAttempts == 1 ? 0.88 : 0.83)
+                    return Self.makeOutcome(op, ratio: 0.88)
                 }
                 return Self.makeOutcome(op, ratio: 1.20, parityPassed: false)
             },
@@ -183,10 +237,10 @@ struct SIMDBenchDeferredRetryTests {
 
         #expect(summary.retriedCount == 2)
         #expect(summary.recoveredCount == 0)
-        #expect(summary.executedPasses == 2)
-        #expect(sleepCalls == [500, 500])
-        #expect(rerunTargets == ["SIMD8<Double>:lgamma", "SIMD4<Double>:erf", "SIMD8<Double>:lgamma"])
-        #expect(attemptStatuses == [.retryQueued, .parityFailed, .failed])
+        #expect(summary.executedPasses == 1)
+        #expect(sleepCalls == [500])
+        #expect(rerunTargets == ["SIMD8<Double>:lgamma", "SIMD4<Double>:erf"])
+        #expect(attemptStatuses == [.failed, .parityFailed])
         #expect(entries[0].outcome.ratio == 0.88)
         #expect(!SIMDBenchParity.evaluateOutcome(entries[0].outcome, minRatio: 0.90))
         #expect(!entries[1].outcome.parityPassed)
