@@ -1,4 +1,27 @@
-// MARK: - Shared Domain & Codomain Contracts
+// MARK: - Shared Domain, Codomain & Hardware Complexity Contracts
+
+/// Single-source-of-truth hardware complexity classification for every cataloged operation.
+///
+/// - `.hardwareTrivial`: lowers directly to a handful of native hardware/NEON instructions,
+///   where `~1.00x` parity against vendor intrinsics is the physical ceiling.
+/// - `.algorithmic`: non-trivial mathematical kernel (transcendental, polynomial, table-driven,
+///   or iterative), where `SIMDBench` flags low headroom (`< 1.10x`) as `[WARN]`.
+public enum SIMDHardwareComplexity: Sendable, Equatable {
+    case hardwareTrivial
+    case algorithmic
+}
+
+/// Shared metadata contract required on every operation category's spec type.
+public protocol SIMDOperationSpecMetadata: Sendable {
+    var maxULP: UInt64 { get }
+    var hardwareComplexity: SIMDHardwareComplexity { get }
+}
+
+extension SIMDOperationSpecMetadata {
+    public var isHardwareTrivial: Bool {
+        hardwareComplexity == .hardwareTrivial
+    }
+}
 
 /// Mathematical domain of a unary operation over finite `Double` inputs.
 public enum SIMDUnaryDomain: Sendable {
@@ -376,8 +399,9 @@ extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult 
 
 // MARK: - Unified Per-Operation Spec Containers
 
-public struct SIMDUnarySpec: Sendable {
+public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
+    public let hardwareComplexity: SIMDHardwareComplexity
     public let domain: SIMDUnaryDomain
     public let codomain: SIMDCodomain
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
@@ -391,6 +415,7 @@ public struct SIMDUnarySpec: Sendable {
 
     public init(
         maxULP: UInt64,
+        hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         domain: SIMDUnaryDomain,
         codomain: SIMDCodomain,
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
@@ -399,6 +424,7 @@ public struct SIMDUnarySpec: Sendable {
         ieee754Spec: UnaryIEEE754Spec
     ) {
         self.maxULP = maxULP
+        self.hardwareComplexity = hardwareComplexity
         self.domain = domain
         self.codomain = codomain
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
@@ -425,8 +451,9 @@ public struct SIMDUnarySpec: Sendable {
     }
 }
 
-public struct SIMDBinarySpec: Sendable {
+public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
+    public let hardwareComplexity: SIMDHardwareComplexity
     public let codomain: SIMDCodomain
     public let coldPathContract: SIMDColdPathContract<(Double, Double)>
     public let boundaryAnchors: [(Double, Double)]
@@ -438,12 +465,14 @@ public struct SIMDBinarySpec: Sendable {
 
     public init(
         maxULP: UInt64,
+        hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         codomain: SIMDCodomain,
         coldPathContract: SIMDColdPathContract<(Double, Double)>,
         boundaryAnchors: [(Double, Double)] = [],
         ieee754Spec: BinaryIEEE754Spec
     ) {
         self.maxULP = maxULP
+        self.hardwareComplexity = hardwareComplexity
         self.codomain = codomain
         self.coldPathContract = coldPathContract
         self.boundaryAnchors = boundaryAnchors
@@ -456,8 +485,9 @@ public struct SIMDBinarySpec: Sendable {
     }
 }
 
-public struct SIMDTernarySpec: Sendable {
+public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
+    public let hardwareComplexity: SIMDHardwareComplexity
     public let codomain: SIMDCodomain
     public let coldPathContract: SIMDColdPathContract<(Double, Double, Double)>
     public let boundaryAnchors: [(Double, Double, Double)]
@@ -469,12 +499,14 @@ public struct SIMDTernarySpec: Sendable {
 
     public init(
         maxULP: UInt64,
+        hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         codomain: SIMDCodomain,
         coldPathContract: SIMDColdPathContract<(Double, Double, Double)>,
         boundaryAnchors: [(Double, Double, Double)] = [],
         ieee754Spec: TernaryIEEE754Spec
     ) {
         self.maxULP = maxULP
+        self.hardwareComplexity = hardwareComplexity
         self.codomain = codomain
         self.coldPathContract = coldPathContract
         self.boundaryAnchors = boundaryAnchors
@@ -487,8 +519,9 @@ public struct SIMDTernarySpec: Sendable {
     }
 }
 
-public struct SIMDDualUnarySpec: Sendable {
+public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
+    public let hardwareComplexity: SIMDHardwareComplexity
     public let domain: SIMDUnaryDomain
     public let codomain: (first: SIMDCodomain, second: SIMDCodomain)
     public let coldPathContract: SIMDColdPathContract<Double>
@@ -501,6 +534,7 @@ public struct SIMDDualUnarySpec: Sendable {
 
     public init(
         maxULP: UInt64,
+        hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         domain: SIMDUnaryDomain,
         codomain: (first: SIMDCodomain, second: SIMDCodomain),
         coldPathContract: SIMDColdPathContract<Double>,
@@ -508,6 +542,7 @@ public struct SIMDDualUnarySpec: Sendable {
         ieee754Spec: DualUnaryIEEE754Spec
     ) {
         self.maxULP = maxULP
+        self.hardwareComplexity = hardwareComplexity
         self.domain = domain
         self.codomain = codomain
         self.coldPathContract = coldPathContract

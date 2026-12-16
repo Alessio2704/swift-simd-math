@@ -435,4 +435,20 @@ struct SIMDMathSpecialOrFiniteMatcherTests {
             !SIMDDualUnaryOperation.sincos.spec.matchesGoldenVector(
                 dualVec, actual: DualOutput(first: 0.0, second: (1.0).nextUp.nextUp)))
     }
+
+    @Test("SIMDOperation hardwareComplexity metadata is consistent with exact 0-ULP trivial classification")
+    func verifyHardwareComplexityMetadataConsistency() {
+        let trivialOps = SIMDOperation.allCases.filter(\.isHardwareTrivial)
+        let algorithmicOps = SIMDOperation.allCases.filter { !$0.isHardwareTrivial }
+        #expect(trivialOps.count == 12)
+        #expect(algorithmicOps.count == 33)
+        for op in trivialOps {
+            #expect(op.hardwareComplexity == .hardwareTrivial)
+            #expect(op.specMetadata.maxULP == 0)
+        }
+        for op in algorithmicOps {
+            #expect(op.hardwareComplexity == .algorithmic)
+            #expect(op.specMetadata.maxULP > 0)
+        }
+    }
 }

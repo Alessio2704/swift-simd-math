@@ -1,5 +1,5 @@
 import Foundation
-import SwiftSIMDMathTestSupport
+public import SwiftSIMDMathTestSupport
 
 public enum SIMDBenchMode: String, Sendable {
     case coherent
@@ -107,6 +107,17 @@ public enum SIMDBenchParity: Sendable {
 
     public static func evaluateOutcome(_ outcome: SIMDBenchmarkOutcome, minRatio: Double) -> Bool {
         outcome.parityPassed && outcome.hasValidTimings && outcome.ratio >= minRatio
+    }
+
+    public static func isLowHeadroom(
+        _ outcome: SIMDBenchmarkOutcome,
+        operation: SIMDOperation,
+        minRatio: Double,
+        warnRatio: Double
+    ) -> Bool {
+        !operation.isHardwareTrivial
+            && Self.evaluateOutcome(outcome, minRatio: minRatio)
+            && outcome.ratio < warnRatio
     }
 
     struct ParityResult {

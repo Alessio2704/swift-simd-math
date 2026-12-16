@@ -116,6 +116,23 @@ public enum SIMDOperation: CaseIterable, Hashable, Sendable, CustomStringConvert
     }
 
     public var description: String { rawValue }
+
+    public var specMetadata: any SIMDOperationSpecMetadata {
+        switch self {
+        case .unary(let op): op.spec
+        case .binary(let op): op.spec
+        case .ternary(let op): op.spec
+        case .dualUnary(let op): op.spec
+        }
+    }
+
+    public var hardwareComplexity: SIMDHardwareComplexity {
+        specMetadata.hardwareComplexity
+    }
+
+    public var isHardwareTrivial: Bool {
+        specMetadata.isHardwareTrivial
+    }
 }
 
 // MARK: - Strongly-Typed Multi-Arity Input & Output Containers

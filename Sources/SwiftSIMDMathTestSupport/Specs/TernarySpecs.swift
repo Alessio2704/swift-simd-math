@@ -16,6 +16,7 @@ extension SIMDTernaryOperation {
 extension SIMDTernaryOperation {
     private static let clampSpec = SIMDTernarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [(-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0), (.nan, -1.0, 1.0)],
@@ -24,6 +25,7 @@ extension SIMDTernaryOperation {
 
     private static let clampPropagatingSpec = SIMDTernarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [
@@ -35,6 +37,7 @@ extension SIMDTernaryOperation {
 
     private static let mixSpec = SIMDTernarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [(1.0, 5.0, 0.0), (1.0, 5.0, 0.5), (1.0, 5.0, 1.0), (-10.0, 20.0, 0.25)],
@@ -43,6 +46,7 @@ extension SIMDTernaryOperation {
 
     private static let smoothstepSpec = SIMDTernarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         codomain: .closed(0.0...1.0),
         coldPathContract: .branchless,
         boundaryAnchors: [(-1.0, 0.0, 1.0), (0.25, 0.0, 1.0), (0.5, 0.0, 1.0), (2.0, 0.0, 1.0)],

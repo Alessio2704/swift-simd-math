@@ -78,7 +78,7 @@ extension SIMDMath {
         let rawHi = Self.max(xAbs, yAbs)
         let rawLo = Self.min(xAbs, yAbs)
         let isLarge = rawHi .>= SIMD2<Double>(repeating: 0x1.0p1022)
-        let isSmall = (rawLo .< SIMD2<Double>(repeating: 0x1.0p-1022)) .& (rawHi .< SIMD2<Double>(repeating: 0x1.0p500))
+        let isSmall = rawHi .< SIMD2<Double>(repeating: 0x1.0p-1021)
         let scale = SIMD2<Double>(repeating: 1.0)
             .replacing(with: SIMD2<Double>(repeating: 0x1.0p512), where: isSmall)
             .replacing(with: SIMD2<Double>(repeating: 0x1.0p-512), where: isLarge)
@@ -88,17 +88,17 @@ extension SIMDMath {
         let useShift = lo .> hi * SIMD2<Double>(repeating: 4.14213562373095049e-01)
         let num = lo.replacing(with: lo - hi, where: useShift)
         let den = hi.replacing(with: lo + hi, where: useShift)
-        let poly = atanReducedPoly(num / den)
+        let z = num / den
         let signMask = SIMD2<UInt64>(repeating: 0x8000_0000_0000_0000)
         let flipPoly = unsafeBitCast(swap .!= xNeg, to: SIMD2<UInt64>.self) & signMask
-        let signedPoly = unsafeBitCast(unsafeBitCast(poly, to: SIMD2<UInt64>.self) ^ flipPoly, to: SIMD2<Double>.self)
-
         let qBase = SIMD2<Double>.zero
             .replacing(with: SIMD2<Double>(repeating: 4.0), where: xNeg)
             .replacing(with: SIMD2<Double>(repeating: 2.0), where: swap)
         let qShift = SIMD2<Double>(repeating: 1.0)
             .replacing(with: SIMD2<Double>(repeating: 3.0), where: xNeg)
         let q = qBase.replacing(with: qShift, where: useShift)
+        let poly = atanReducedPoly(z)
+        let signedPoly = unsafeBitCast(unsafeBitCast(poly, to: SIMD2<UInt64>.self) ^ flipPoly, to: SIMD2<Double>.self)
         let mag =
             signedPoly
             .addingProduct(q, SIMD2<Double>(repeating: 3.06161699786838302e-17))
@@ -146,14 +146,91 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func atan2(_ y: SIMD4<Double>, _ x: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(lowHalf: atan2(y.lowHalf, x.lowHalf), highHalf: atan2(y.highHalf, x.highHalf))
+        let absMask = SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF)
+        let oneU = SIMD2<UInt64>(repeating: 1)
+        let nonZeroFiniteLimit = SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF)
+
+        let yLo = y.lowHalf
+        let xLo = x.lowHalf
+        let yHi = y.highHalf
+        let xHi = x.highHalf
+
+        let yBitsLo = unsafeBitCast(yLo, to: SIMD2<UInt64>.self)
+        let xBitsLo = unsafeBitCast(xLo, to: SIMD2<UInt64>.self)
+        let yBitsHi = unsafeBitCast(yHi, to: SIMD2<UInt64>.self)
+        let xBitsHi = unsafeBitCast(xHi, to: SIMD2<UInt64>.self)
+
+        let yAbsLo = yBitsLo & absMask
+        let xAbsLo = xBitsLo & absMask
+        let yAbsHi = yBitsHi & absMask
+        let xAbsHi = xBitsHi & absMask
+
+        let spLo = ((yAbsLo &- oneU) .>= nonZeroFiniteLimit) .| ((xAbsLo &- oneU) .>= nonZeroFiniteLimit)
+        let spHi = ((yAbsHi &- oneU) .>= nonZeroFiniteLimit) .| ((xAbsHi &- oneU) .>= nonZeroFiniteLimit)
+        if _slowPath(any(spLo .| spHi)) {
+            return SIMD4<Double>(lowHalf: atan2(yLo, xLo), highHalf: atan2(yHi, xHi))
+        }
+        return SIMD4<Double>(
+            lowHalf: atan2Finite(yBits: yBitsLo, xBits: xBitsLo, yAbsBits: yAbsLo, xAbsBits: xAbsLo),
+            highHalf: atan2Finite(yBits: yBitsHi, xBits: xBitsHi, yAbsBits: yAbsHi, xAbsBits: xAbsHi)
+        )
     }
 
     /// Evaluates IEEE-754 `atan2(y, x)` on `SIMD8<Double>` (`<= 2 ULP`).
     @inlinable
     @inline(__always)
     public static func atan2(_ y: SIMD8<Double>, _ x: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: atan2(y.lowHalf, x.lowHalf), highHalf: atan2(y.highHalf, x.highHalf))
+        let absMask = SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF)
+        let oneU = SIMD2<UInt64>(repeating: 1)
+        let nonZeroFiniteLimit = SIMD2<UInt64>(repeating: 0x7FEF_FFFF_FFFF_FFFF)
+
+        let y0 = y.lowHalf.lowHalf
+        let x0 = x.lowHalf.lowHalf
+        let y1 = y.lowHalf.highHalf
+        let x1 = x.lowHalf.highHalf
+        let y2 = y.highHalf.lowHalf
+        let x2 = x.highHalf.lowHalf
+        let y3 = y.highHalf.highHalf
+        let x3 = x.highHalf.highHalf
+
+        let yBits0 = unsafeBitCast(y0, to: SIMD2<UInt64>.self)
+        let xBits0 = unsafeBitCast(x0, to: SIMD2<UInt64>.self)
+        let yBits1 = unsafeBitCast(y1, to: SIMD2<UInt64>.self)
+        let xBits1 = unsafeBitCast(x1, to: SIMD2<UInt64>.self)
+        let yBits2 = unsafeBitCast(y2, to: SIMD2<UInt64>.self)
+        let xBits2 = unsafeBitCast(x2, to: SIMD2<UInt64>.self)
+        let yBits3 = unsafeBitCast(y3, to: SIMD2<UInt64>.self)
+        let xBits3 = unsafeBitCast(x3, to: SIMD2<UInt64>.self)
+
+        let yAbs0 = yBits0 & absMask
+        let xAbs0 = xBits0 & absMask
+        let yAbs1 = yBits1 & absMask
+        let xAbs1 = xBits1 & absMask
+        let yAbs2 = yBits2 & absMask
+        let xAbs2 = xBits2 & absMask
+        let yAbs3 = yBits3 & absMask
+        let xAbs3 = xBits3 & absMask
+
+        let sp0 = ((yAbs0 &- oneU) .>= nonZeroFiniteLimit) .| ((xAbs0 &- oneU) .>= nonZeroFiniteLimit)
+        let sp1 = ((yAbs1 &- oneU) .>= nonZeroFiniteLimit) .| ((xAbs1 &- oneU) .>= nonZeroFiniteLimit)
+        let sp2 = ((yAbs2 &- oneU) .>= nonZeroFiniteLimit) .| ((xAbs2 &- oneU) .>= nonZeroFiniteLimit)
+        let sp3 = ((yAbs3 &- oneU) .>= nonZeroFiniteLimit) .| ((xAbs3 &- oneU) .>= nonZeroFiniteLimit)
+        if _slowPath(any((sp0 .| sp1) .| (sp2 .| sp3))) {
+            return SIMD8<Double>(
+                lowHalf: SIMD4<Double>(lowHalf: atan2(y0, x0), highHalf: atan2(y1, x1)),
+                highHalf: SIMD4<Double>(lowHalf: atan2(y2, x2), highHalf: atan2(y3, x3))
+            )
+        }
+        return SIMD8<Double>(
+            lowHalf: SIMD4<Double>(
+                lowHalf: atan2Finite(yBits: yBits0, xBits: xBits0, yAbsBits: yAbs0, xAbsBits: xAbs0),
+                highHalf: atan2Finite(yBits: yBits1, xBits: xBits1, yAbsBits: yAbs1, xAbsBits: xAbs1)
+            ),
+            highHalf: SIMD4<Double>(
+                lowHalf: atan2Finite(yBits: yBits2, xBits: xBits2, yAbsBits: yAbs2, xAbsBits: xAbs2),
+                highHalf: atan2Finite(yBits: yBits3, xBits: xBits3, yAbsBits: yAbs3, xAbsBits: xAbs3)
+            )
+        )
     }
 
     // MARK: - Estrin Polynomial (|z| <= sqrt(2) - 1)

@@ -69,46 +69,46 @@ extension SIMDMath {
     public static func tanpi(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let k = x.rounded(.toNearestOrAwayFromZero)
         let r = x - k
-        let y2 = r + r
-        let qHalf = y2.rounded(.toNearestOrAwayFromZero)
-        let f = y2 - qHalf
-        let u = f * f
-        let u2 = u * u
+        let isOdd = Self.abs(r) .> SIMD2<Double>(repeating: 0.25)
+        let signMask = SIMD2<UInt64>(repeating: 0x8000_0000_0000_0000)
+        let rBits = unsafeBitCast(r, to: SIMD2<UInt64>.self)
+        let halfSigned = unsafeBitCast(
+            (rBits & signMask) | SIMD2<UInt64>(repeating: 0x3FE0_0000_0000_0000),
+            to: SIMD2<Double>.self
+        )
+        let dR = r.replacing(with: r - halfSigned, where: isOdd)
 
-        let p12 = SIMD2<Double>(repeating: -5.07708173989868450e-01)
-            .addingProduct(u, SIMD2<Double>(repeating: 2.98221559234535111e-02))
-        let p34 = SIMD2<Double>(repeating: -2.63272600658293336e-04)
-            .addingProduct(u, SIMD2<Double>(repeating: -1.04189930484432556e-06))
-        let pTail = SIMD2<Double>(repeating: 6.12323399573676604e-17)
-            .addingProduct(u, p12.addingProduct(u2, p34))
-        let halfPiHi = SIMD2<Double>(repeating: 1.57079632679489656e+00)
-        let pHi = f * halfPiHi
-        let pErr = (-pHi).addingProduct(f, halfPiHi)
-        let fp = pHi + pErr.addingProduct(f, pTail)
-
-        let dTail = SIMD2<Double>(repeating: -1.14568409557870354e+00)
-            .addingProduct(
-                u,
-                SIMD2<Double>(repeating: 1.49530348163951055e-01)
-                    .addingProduct(u, SIMD2<Double>(repeating: -3.84625256963672590e-03))
-            )
-        let d = SIMD2<Double>(repeating: 1.0).addingProduct(u, dTail)
-
-        let isOdd = qHalf .!= .zero
         let halfK = k * SIMD2<Double>(repeating: 0.5)
         let kIsOdd = halfK .!= halfK.rounded(.down)
-        let isBit1 = kIsOdd .!= (qHalf .< .zero)
-        let signMask = SIMD2<UInt64>(repeating: 0x8000_0000_0000_0000)
-        let qSign = unsafeBitCast(isBit1, to: SIMD2<UInt64>.self) & signMask
+        let kOddBits = unsafeBitCast(kIsOdd, to: SIMD2<UInt64>.self)
+        let isOddBits = unsafeBitCast(isOdd, to: SIMD2<UInt64>.self)
+        let qSign = (kOddBits ^ (rBits & isOddBits)) & signMask
+        let xSign = unsafeBitCast(x, to: SIMD2<UInt64>.self) & signMask
+        let exactSign = qSign ^ (xSign & ~isOddBits)
+
+        let u = dR * dR
+        let p = SIMD2<Double>(repeating: -3.97756193405099179e+00)
+            .addingProduct(
+                u,
+                SIMD2<Double>(repeating: 8.58632294988120659e-01)
+                    .addingProduct(u, SIMD2<Double>(repeating: -2.25995271158801678e-02))
+            )
+        let pTail = SIMD2<Double>(repeating: 1.22464679914735321e-16).addingProduct(u, p)
+        let fp = (dR * pTail).addingProduct(dR, SIMD2<Double>(repeating: 3.14159265358979312e+00))
+
+        let dTail = SIMD2<Double>(repeating: -4.55596542021318296e+00)
+            .addingProduct(
+                u,
+                SIMD2<Double>(repeating: 2.27395779773434592e+00)
+                    .addingProduct(u, SIMD2<Double>(repeating: -2.00384394316310610e-01))
+            )
+        let d = SIMD2<Double>(repeating: 1.0).addingProduct(u, dTail)
 
         let num = fp.replacing(with: -d, where: isOdd)
         let den = d.replacing(with: fp, where: isOdd)
         let out = num / den
 
-        let xSign = unsafeBitCast(x, to: SIMD2<UInt64>.self) & signMask
-        let isOddBits = unsafeBitCast(isOdd, to: SIMD2<UInt64>.self)
-        let exactSign = qSign ^ (xSign & ~isOddBits)
-        let isExactSign = unsafeBitCast(f .== .zero, to: SIMD2<UInt64>.self) & signMask
+        let isExactSign = unsafeBitCast(dR .== .zero, to: SIMD2<UInt64>.self) & signMask
         let outBits = unsafeBitCast(out, to: SIMD2<UInt64>.self)
         return unsafeBitCast((outBits & ~isExactSign) | (exactSign & isExactSign), to: SIMD2<Double>.self)
     }

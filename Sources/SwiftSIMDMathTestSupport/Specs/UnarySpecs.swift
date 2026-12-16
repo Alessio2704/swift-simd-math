@@ -366,6 +366,7 @@ extension SIMDUnaryOperation {
 extension SIMDUnaryOperation {
     private static let absSpec = SIMDUnarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         domain: .allFinite,
         codomain: .nonNegative,
         coldPathContract: .branchless,
@@ -397,6 +398,7 @@ extension SIMDUnaryOperation {
 
     private static let signSpec = SIMDUnarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         domain: .allFinite,
         codomain: .discreteSet([-1.0, 0.0, 1.0]),
         coldPathContract: .branchless,
@@ -409,6 +411,7 @@ extension SIMDUnaryOperation {
 
     private static let fractSpec = SIMDUnarySpec(
         maxULP: 0,
+        hardwareComplexity: .hardwareTrivial,
         domain: .allFinite,
         codomain: .halfOpenUpper(low: 0.0, high: 1.0),
         coldPathContract: .branchless,

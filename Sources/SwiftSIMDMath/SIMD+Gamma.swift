@@ -7,7 +7,46 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func lgamma(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        lgammaSIMD2(x, lgammaTable: Self.lgammaTablePointer.pointer, logTable: Self.logTablePointer.pointer)
+    }
+
+    /// Evaluates IEEE-754 `lgamma(x) = ln|Gamma(x)|` on `SIMD4<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func lgamma(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        let lgammaTable = Self.lgammaTablePointer.pointer
         let logTable = Self.logTablePointer.pointer
+        return SIMD4<Double>(
+            lowHalf: lgammaSIMD2(x.lowHalf, lgammaTable: lgammaTable, logTable: logTable),
+            highHalf: lgammaSIMD2(x.highHalf, lgammaTable: lgammaTable, logTable: logTable)
+        )
+    }
+
+    /// Evaluates IEEE-754 `lgamma(x) = ln|Gamma(x)|` on `SIMD8<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func lgamma(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        let lgammaTable = Self.lgammaTablePointer.pointer
+        let logTable = Self.logTablePointer.pointer
+        return SIMD8<Double>(
+            lowHalf: SIMD4<Double>(
+                lowHalf: lgammaSIMD2(x.lowHalf.lowHalf, lgammaTable: lgammaTable, logTable: logTable),
+                highHalf: lgammaSIMD2(x.lowHalf.highHalf, lgammaTable: lgammaTable, logTable: logTable)
+            ),
+            highHalf: SIMD4<Double>(
+                lowHalf: lgammaSIMD2(x.highHalf.lowHalf, lgammaTable: lgammaTable, logTable: logTable),
+                highHalf: lgammaSIMD2(x.highHalf.highHalf, lgammaTable: lgammaTable, logTable: logTable)
+            )
+        )
+    }
+
+    @inlinable
+    @inline(__always)
+    static func lgammaSIMD2(
+        _ x: SIMD2<Double>,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         if _slowPath(
             any(
@@ -15,23 +54,9 @@ extension SIMDMath {
                     .>= SIMD2<UInt64>(repeating: 0x7E20_0000_0000_0000)
             )
         ) {
-            return lgammaCold(x)
+            return lgammaCold(x, lgammaTable: lgammaTable, logTable: logTable)
         }
-        return lgammaPositiveFast(x, logTable: logTable)
-    }
-
-    /// Evaluates IEEE-754 `lgamma(x) = ln|Gamma(x)|` on `SIMD4<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
-    public static func lgamma(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(lowHalf: lgamma(x.lowHalf), highHalf: lgamma(x.highHalf))
-    }
-
-    /// Evaluates IEEE-754 `lgamma(x) = ln|Gamma(x)|` on `SIMD8<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
-    public static func lgamma(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: lgamma(x.lowHalf), highHalf: lgamma(x.highHalf))
+        return lgammaPositiveFast(x, lgammaTable: lgammaTable, logTable: logTable)
     }
 
     /// Evaluates IEEE-754 `tgamma(x) = Gamma(x)` on `SIMD2<Double>` (`<= 2 ULP`).
@@ -66,65 +91,126 @@ extension SIMDMath {
     @inline(__always)
     static func lgammaPositiveFast(
         _ x: SIMD2<Double>,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
         logTable: UnsafePointer<LogTableEntry>
     ) -> SIMD2<Double> {
-        var result = SIMD2<Double>.zero
-        let inR12 = x .< SIMD2<Double>(repeating: 2.5)
-        if any(inR12) {
-            let safeX = x.replacing(with: SIMD2<Double>(repeating: 2.0), where: .!inR12)
-            let isLt15 = safeX .< SIMD2<Double>(repeating: 1.5)
-            let isR0 = safeX .< SIMD2<Double>(repeating: 0.5)
-            let shift = SIMD2<Double>(repeating: 2.0)
-                .replacing(with: SIMD2<Double>(repeating: 1.0), where: isLt15)
-                .replacing(with: 0.0, where: isR0)
-            let s = safeX - shift
-            let (valHi, valLo) = lgammaPoly2HiLo(s)
-            var val = valHi + valLo
-            if any(isLt15) {
-                let logArg = safeX.replacing(with: safeX.addingProduct(safeX, safeX), where: isR0)
-                let safeArg = logArg.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isLt15)
-                let (lnHi, lnLo) = mantissaLogHiLo(safeArg)
-                let diffHi = valHi - lnHi
-                let v = diffHi - valHi
-                let diffErr = (valHi - (diffHi - v)) - (lnHi + v)
-                val = val.replacing(with: diffHi + (diffErr + valLo - lnLo), where: isLt15)
-            }
-            result = result.replacing(with: val, where: inR12)
+        let inSmall = x .< SIMD2<Double>(repeating: 8.0)
+        if all(inSmall) {
+            return lgammaSmall(x, lgammaTable: lgammaTable, logTable: logTable)
         }
-        let isGe25 = .!inR12 .& (x .< SIMD2<Double>(repeating: 8.0))
-        if any(isGe25) {
-            let inR3 = isGe25 .& (x .< SIMD2<Double>(repeating: 4.5))
-            if any(inR3) {
-                let t =
-                    x.replacing(with: SIMD2<Double>(repeating: 3.5), where: .!inR3)
-                    - SIMD2<Double>(repeating: 3.5)
-                result = result.replacing(with: lgammaPoly3(t), where: inR3)
-            }
-            let inR4 = isGe25 .& (x .>= SIMD2<Double>(repeating: 4.5))
-            if any(inR4) {
-                let t =
-                    x.replacing(with: SIMD2<Double>(repeating: 6.25), where: .!inR4)
-                    - SIMD2<Double>(repeating: 6.25)
-                result = result.replacing(with: lgammaPoly4(t), where: inR4)
-            }
+        if !any(inSmall) {
+            return lgammaStirlingFast(x, logTable: logTable)
         }
-        let inStirling = x .>= SIMD2<Double>(repeating: 8.0)
-        if any(inStirling) {
-            let safeS = x.replacing(with: SIMD2<Double>(repeating: 10.0), where: .!inStirling)
-            result = result.replacing(with: lgammaStirlingHiLo(safeS, table: logTable).hi, where: inStirling)
+        return lgammaPositiveMixed(x, lgammaTable: lgammaTable, logTable: logTable)
+    }
+
+    /// Out-of-line Stirling evaluation for `x >= 8.0` on `SIMD2<Double>`.
+    @usableFromInline
+    @inline(never)
+    static func lgammaStirlingFast(
+        _ x: SIMD2<Double>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        lgammaStirlingHiLo(x, table: logTable).hi
+    }
+
+    /// Out-of-line mixed-regime merge for `SIMD2<Double>` straddling `x = 8.0`.
+    @usableFromInline
+    @inline(never)
+    static func lgammaPositiveMixed(
+        _ x: SIMD2<Double>,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        let sIsLane0 = x[0] < 8.0
+        let sX = sIsLane0 ? x[0] : x[1]
+        let lX = sIsLane0 ? x[1] : x[0]
+        let sOut = lgammaSmallScalar(sX, lgammaTable: lgammaTable, logTable: logTable)
+        let lOut = lgammaStirlingScalar(lX, logTable: logTable)
+        return sIsLane0 ? SIMD2<Double>(sOut, lOut) : SIMD2<Double>(lOut, sOut)
+    }
+
+    /// Core 209-entry degree-6 `Q(u)` LUT evaluation for `u in [0, 8.0)` without `log` calls.
+    @inlinable
+    @inline(__always)
+    static func lgammaSmallCore(
+        _ x: SIMD2<Double>,
+        lgammaTable: UnsafePointer<LgammaTableEntry>
+    ) -> (
+        valHi: SIMD2<Double>,
+        valLo: SIMD2<Double>,
+        isLt15: SIMDMask<SIMD2<Int64>>
+    ) {
+        let isLt15 = x .< SIMD2<Double>(repeating: 1.5)
+        let isR0 = x .< SIMD2<Double>(repeating: 0.5)
+        let base = SIMD2<Double>(repeating: 1.5)
+            .replacing(with: SIMD2<Double>(repeating: 0.5), where: isLt15)
+            .replacing(with: SIMD2<Double>(repeating: -0.5), where: isR0)
+        let shift = SIMD2<Double>(repeating: 2.0)
+            .replacing(with: SIMD2<Double>(repeating: 1.0), where: isLt15)
+            .replacing(with: 0.0, where: isR0)
+        let magic = SIMD2<Double>(repeating: 6_755_399_441_055_744.0)
+        let shifted = magic.addingProduct(x - base, SIMD2<Double>(repeating: 32.0))
+        let kD = shifted - magic
+        let idx = unsafeBitCast(shifted, to: SIMD2<UInt64>.self) & 255
+        let t = x - base.addingProduct(kD, SIMD2<Double>(repeating: 0.03125))
+        let s = x - shift
+        let e0 = lgammaTable[Int(truncatingIfNeeded: idx[0])]
+        let e1 = lgammaTable[Int(truncatingIfNeeded: idx[1])]
+        let c0 = SIMD2(e0.c0Hi, e1.c0Hi)
+        let c0Lo = SIMD2(e0.c0Lo, e1.c0Lo)
+        let c1 = SIMD2(e0.c1, e1.c1)
+        let c2 = SIMD2(e0.c2, e1.c2)
+        let c3 = SIMD2(e0.c3, e1.c3)
+        let c4 = SIMD2(e0.c4, e1.c4)
+        let c5 = SIMD2(e0.c5, e1.c5)
+        let c6 = SIMD2(e0.c6, e1.c6)
+        let t2 = t * t
+        let p23 = c2.addingProduct(t, c3)
+        let p45 = c4.addingProduct(t, c5)
+        let qTail = c0Lo + t2 * p23.addingProduct(t2, p45.addingProduct(t2, c6))
+        let p1 = t * c1
+        let p1Err = (-p1).addingProduct(t, c1)
+        let qHi = c0 + p1
+        let vq = qHi - c0
+        let qLo = ((c0 - (qHi - vq)) + (p1 - vq)) + p1Err + qTail
+        let valHi = s * qHi
+        let valLo = (-valHi).addingProduct(s, qHi).addingProduct(s, qLo)
+        return (valHi, valLo, isLt15)
+    }
+
+    /// Unified vectorized `lgamma(x)` for `x in [2^-1022, 8.0)` via 209-entry degree-6 `Q(u)` LUT.
+    @usableFromInline
+    @inline(never)
+    static func lgammaSmall(
+        _ x: SIMD2<Double>,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        let (valHi, valLo, isLt15) = lgammaSmallCore(x, lgammaTable: lgammaTable)
+        var result = valHi + valLo
+        if any(isLt15) {
+            let isR0 = x .< SIMD2<Double>(repeating: 0.5)
+            let valS = result
+            let valE = (valHi - valS) + valLo
+            let logArg = x.replacing(with: x.addingProduct(x, x), where: isR0)
+            let safeArg = logArg.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isLt15)
+            let (lnHi, lnLo) = mantissaLogGalHiLo(safeArg, table: logTable)
+            let dHi = valS - lnHi
+            let vd = dHi - valS
+            let dErr = (valS - (dHi - vd)) - (lnHi + vd)
+            result = result.replacing(with: dHi + (dErr + valE - lnLo), where: isLt15)
         }
         return result
     }
 
-    /// Evaluates double-double `lgamma(x)` for `x >= 8.0` via Stirling's series on `SIMD2<Double>`.
+    /// Pure-SIMD zero-division double-double `ln(x)` for positive normal `x` via the 128-entry Gal LUT.
     @inlinable
     @inline(__always)
-    static func lgammaStirlingHiLo(
+    static func mantissaLogGalHiLo(
         _ x: SIMD2<Double>,
         table: UnsafePointer<LogTableEntry>
     ) -> (hi: SIMD2<Double>, lo: SIMD2<Double>) {
-        let invX = SIMD2<Double>(repeating: 1.0) / x
-        let rem = stirlingPoly(invX * invX) * invX
         let reduced = mantissaLogGalReduced(
             u: unsafeBitCast(x, to: SIMD2<UInt64>.self),
             expAdjust: .zero,
@@ -140,6 +226,19 @@ extension SIMDMath {
         let loSum = e0 + lnTail
         let lnHi = s0 + loSum
         let lnLo = (s0 - lnHi) + loSum
+        return (lnHi, lnLo)
+    }
+
+    /// Evaluates double-double `lgamma(x)` for `x >= 8.0` via Stirling's series on `SIMD2<Double>`.
+    @inlinable
+    @inline(__always)
+    static func lgammaStirlingHiLo(
+        _ x: SIMD2<Double>,
+        table: UnsafePointer<LogTableEntry>
+    ) -> (hi: SIMD2<Double>, lo: SIMD2<Double>) {
+        let invX = SIMD2<Double>(repeating: 1.0) / x
+        let rem = stirlingPoly(invX * invX) * invX
+        let (lnHi, lnLo) = mantissaLogGalHiLo(x, table: table)
         let h = x - SIMD2<Double>(repeating: 0.5)
         let pHi = h * lnHi
         let pLo = (-pHi).addingProduct(h, lnHi).addingProduct(h, lnLo)
@@ -154,22 +253,20 @@ extension SIMDMath {
     }
 
     /// Vectorized `tgamma(x)` for `x in [0.5, 171.624]`.
-    @inlinable
-    @inline(__always)
+    @usableFromInline
+    @inline(never)
     static func tgammaPositiveFast(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let inSmall = x .< SIMD2<Double>(repeating: 8.0)
-        let inStirling = x .>= SIMD2<Double>(repeating: 8.0)
-
-        var result = SIMD2<Double>.zero
-        if any(inSmall) {
-            let safeS = x.replacing(with: SIMD2<Double>(repeating: 1.5), where: .!inSmall)
-            result = result.replacing(with: tgammaSmall(safeS), where: inSmall)
+        if all(inSmall) {
+            return tgammaSmall(x)
         }
-        if any(inStirling) {
-            let safeL = x.replacing(with: SIMD2<Double>(repeating: 10.0), where: .!inStirling)
-            result = result.replacing(with: tgammaStirling(safeL), where: inStirling)
+        let inStirling = .!inSmall
+        if all(inStirling) {
+            return tgammaStirling(x)
         }
-        return result
+        let safeS = x.replacing(with: SIMD2<Double>(repeating: 1.5), where: .!inSmall)
+        let safeL = x.replacing(with: SIMD2<Double>(repeating: 10.0), where: .!inStirling)
+        return tgammaStirling(safeL).replacing(with: tgammaSmall(safeS), where: inSmall)
     }
 
     /// Evaluates `tgamma(x)` on `[0.5, 8.0)` by shifting to `[1.0, 2.0)` with double-double accumulation.
@@ -201,8 +298,9 @@ extension SIMDMath {
         let (invGHi, invGLo) = rgamma12PolyHiLo(u - SIMD2<Double>(repeating: 1.5))
         let denHi = denom * invGHi
         let denLo = (-denHi).addingProduct(denom, invGHi).addingProduct(denom, invGLo)
-        let q = multHi / denHi
-        return q + (multHi.addingProduct(-q, denHi) + multLo.addingProduct(-q, denLo)) / denHi
+        let invDen = one / denHi
+        let q = multHi * invDen
+        return q + (multHi.addingProduct(-q, denHi) + multLo.addingProduct(-q, denLo)) * invDen
     }
 
     /// Evaluates ~70-bit double-double `log2(Gamma(x))` on `[8.0, 171.624]`.
@@ -256,60 +354,35 @@ extension SIMDMath {
 
     @usableFromInline
     @inline(never)
-    static func lgammaCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
-        let isFastPos =
-            (bits &- SIMD2<UInt64>(repeating: 0x0010_0000_0000_0000))
-            .< SIMD2<UInt64>(repeating: 0x7E20_0000_0000_0000)
-        let rounded = x.rounded(.toNearestOrAwayFromZero)
-        let frac = Self.abs(x - rounded)
-        let isNegSmall =
-            (x .< .zero)
-            .& (x .> SIMD2<Double>(repeating: -8.0))
-            .& (frac .>= SIMD2<Double>(repeating: 1.0e-100))
-        if _slowPath(any(.!(isFastPos .| isNegSmall))) {
-            return lgammaNonSmallFallback(x, isFastPos: isFastPos, isNegSmall: isNegSmall, frac: frac)
-        }
-        let safeX = x.replacing(with: SIMD2<Double>(repeating: -1.5), where: .!isNegSmall)
-        let safeFrac = frac.replacing(with: SIMD2<Double>(repeating: 0.5), where: .!isNegSmall)
-        var out = lgammaNegSmall(safeX, frac: safeFrac)
-        if any(isFastPos) {
-            let posLane = isFastPos[0] ? x[0] : x[1]
-            let posOut = lgammaPositiveFast(SIMD2<Double>(repeating: posLane), logTable: Self.logTablePointer.pointer)
-            out = out.replacing(with: posOut, where: isFastPos)
-        }
-        return out
+    static func lgammaCold(
+        _ x: SIMD2<Double>,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> SIMD2<Double> {
+        SIMD2<Double>(
+            lgammaColdFastLane(x[0], lgammaTable: lgammaTable, logTable: logTable),
+            lgammaColdFastLane(x[1], lgammaTable: lgammaTable, logTable: logTable)
+        )
     }
 
-    @inline(never)
-    private static func lgammaNonSmallFallback(
-        _ x: SIMD2<Double>,
-        isFastPos: SIMDMask<SIMD2<Int64>>,
-        isNegSmall: SIMDMask<SIMD2<Int64>>,
-        frac: SIMD2<Double>
-    ) -> SIMD2<Double> {
-        let isNegLarge =
-            (x .<= SIMD2<Double>(repeating: -8.0))
-            .& (x .> SIMD2<Double>(repeating: -160.0))
-            .& (frac .>= SIMD2<Double>(repeating: 1.0e-100))
-        if _slowPath(any(.!(isFastPos .| isNegSmall .| isNegLarge))) {
-            return SIMD2<Double>(lgammaColdLane(x[0]), lgammaColdLane(x[1]))
+    @inline(__always)
+    private static func lgammaColdFastLane(
+        _ x: Double,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> Double {
+        if (x.bitPattern &- 0x0010_0000_0000_0000) < 0x7E20_0000_0000_0000 {
+            return x < 8.0
+                ? lgammaSmallScalar(x, lgammaTable: lgammaTable, logTable: logTable)
+                : lgammaStirlingScalar(x, logTable: logTable)
         }
-        var out = SIMD2<Double>.zero
-        if any(isNegLarge) {
-            out = out.replacing(with: lgammaNegLarge(x, isNegLarge: isNegLarge, frac: frac), where: isNegLarge)
+        if x < 0.0, x > -8.0 {
+            let frac = Swift.abs(x - x.rounded(.toNearestOrAwayFromZero))
+            if frac >= 1.0e-100 {
+                return lgammaNegSmallScalar(x, frac: frac, lgammaTable: lgammaTable, logTable: logTable)
+            }
         }
-        if any(isNegSmall) {
-            let safeX = x.replacing(with: SIMD2<Double>(repeating: -1.5), where: .!isNegSmall)
-            let safeFrac = frac.replacing(with: SIMD2<Double>(repeating: 0.5), where: .!isNegSmall)
-            out = out.replacing(with: lgammaNegSmall(safeX, frac: safeFrac), where: isNegSmall)
-        }
-        if any(isFastPos) {
-            let posLane = isFastPos[0] ? x[0] : x[1]
-            let posOut = lgammaPositiveFast(SIMD2<Double>(repeating: posLane), logTable: Self.logTablePointer.pointer)
-            out = out.replacing(with: posOut, where: isFastPos)
-        }
-        return out
+        return lgammaColdLane(x)
     }
 
     @usableFromInline
@@ -329,7 +402,11 @@ extension SIMDMath {
         if x.isInfinite { return .infinity }
         if x >= 2.556348e305 { return .infinity }
         if (x.bitPattern &- 0x0010_0000_0000_0000) < 0x7E20_0000_0000_0000 {
-            return lgammaPositiveFast(SIMD2<Double>(repeating: x), logTable: Self.logTablePointer.pointer)[0]
+            return lgammaPositiveFast(
+                SIMD2<Double>(repeating: x),
+                lgammaTable: Self.lgammaTablePointer.pointer,
+                logTable: Self.logTablePointer.pointer
+            )[0]
         }
         if x >= 0.5 {
             let lnX = log(SIMD2<Double>(repeating: x))[0]
@@ -347,10 +424,12 @@ extension SIMDMath {
         if absX < 160.0 {
             if frac >= 1.0e-100 {
                 if absX < 8.0 {
-                    return lgammaNegSmall(
-                        SIMD2<Double>(repeating: x),
-                        frac: SIMD2<Double>(repeating: frac)
-                    )[0]
+                    return lgammaNegSmallScalar(
+                        x,
+                        frac: frac,
+                        lgammaTable: Self.lgammaTablePointer.pointer,
+                        logTable: Self.logTablePointer.pointer
+                    )
                 }
                 return lgammaNegLarge(
                     SIMD2<Double>(repeating: x),
@@ -362,9 +441,10 @@ extension SIMDMath {
             return log(SIMD2<Double>(repeating: ratioHi))[0] + ratioLo / ratioHi
         }
         let (sinHi, sinLo) = sinPiScalarHiLo(frac)
-        let (lgHi, lgLo) = lgammaStirlingHiLo(SIMD2<Double>(repeating: absX), table: Self.logTablePointer.pointer)
-        let (lnSinHi, lnSinLoBase) = mantissaLogHiLo(SIMD2<Double>(repeating: sinHi))
-        let (lnXHi, lnXLo) = mantissaLogHiLo(SIMD2<Double>(repeating: absX))
+        let logTable = Self.logTablePointer.pointer
+        let (lgHi, lgLo) = lgammaStirlingHiLo(SIMD2<Double>(repeating: absX), table: logTable)
+        let (lnSinHi, lnSinLoBase) = mantissaLogGalHiLo(SIMD2<Double>(repeating: sinHi), table: logTable)
+        let (lnXHi, lnXLo) = mantissaLogGalHiLo(SIMD2<Double>(repeating: absX), table: logTable)
         let lnPiHi = 0x1.250d048e7a1bdp+0
         let lnPiLo = -0x1.2da597517f09bp-56
         let aHi = lnPiHi - lnSinHi[0]
@@ -517,150 +597,6 @@ extension SIMDMath {
         return (hi, (qHi - hi) + qLo)
     }
 
-    /// Evaluates `lgamma(2 + s)` on `s in [-0.5, 0.5]` as a compensated `(hi, lo)` pair.
-    @inlinable
-    @inline(__always)
-    static func lgammaPoly2HiLo(_ s: SIMD2<Double>) -> (SIMD2<Double>, SIMD2<Double>) {
-        let s2 = s * s
-        let s4 = s2 * s2
-        let s8 = s4 * s4
-        let p23 = SIMD2<Double>(repeating: -6.73523010531980881e-02)
-            .addingProduct(s, SIMD2<Double>(repeating: 2.05808084277845464e-02))
-        let p45 = SIMD2<Double>(repeating: -7.38555102867411144e-03)
-            .addingProduct(s, SIMD2<Double>(repeating: 2.89051033074158364e-03))
-        let p67 = SIMD2<Double>(repeating: -1.19275391169541812e-03)
-            .addingProduct(s, SIMD2<Double>(repeating: 5.09669524739280485e-04))
-        let p89 = SIMD2<Double>(repeating: -2.23154758703673548e-04)
-            .addingProduct(s, SIMD2<Double>(repeating: 9.94575129017688877e-05))
-        let p1011 = SIMD2<Double>(repeating: -4.49262320936051683e-05)
-            .addingProduct(s, SIMD2<Double>(repeating: 2.05072105479096009e-05))
-        let p1213 = SIMD2<Double>(repeating: -9.43954192102471465e-06)
-            .addingProduct(s, SIMD2<Double>(repeating: 4.37489252063603133e-06))
-        let p1415 = SIMD2<Double>(repeating: -2.03881924845642223e-06)
-            .addingProduct(s, SIMD2<Double>(repeating: 9.54951039295953227e-07))
-        let p1617 = SIMD2<Double>(repeating: -4.51118119101630916e-07)
-            .addingProduct(s, SIMD2<Double>(repeating: 2.12969272731522813e-07))
-        let p1819 = SIMD2<Double>(repeating: -9.50141642542338478e-08)
-            .addingProduct(s, SIMD2<Double>(repeating: 4.50998356752180815e-08))
-        let p2021 = SIMD2<Double>(repeating: -3.13142853608867052e-08)
-            .addingProduct(s, SIMD2<Double>(repeating: 1.49635731911920026e-08))
-        let t0 = p23.addingProduct(s2, p45).addingProduct(s4, p67.addingProduct(s2, p89))
-        let t1 = p1011.addingProduct(s2, p1213).addingProduct(s4, p1415.addingProduct(s2, p1617))
-        let tail = t0.addingProduct(s8, t1.addingProduct(s8, p1819.addingProduct(s2, p2021)))
-        let c1Tail = SIMD2<Double>(repeating: 3.22467033424113203e-01).addingProduct(s, tail)
-        let c0 = SIMD2<Double>(repeating: 4.22784335098467134e-01)
-        let hi0 = s * c0
-        let lo0 = (-hi0).addingProduct(s, c0).addingProduct(s2, c1Tail)
-        let hi = hi0 + lo0
-        let lo = (hi0 - hi) + lo0
-        return (hi, lo)
-    }
-
-    /// Evaluates `lgamma(3.5 + t)` on `t in [-1.0, 1.0]` (`x in [2.5, 4.5]`) with compensated leading terms.
-    @inlinable
-    @inline(__always)
-    static func lgammaPoly3(_ t: SIMD2<Double>) -> SIMD2<Double> {
-        let t2 = t * t
-        let t4 = t2 * t2
-        let t8 = t4 * t4
-        let c0Hi = SIMD2<Double>(repeating: 0x1.3373018970a36p+0)
-        let c0Lo = SIMD2<Double>(repeating: -0x1.1f8a93cc89ef5p-54)
-        let c1Hi = SIMD2<Double>(repeating: 0x1.1a68793defc15p+0)
-        let c1Lo = SIMD2<Double>(repeating: 0x1.852ae2da9801fp-54)
-        let p23 = SIMD2<Double>(repeating: 0x1.52494db9b8c8cp-3)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.27781d4bb0940p-6))
-        let p45 = SIMD2<Double>(repeating: 0x1.7ff6b372eeeb1p-9)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.29143cf151198p-11))
-        let p67 = SIMD2<Double>(repeating: 0x1.fb1924e7c7ca4p-14)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.cc91773ce4e2cp-16))
-        let p89 = SIMD2<Double>(repeating: 0x1.b471a0e7803b0p-18)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.aa5f5db804891p-20))
-        let p1011 = SIMD2<Double>(repeating: 0x1.aa16a67d8f36cp-22)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.b14458d55e7f5p-24))
-        let p1213 = SIMD2<Double>(repeating: 0x1.be871dae38415p-26)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.d14984f4610d3p-28))
-        let p1415 = SIMD2<Double>(repeating: 0x1.eb698d37416cap-30)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.04863488e685ap-31))
-        let p1617 = SIMD2<Double>(repeating: 0x1.0401544f2b755p-33)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.13c10844fa81dp-35))
-        let p1819 = SIMD2<Double>(repeating: 0x1.beea2499fe762p-37)
-            .addingProduct(t, SIMD2<Double>(repeating: -0x1.ecf95b94c9d43p-39))
-        let mid = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
-        let hi = p1617.addingProduct(t2, p1819)
-        let tail = (t2 * p23).addingProduct(t4, p45.addingProduct(t2, p67)).addingProduct(t8, mid.addingProduct(t8, hi))
-        let p1Hi = t * c1Hi
-        let p1Lo = (-p1Hi).addingProduct(t, c1Hi).addingProduct(t, c1Lo)
-        let sHi = c0Hi + p1Hi
-        let v = sHi - c0Hi
-        let sErr = (c0Hi - (sHi - v)) + (p1Hi - v)
-        return sHi + (sErr + c0Lo + p1Lo + tail)
-    }
-
-    /// Evaluates `lgamma(6.25 + t)` on `t in [-1.75, 1.75]` (`x in [4.5, 8.0]`).
-    @inlinable
-    @inline(__always)
-    static func lgammaPoly4(_ t: SIMD2<Double>) -> SIMD2<Double> {
-        let t2 = t * t
-        let t4 = t2 * t2
-        let t8 = t4 * t4
-        let p01 = SIMD2<Double>(repeating: 5.21960398699022932e+00)
-            .addingProduct(t, SIMD2<Double>(repeating: 1.75045352688373601e+00))
-        let p23 = SIMD2<Double>(repeating: 8.67396165794623586e-02)
-            .addingProduct(t, SIMD2<Double>(repeating: -5.00349204919906324e-03))
-        let p45 = SIMD2<Double>(repeating: 4.31883233279843127e-04)
-            .addingProduct(t, SIMD2<Double>(repeating: -4.46278363667133041e-05))
-        let p67 = SIMD2<Double>(repeating: 5.11197689097427779e-06)
-            .addingProduct(t, SIMD2<Double>(repeating: -6.25956215030556405e-07))
-        let p89 = SIMD2<Double>(repeating: 8.03012496071533379e-08)
-            .addingProduct(t, SIMD2<Double>(repeating: -1.06598837814317062e-08))
-        let p1011 = SIMD2<Double>(repeating: 1.45228017195729028e-09)
-            .addingProduct(t, SIMD2<Double>(repeating: -2.01960967706236818e-10))
-        let p1213 = SIMD2<Double>(repeating: 2.86445704787762120e-11)
-            .addingProduct(t, SIMD2<Double>(repeating: -4.10429465084644400e-12))
-        let p1415 = SIMD2<Double>(repeating: 5.63793642135317440e-13)
-            .addingProduct(t, SIMD2<Double>(repeating: -8.23103470156009793e-14))
-        let p1617 = SIMD2<Double>(repeating: 1.74788611240579715e-14)
-            .addingProduct(t, SIMD2<Double>(repeating: -2.60164370981203568e-15))
-        let lo = p01.addingProduct(t2, p23).addingProduct(t4, p45.addingProduct(t2, p67))
-        let mid = p89.addingProduct(t2, p1011).addingProduct(t4, p1213.addingProduct(t2, p1415))
-        return lo.addingProduct(t8, mid.addingProduct(t8, p1617))
-    }
-
-    /// Pure-SIMD double-double `ln(x)` for positive normal `x`, returning a compensated `(hi, lo)` pair.
-    @inlinable
-    @inline(__always)
-    static func mantissaLogHiLo(_ x: SIMD2<Double>) -> (hi: SIMD2<Double>, lo: SIMD2<Double>) {
-        let b = unsafeBitCast(x, to: SIMD2<Int64>.self)
-        var expInt = SIMD2<Double>((b &>> 52) &- SIMD2<Int64>(repeating: 1023))
-        var m = unsafeBitCast((b & 0x000F_FFFF_FFFF_FFFF) | 0x3FF0_0000_0000_0000, to: SIMD2<Double>.self)
-        let isHigh = m .> SIMD2<Double>(repeating: 1.4142135623730950488)
-        m = m.replacing(with: m * 0.5, where: isHigh)
-        expInt = expInt.replacing(with: expInt + SIMD2<Double>(repeating: 1.0), where: isHigh)
-
-        let f = m - SIMD2<Double>(repeating: 1.0)
-        let z = f / (m + SIMD2<Double>(repeating: 1.0))
-        let z2 = z * z
-        let z4 = z2 * z2
-        let p01 = SIMD2<Double>(repeating: 6.66666666666670960e-01)
-            .addingProduct(z2, SIMD2<Double>(repeating: 3.99999999995201139e-01))
-        let p23 = SIMD2<Double>(repeating: 2.85714287292042290e-01)
-            .addingProduct(z2, SIMD2<Double>(repeating: 2.22221991003786201e-01))
-        let p45 = SIMD2<Double>(repeating: 1.81835709984445926e-01)
-            .addingProduct(z2, SIMD2<Double>(repeating: 1.53131792773929160e-01))
-        let qHigh = p45.addingProduct(z4, SIMD2<Double>(repeating: 1.48103626398194216e-01))
-        let q = p01.addingProduct(z4, p23).addingProduct(z4 * z4, qHigh)
-        let lnTail = z * (-f).addingProduct(z2, q)
-        let lnMHi = f + lnTail
-        let lnMLo = (f - lnMHi) + lnTail
-        let eHi = expInt * SIMD2<Double>(repeating: 6.93147180559945286e-01)
-        let lnHi = eHi + lnMHi
-        let v = lnHi - eHi
-        let lnLo =
-            ((eHi - (lnHi - v)) + (lnMHi - v))
-            + lnMLo.addingProduct(expInt, SIMD2<Double>(repeating: 2.31904681384629956e-17))
-        return (lnHi, lnLo)
-    }
-
     /// Evaluates Stirling remainder `x * R(x)` on `w = 1/x^2 in [0, 1/64]` (`x >= 8`).
     @inlinable
     @inline(__always)
@@ -711,65 +647,170 @@ extension SIMDMath {
         return (s, (c0 - s) + rest)
     }
 
-    /// Direct vectorized reflection `lgamma(x)` for `x in (-8.0, 0.0)` (`frac >= 1e-100`), avoiding `needsExact` branching.
+    /// Pure-scalar double-double `ln(x)` for positive normal `x` via the 128-entry Gal LUT.
     @inline(__always)
-    private static func lgammaNegSmall(_ x: SIMD2<Double>, frac: SIMD2<Double>) -> SIMD2<Double> {
-        let absX = -x
-        let (sinHi, sinLo) = evalSinPiHalfHiLo(frac)
-        let one = SIMD2<Double>(repeating: 1.0)
-        let isLt1 = absX .< one
-        var u = absX
-        var multHi = absX.replacing(with: one, where: isLt1)
-        var multLo = SIMD2<Double>.zero
-        let two = SIMD2<Double>(repeating: 2.0)
-        let ge2a = u .>= two
-        let nextUa = u - one
-        let pa = multHi * nextUa
-        let nextLoa = (-pa).addingProduct(multHi, nextUa)
-        multHi = multHi.replacing(with: pa, where: ge2a)
-        multLo = multLo.replacing(with: nextLoa, where: ge2a)
-        u = u.replacing(with: nextUa, where: ge2a)
+    private static func mantissaLogGalScalarHiLo(
+        _ x: Double,
+        table: UnsafePointer<LogTableEntry>
+    ) -> (hi: Double, lo: Double) {
+        let u = x.bitPattern
+        let uOff = u &- 0x3FE6_9009_0000_0000
+        let k = Double(Int64(bitPattern: uOff) &>> 52)
+        let z = Double(bitPattern: u &- (uOff & 0xFFF0_0000_0000_0000))
+        let e = table[Int(truncatingIfNeeded: (uOff &>> 45) & 127)]
+        let r = (-1.0).addingProduct(z, e.invC)
+        let r2 = r * r
+        let r4 = r2 * r2
+        let p01 = (-0.5).addingProduct(r, 0x1.5555555555555p-2)
+        let p23 = (-0.25).addingProduct(r, 0x1.999999999999ap-3)
+        let p45 = (-0x1.5555555555555p-3).addingProduct(r, 0x1.2492492492492p-3)
+        let poly = r2 * p01.addingProduct(r2, p23).addingProduct(r4, p45)
+        let hi0 = e.logC + r
+        let lo0 = ((e.logC - hi0) + r) + poly
+        let ln2Hi = 0x1.62e42fefa3800p-1
+        let ln2Lo = 0x1.ef35793c76730p-45
+        let eHi = k * ln2Hi
+        let lnTail = lo0.addingProduct(k, ln2Lo)
+        let s0 = eHi + hi0
+        let v0 = s0 - eHi
+        let e0 = (eHi - (s0 - v0)) + (hi0 - v0)
+        let loSum = e0 + lnTail
+        let lnHi = s0 + loSum
+        return (lnHi, (s0 - lnHi) + loSum)
+    }
 
-        let ge2b = u .>= two
-        let nextUb = u - one
-        let pb = multHi * nextUb
-        let nextLob = (-pb).addingProduct(multHi, nextUb).addingProduct(multLo, nextUb)
-        multHi = multHi.replacing(with: pb, where: ge2b)
-        multLo = multLo.replacing(with: nextLob, where: ge2b)
-        u = u.replacing(with: nextUb, where: ge2b)
+    /// Evaluates scalar `sin(pi * f)` for `f in [0, 0.5]` using an FMA-fused Estrin polynomial.
+    @inline(__always)
+    private static func evalSinPiHalfScalar(_ f: Double) -> Double {
+        let f2 = f * f
+        let f3 = f * f2
+        let f4 = f2 * f2
+        let f8 = f4 * f4
+        let r01 = (2.55016403987734508e+00).addingProduct(f2, -5.99264529320726380e-01)
+        let r23 = (8.21458866069244426e-02).addingProduct(f2, -7.37043084476165806e-03)
+        let r46 = (4.66301650775197856e-04)
+            .addingProduct(f2, -2.19085642294756898e-05)
+            .addingProduct(f4, 7.75374162400719320e-07)
+        let remPoly = r01.addingProduct(f4, r23).addingProduct(f8, r46)
+        let tail = (f * 1.22464679914735321e-16).addingProduct(f * f4, remPoly)
+        let mid = tail.addingProduct(f3, -5.16771278004997026e+00)
+        return mid.addingProduct(f, 3.14159265358979312e+00)
+    }
 
-        if _slowPath(any(u .>= two)) {
-            for _ in 0..<4 {
-                let ge2 = u .>= two
-                if !any(ge2) { break }
-                let nextU = u - one
-                let p = multHi * nextU
-                let nextLo = (-p).addingProduct(multHi, nextU).addingProduct(multLo, nextU)
-                multHi = multHi.replacing(with: p, where: ge2)
-                multLo = multLo.replacing(with: nextLo, where: ge2)
-                u = u.replacing(with: nextU, where: ge2)
-            }
+    /// Scalar 1-lane 209-entry `Q(u)` LUT evaluation for `u in (0, 8.0)` without `log` calls.
+    @inline(__always)
+    private static func lgammaSmallCoreScalar(
+        _ x: Double,
+        lgammaTable: UnsafePointer<LgammaTableEntry>
+    ) -> (valHi: Double, valLo: Double, isLt15: Bool) {
+        let isLt15 = x < 1.5
+        let isR0 = x < 0.5
+        let base = isR0 ? -0.5 : (isLt15 ? 0.5 : 1.5)
+        let shift = isR0 ? 0.0 : (isLt15 ? 1.0 : 2.0)
+        let magic = 6_755_399_441_055_744.0
+        let shifted = magic.addingProduct(x - base, 32.0)
+        let kD = shifted - magic
+        let idx = Int(truncatingIfNeeded: shifted.bitPattern & 255)
+        let t = x - base.addingProduct(kD, 0.03125)
+        let s = x - shift
+        let e = lgammaTable[idx]
+        let t2 = t * t
+        let p23 = e.c2.addingProduct(t, e.c3)
+        let p45 = e.c4.addingProduct(t, e.c5)
+        let qTail = e.c0Lo + t2 * p23.addingProduct(t2, p45.addingProduct(t2, e.c6))
+        let p1 = t * e.c1
+        let p1Err = (-p1).addingProduct(t, e.c1)
+        let qHi = e.c0Hi + p1
+        let vq = qHi - e.c0Hi
+        let qLo = ((e.c0Hi - (qHi - vq)) + (p1 - vq)) + p1Err + qTail
+        let valHi = s * qHi
+        let valLo = (-valHi).addingProduct(s, qHi).addingProduct(s, qLo)
+        return (valHi, valLo, isLt15)
+    }
+
+    /// Scalar `lgamma(x)` for positive `x in [2^-1022, 8.0)`.
+    @inline(__always)
+    private static func lgammaSmallScalar(
+        _ x: Double,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> Double {
+        let (valHi, valLo, isLt15) = lgammaSmallCoreScalar(x, lgammaTable: lgammaTable)
+        let valS = valHi + valLo
+        if !isLt15 {
+            return valS
         }
-        let t = (u - SIMD2<Double>(repeating: 1.5)).replacing(with: absX - SIMD2<Double>(repeating: 0.5), where: isLt1)
-        let (invGHi, invGLo) = rgamma12PolyHiLo(t)
-        let piHi = SIMD2<Double>(repeating: 3.14159265358979312e+00)
-        let piLo = SIMD2<Double>(repeating: 1.22464679914735321e-16)
-        let numHi = piHi * invGHi
-        let numLo = (-numHi).addingProduct(piHi, invGHi).addingProduct(piLo, invGHi).addingProduct(piHi, invGLo)
-        let denHi = sinHi * multHi
-        let denLo = (-denHi).addingProduct(sinHi, multHi).addingProduct(sinHi, multLo).addingProduct(sinLo, multHi)
-        let ratio = numHi / denHi
-        let invNum = one / numHi
-        let corr = (numHi.addingProduct(-ratio, denHi) + numLo.addingProduct(-ratio, denLo)) * invNum
-        let reduced = mantissaLogGalReduced(
-            u: unsafeBitCast(ratio, to: SIMD2<UInt64>.self),
-            expAdjust: .zero,
-            table: Self.logTablePointer.pointer
-        )
-        let ln2Hi = SIMD2<Double>(repeating: 0x1.62e42fefa3800p-1)
-        let ln2Lo = SIMD2<Double>(repeating: 0x1.ef35793c76730p-45)
-        let lo = (reduced.lo + corr).addingProduct(reduced.k, ln2Lo)
-        return (reduced.hi + lo).addingProduct(reduced.k, ln2Hi)
+        let valE = (valHi - valS) + valLo
+        let logArg = x < 0.5 ? x.addingProduct(x, x) : x
+        let (lnHi, lnLo) = mantissaLogGalScalarHiLo(logArg, table: logTable)
+        let dHi = valS - lnHi
+        let vd = dHi - valS
+        let dErr = (valS - (dHi - vd)) - (lnHi + vd)
+        return dHi + (dErr + valE - lnLo)
+    }
+
+    /// Scalar Stirling `lgamma(x)` for positive `x >= 8.0`.
+    @inline(__always)
+    private static func lgammaStirlingScalar(
+        _ x: Double,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> Double {
+        let invX = 1.0 / x
+        let w = invX * invX
+        let w2 = w * w
+        let w4 = w2 * w2
+        let p01 = (8.33333333333333287e-02).addingProduct(w, -2.77777777777398795e-03)
+        let p23 = (7.93650789752405853e-04).addingProduct(w, -5.95236584505704869e-04)
+        let p46 = (8.41470085250314707e-04)
+            .addingProduct(w, -1.89038299388771510e-03)
+            .addingProduct(w2, 5.06590536015613224e-03)
+        let rem = p01.addingProduct(w2, p23).addingProduct(w4, p46) * invX
+        let (lnHi, lnLo) = mantissaLogGalScalarHiLo(x, table: logTable)
+        let h = x - 0.5
+        let pHi = h * lnHi
+        let pLo = (-pHi).addingProduct(h, lnHi).addingProduct(h, lnLo)
+        let sHi = pHi - x
+        let v = sHi - pHi
+        let sErr = (pHi - (sHi - v)) - (x + v)
+        return sHi + (sErr + pLo + (0x1.d67f1c864beb4p-1 + rem) + 0x1.65b5a1b7ff5dfp-55)
+    }
+
+    /// Scalar zero-division reflection `lgamma(x)` for `x in (-8.0, 0.0)` (`frac >= 1e-100`).
+    @inline(__always)
+    private static func lgammaNegSmallScalar(
+        _ x: Double,
+        frac: Double,
+        lgammaTable: UnsafePointer<LgammaTableEntry>,
+        logTable: UnsafePointer<LogTableEntry>
+    ) -> Double {
+        let absX = -x
+        let (valHi, valLo, isLt15) = lgammaSmallCoreScalar(absX, lgammaTable: lgammaTable)
+        let sinHi = evalSinPiHalfScalar(frac)
+        let lnArg = isLt15 ? sinHi : (sinHi * absX)
+        let (lnPHi, lnPLo) = mantissaLogGalScalarHiLo(lnArg, table: logTable)
+        let lnPiHi = 0x1.250d048e7a1bdp+0
+        let lnPiLo = -0x1.2da597517f09bp-56
+        let aHi = lnPiHi - lnPHi
+        let v1 = aHi - lnPiHi
+        let aErr = (lnPiHi - (aHi - v1)) - (lnPHi + v1)
+        let valS = valHi + valLo
+        let valE = (valHi - valS) + valLo
+        let dHi = aHi - valS
+        let v2 = dHi - aHi
+        let dErr = (aHi - (dHi - v2)) - (valS + v2)
+        var lo = dErr + aErr + lnPiLo - lnPLo - valE
+        var hi = dHi + lo
+        if _slowPath(absX < 0.5) {
+            let (ln1Hi, ln1Lo) = mantissaLogGalScalarHiLo(1.0 + absX, table: logTable)
+            let remLo = (dHi - hi) + lo
+            let sHi = hi + ln1Hi
+            let vs = sHi - hi
+            let sErr = (hi - (sHi - vs)) + (ln1Hi - vs)
+            hi = sHi
+            lo = sErr + remLo + ln1Lo
+            hi += lo
+        }
+        return hi
     }
 
     /// Vectorized `lgamma(x)` for negative non-integer lanes in `(-160, -8]` (`frac >= 1e-100`).
@@ -783,10 +824,11 @@ extension SIMDMath {
             with: SIMD2<Double>(repeating: 10.0),
             where: .!isNegLarge
         )
-        let (lgHi, lgLo) = lgammaStirlingHiLo(posArg, table: Self.logTablePointer.pointer)
+        let logTable = Self.logTablePointer.pointer
+        let (lgHi, lgLo) = lgammaStirlingHiLo(posArg, table: logTable)
         let safeFrac = frac.replacing(with: SIMD2<Double>(repeating: 0.5), where: .!isNegLarge)
         let (sinHi, sinLo) = evalSinPiHalfHiLo(safeFrac)
-        let (lnSinHi, lnSinLoBase) = mantissaLogHiLo(sinHi)
+        let (lnSinHi, lnSinLoBase) = mantissaLogGalHiLo(sinHi, table: logTable)
         let lnSinLo = lnSinLoBase + sinLo / sinHi
         let lnPiHi = SIMD2<Double>(repeating: 0x1.250d048e7a1bdp+0)
         let lnPiLo = SIMD2<Double>(repeating: -0x1.2da597517f09bp-56)

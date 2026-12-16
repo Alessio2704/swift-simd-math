@@ -130,4 +130,61 @@ struct SIMDBenchTests {
         )
         #expect(SIMDBenchParity.evaluateOutcome(lowButValidOutcome, minRatio: 0.90))
     }
+
+    @Test("isLowHeadroom flags algorithmic ops in [minRatio, warnRatio) and exempts hardware-trivial ops")
+    func verifyLowHeadroomWarningFilter() {
+        let lowHeadroomOutcome = SIMDBenchmarkOutcome(
+            label: "lowHeadroom",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 100.0,
+            baselineMOps: 100.0,
+            ratio: 1.00,
+            parityPassed: true
+        )
+        #expect(
+            SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .unary(.lgamma), minRatio: 0.90, warnRatio: 1.10))
+        #expect(
+            SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .binary(.pow), minRatio: 0.90, warnRatio: 1.10))
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .unary(.abs), minRatio: 0.90, warnRatio: 1.10))
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .binary(.min), minRatio: 0.90, warnRatio: 1.10))
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .ternary(.clamp), minRatio: 0.90, warnRatio: 1.10))
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .ternary(.smoothstep), minRatio: 0.90, warnRatio: 1.10))
+
+        let healthyOutcome = SIMDBenchmarkOutcome(
+            label: "healthy",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 115.0,
+            baselineMOps: 100.0,
+            ratio: 1.15,
+            parityPassed: true
+        )
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                healthyOutcome, operation: .unary(.lgamma), minRatio: 0.90, warnRatio: 1.10))
+
+        let failingOutcome = SIMDBenchmarkOutcome(
+            label: "failing",
+            baseline: .appleSIMD,
+            iters: 100_000,
+            swiftMOps: 85.0,
+            baselineMOps: 100.0,
+            ratio: 0.85,
+            parityPassed: true
+        )
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                failingOutcome, operation: .unary(.lgamma), minRatio: 0.90, warnRatio: 1.10))
+    }
 }

@@ -35,7 +35,44 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func pow(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
+        powSIMD2(x, y, tables: powerTables)
+    }
+
+    /// Evaluates IEEE-754 `pow(x, y)` on `SIMD4<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func pow(_ x: SIMD4<Double>, _ y: SIMD4<Double>) -> SIMD4<Double> {
         let tables = powerTables
+        return SIMD4<Double>(
+            lowHalf: powSIMD2(x.lowHalf, y.lowHalf, tables: tables),
+            highHalf: powSIMD2(x.highHalf, y.highHalf, tables: tables)
+        )
+    }
+
+    /// Evaluates IEEE-754 `pow(x, y)` on `SIMD8<Double>` (`<= 2 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func pow(_ x: SIMD8<Double>, _ y: SIMD8<Double>) -> SIMD8<Double> {
+        let tables = powerTables
+        return SIMD8<Double>(
+            lowHalf: SIMD4<Double>(
+                lowHalf: powSIMD2(x.lowHalf.lowHalf, y.lowHalf.lowHalf, tables: tables),
+                highHalf: powSIMD2(x.lowHalf.highHalf, y.lowHalf.highHalf, tables: tables)
+            ),
+            highHalf: SIMD4<Double>(
+                lowHalf: powSIMD2(x.highHalf.lowHalf, y.highHalf.lowHalf, tables: tables),
+                highHalf: powSIMD2(x.highHalf.highHalf, y.highHalf.highHalf, tables: tables)
+            )
+        )
+    }
+
+    @inlinable
+    @inline(__always)
+    static func powSIMD2(
+        _ x: SIMD2<Double>,
+        _ y: SIMD2<Double>,
+        tables: PowTablePointers
+    ) -> SIMD2<Double> {
         let uX = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         if _slowPath(
             any(
@@ -60,20 +97,6 @@ extension SIMDMath {
         return exp2TableFast(hi: pHi, lo: pLo, expTable: tables.exp)
     }
 
-    /// Evaluates IEEE-754 `pow(x, y)` on `SIMD4<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
-    public static func pow(_ x: SIMD4<Double>, _ y: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(lowHalf: pow(x.lowHalf, y.lowHalf), highHalf: pow(x.highHalf, y.highHalf))
-    }
-
-    /// Evaluates IEEE-754 `pow(x, y)` on `SIMD8<Double>` (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
-    public static func pow(_ x: SIMD8<Double>, _ y: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: pow(x.lowHalf, y.lowHalf), highHalf: pow(x.highHalf, y.highHalf))
-    }
-
     // MARK: - 256-Entry 16-Byte Table Double-Double Log2 (>= 72-bit precision, zero fdiv)
 
     @inlinable
@@ -88,8 +111,8 @@ extension SIMDMath {
         let expInt = SIMD2<Double>(unsafeBitCast(uRound &>> 52, to: SIMD2<Int64>.self) &- 1023) + expAdjust
         let m = unsafeBitCast((uX &- roundExp) &+ 0x3FF0_0000_0000_0000, to: SIMD2<Double>.self)
         let idx = (uRound &>> 44) & 255
-        let e0 = logTable[Int(idx[0])]
-        let e1 = logTable[Int(idx[1])]
+        let e0 = logTable[Int(truncatingIfNeeded: idx[0])]
+        let e1 = logTable[Int(truncatingIfNeeded: idx[1])]
         return log2HiLoCore(
             m: m, expInt: expInt,
             invC: SIMD2(e0.invC, e1.invC),
@@ -153,7 +176,7 @@ extension SIMDMath {
         let poly = exp2PolyMinusOne(f)
         let bits = unsafeBitCast(shifted, to: SIMD2<UInt64>.self)
         let j = bits & 127
-        let s = SIMD2(expTable[Int(j[0])], expTable[Int(j[1])])
+        let s = SIMD2(expTable[Int(truncatingIfNeeded: j[0])], expTable[Int(truncatingIfNeeded: j[1])])
         let base = s.addingProduct(s, poly)
         let kShift = (bits &<< 45) & 0xFFF0_0000_0000_0000
         return unsafeBitCast(unsafeBitCast(base, to: SIMD2<UInt64>.self) &+ kShift, to: SIMD2<Double>.self)
@@ -271,7 +294,7 @@ extension SIMDMath {
         let k = nInt &>> 7
         let k1 = k &>> 1
         let k2 = k &- k1
-        let s = SIMD2(powerTables.exp[Int(j[0])], powerTables.exp[Int(j[1])])
+        let s = SIMD2(powerTables.exp[Int(truncatingIfNeeded: j[0])], powerTables.exp[Int(truncatingIfNeeded: j[1])])
         let scale1 = unsafeBitCast((k1 &<< 52) &+ (1023 << 52), to: SIMD2<Double>.self)
         let scale2 = unsafeBitCast((k2 &<< 52) &+ (1023 << 52), to: SIMD2<Double>.self)
 
