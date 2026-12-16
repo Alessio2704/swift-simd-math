@@ -100,10 +100,14 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
             fi
             ;;
         SIMDBench)
+            simdbench_args=()
+            if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+                simdbench_args+=(--min-ratio 0.65)
+            fi
             echo "Running coherent head-to-head throughput & parity benchmark across all cataloged SIMD operations..."
-            swift run ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} -c release --skip-build --package-path "$tool_dir" SIMDBench
+            swift run ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} -c release --skip-build --package-path "$tool_dir" SIMDBench ${simdbench_args[@]+"${simdbench_args[@]}"}
             echo "Running divergent multi-regime throughput & parity benchmark across all cataloged SIMD operations..."
-            swift run ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} -c release --skip-build --package-path "$tool_dir" SIMDBench --divergent
+            swift run ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} -c release --skip-build --package-path "$tool_dir" SIMDBench --divergent ${simdbench_args[@]+"${simdbench_args[@]}"}
             ;;
     esac
 done

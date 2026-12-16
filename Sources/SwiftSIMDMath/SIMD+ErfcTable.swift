@@ -1,5 +1,9 @@
 // MARK: - 3488-Entry 64-Byte-Aligned erfc Table (Adapted from ARM Optimized Routines, MIT OR Apache-2.0 WITH LLVM-exception)
 
+#if !_endian(little)
+    #error("SwiftSIMDMath Base64 binary lookup tables require a little-endian target.")
+#endif
+
 @usableFromInline
 struct ErfcTableEntry: Sendable {
     @usableFromInline

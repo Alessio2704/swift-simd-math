@@ -41,7 +41,7 @@ void bench_baseline_buf_erfc(int64_t lanes, int64_t iters, int64_t mask, const d
 void bench_baseline_buf_tgamma(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_lgamma(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 
-// MARK: - Ring-Buffer Binary (8)
+// MARK: - Ring-Buffer Binary (6)
 
 void bench_baseline_buf_pow(
     int64_t lanes, int64_t iters, int64_t mask, const double *aTable, const double *bTable, double *outV);

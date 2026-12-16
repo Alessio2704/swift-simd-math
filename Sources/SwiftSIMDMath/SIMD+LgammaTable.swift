@@ -1,5 +1,9 @@
 // MARK: - 209-Entry 64-Byte-Aligned lgamma Q(u) = lgamma(u) / (u - 2) Table (u in [1.5, 8.0])
 
+#if !_endian(little)
+    #error("SwiftSIMDMath Base64 binary lookup tables require a little-endian target.")
+#endif
+
 @usableFromInline
 struct LgammaTableEntry: Sendable {
     @usableFromInline
