@@ -1,5 +1,19 @@
 // MARK: - SIMD Branchless Shaping & Interpolation: sign, fract, step, mix, smoothstep
 
+/// Cubic Hermite S-curve polynomial coefficients for `smoothstep` on `u in [0, 1]`.
+///
+/// Evaluates the smooth zero-derivative-at-endpoints interpolant `S(u) = 3u^2 - 2u^3`
+/// in factored FMA form:
+///
+///     smoothstep(u) = u^2 * (c2 + c3 * u)
+@usableFromInline
+enum SmoothstepPoly {
+    /// Quadratic term coefficient (`3.0`).
+    @inlinable @inline(__always) static var c2: Double { 3.0 }
+    /// Cubic term coefficient (`-2.0`).
+    @inlinable @inline(__always) static var c3: Double { -2.0 }
+}
+
 extension SIMDMath {
     // MARK: - sign (Branchless -1 / 0 / +1 matching Apple simd.sign)
 
@@ -31,7 +45,7 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func fract(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        Self.min(x - x.rounded(.down), SIMD2<Double>(repeating: 0x1.FFFF_FFFF_FFFF_Fp-1))
+        Self.min(x - x.rounded(.down), SIMD2<Double>(repeating: IEEE754.oneMinusUlp))
     }
 
     /// Returns NaN-propagating `min(x - floor(x), 1.0.nextDown)`.
@@ -117,7 +131,10 @@ extension SIMDMath {
         edge1: SIMD2<Double>
     ) -> SIMD2<Double> {
         let u = Self.clamp((x - edge0) / (edge1 - edge0), min: .zero, max: SIMD2<Double>(repeating: 1.0))
-        return u * u * SIMD2<Double>(repeating: 3.0).addingProduct(SIMD2<Double>(repeating: -2.0), u)
+        return u
+            * u
+            * SIMD2<Double>(repeating: SmoothstepPoly.c2)
+            .addingProduct(SIMD2<Double>(repeating: SmoothstepPoly.c3), u)
     }
 
     /// Evaluates NaN-propagating cubic Hermite `smoothstep` on `SIMD4<Double>`.

@@ -107,7 +107,7 @@ extension SIMDMath {
     @inline(__always)
     public static func abs(_ x: SIMD2<Double>) -> SIMD2<Double> {
         unsafeBitCast(
-            unsafeBitCast(x, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: 0x7FFF_FFFF_FFFF_FFFF),
+            unsafeBitCast(x, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: IEEE754.absMask),
             to: SIMD2<Double>.self
         )
     }

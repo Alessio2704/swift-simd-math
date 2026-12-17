@@ -1,10 +1,13 @@
 // swiftlint:disable file_length
 // MARK: - Shared 64-Byte-Aligned Lookup Tables (Adapted from ARM Optimized Routines, MIT OR Apache-2.0 WITH LLVM-exception)
 
+/// 128-entry `exp`/`exp2`/`exp10`/`expm1` table entry for `2^(j / 128)`.
 @usableFromInline
 struct ExpTableEntry: Sendable {
+    /// Bit-packed `Double` storing `bits(rounded 2^(j / 128)) - (j << 45)` so exponent bits add directly.
     @usableFromInline
     let sbits: Double
+    /// Relative rounding correction `(exact - rounded) / rounded` folded into the polynomial tail.
     @usableFromInline
     let tail: Double
 
@@ -226,10 +229,13 @@ extension SIMDMath {
     ]
 }
 
+/// 128-entry Gal accurate-table entry for `log`/`log2`/`log10`.
 @usableFromInline
 struct LogTableEntry: Sendable {
+    /// Approximate reciprocal `1 / c_j` for zero-division Gal reduction `r = z * invC - 1`.
     @usableFromInline
     let invC: Double
+    /// High-precision `-ln(invC)` matching `ln(c_j)` to `>= 56.8` bits.
     @usableFromInline
     let logC: Double
 
@@ -389,10 +395,13 @@ extension SIMDMath {
 
 // MARK: - Power Lookup Tables
 
+/// 256-bucket Gal accurate-table entry for `pow` base-2 logarithm reduction.
 @usableFromInline
 struct PowLog: Sendable {
+    /// Approximate reciprocal `1 / c_j` mapping reduced mantissas `m` into `u = m * invC - 1` (`|u| <= 2^-9`).
     @usableFromInline
     let invC: Double
+    /// High-precision `-log2(invC)` tuned via Gal's accurate-tables method to `>= 72` bits.
     @usableFromInline
     let log2Hi: Double
 
@@ -459,19 +468,6 @@ extension SIMDMath {
         0x1.ea4afa2a490dap+0, 0x1.ecf482d8e67f1p+0, 0x1.efa1bee615a27p+0, 0x1.f252b376bba97p+0,
         0x1.f50765b6e4540p+0, 0x1.f7bfdad9cbe14p+0, 0x1.fa7c1819e90d8p+0, 0x1.fd3c22b8f71f1p+0
     ]
-
-    /// Evaluates `2^f - 1` on `[-1/256, 1/256]` via degree-5 Estrin (`< 0.005 ULP`).
-    @inlinable
-    @inline(__always)
-    static func exp2PolyMinusOne(_ f: SIMD2<Double>) -> SIMD2<Double> {
-        let f2 = f * f
-        let p01 = SIMD2<Double>(repeating: 0x1.62e42fefa39efp-1)
-            .addingProduct(f, SIMD2<Double>(repeating: 0x1.ebfbdff82c58fp-3))
-        let p23 = SIMD2<Double>(repeating: 0x1.c6b08d704a0c0p-5)
-            .addingProduct(f, SIMD2<Double>(repeating: 0x1.3b2ab6fba4e77p-7))
-        let high = p23.addingProduct(f2, SIMD2<Double>(repeating: 0x1.5d87fe78a6731p-10))
-        return f * p01.addingProduct(f2, high)
-    }
 
     /// 256-entry 16-byte table where each `invC` is chosen so `-log2(invC)` matches `log2Hi` to `>= 72` bits.
     private static let powerLogTable: [PowLog] = [
@@ -610,10 +606,13 @@ extension SIMDMath {
 
 // MARK: - 769-Entry 64-Byte-Aligned Error Function Table (Adapted from ARM Optimized Routines, MIT OR Apache-2.0 WITH LLVM-exception)
 
+/// 769-entry `1/128`-spaced table entry for `erf(r + d)`.
 @usableFromInline
 struct ErfTableEntry: Sendable {
+    /// Precomputed `erf(i / 128)` at node `r = i / 128`.
     @usableFromInline
     let erf: Double
+    /// First-derivative scale factor `(2 / sqrt(pi)) * exp(-(i / 128)^2)`.
     @usableFromInline
     let scale: Double
 
@@ -1420,10 +1419,13 @@ extension SIMDMath {
     #error("SwiftSIMDMath Base64 binary lookup tables require a little-endian target.")
 #endif
 
+/// 3,488-entry `1/128`-spaced table entry for `erfc(r + d)`, prescaled by `2^128` to avoid subnormals.
 @usableFromInline
 struct ErfcTableEntry: Sendable {
+    /// Precomputed `erfc(i / 128) * 2^128` at node `r = i / 128`.
     @usableFromInline
     let erfc: Double
+    /// First-derivative scale factor `(2 / sqrt(pi)) * exp(-(i / 128)^2) * 2^128`.
     @usableFromInline
     let scale: Double
 }
@@ -2147,22 +2149,31 @@ extension SIMDMath {
     #error("SwiftSIMDMath Base64 binary lookup tables require a little-endian target.")
 #endif
 
+/// 209-entry `1/32`-spaced degree-6 Chebyshev polynomial entry for `Q(u) = lgamma(u) / (u - 2)`.
 @usableFromInline
 struct LgammaTableEntry: Sendable {
+    /// Compensated constant term high 53 bits in local offset `t = u - (base + k / 32)`.
     @usableFromInline
     let c0Hi: Double
+    /// Compensated constant term low 53 bits paired with `c0Hi`.
     @usableFromInline
     let c0Lo: Double
+    /// Linear Chebyshev coefficient (`t^1`).
     @usableFromInline
     let c1: Double
+    /// Quadratic Chebyshev coefficient (`t^2`).
     @usableFromInline
     let c2: Double
+    /// Cubic Chebyshev coefficient (`t^3`).
     @usableFromInline
     let c3: Double
+    /// Quartic Chebyshev coefficient (`t^4`).
     @usableFromInline
     let c4: Double
+    /// Quintic Chebyshev coefficient (`t^5`).
     @usableFromInline
     let c5: Double
+    /// Sextic Chebyshev coefficient (`t^6`).
     @usableFromInline
     let c6: Double
 }
