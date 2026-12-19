@@ -30,44 +30,6 @@ enum ExpPoly {
     @inlinable @inline(__always) static var c11: Double { 2.29762871188039997e-08 }
 }
 
-/// Degree-5 Taylor coefficients for `exp(r) - 1` on `|r| <= ln(2) / 256` (`~0.00271`).
-///
-/// Used by `exp`, `expFast`, `expm1Fast`, `exp10`, and `expm1` after 128-entry table reduction.
-/// Because `|r| <= 0.00271`, the dropped `r^6 / 6!` term is `< 2^-59` (`< 0.01 ULP`):
-///
-///     exp(r) - 1 = r + r^2 * (c2 + c3*r + c4*r^2 + c5*r^3)
-@usableFromInline
-enum ExpTailPoly {
-    /// `1 / 2!` (`r^2` term).
-    @inlinable @inline(__always) static var c2: Double { 0.5 }
-    /// `1 / 3!` (`r^3` term).
-    @inlinable @inline(__always) static var c3: Double { 0x1.5555555555555p-3 }
-    /// `1 / 4!` (`r^4` term).
-    @inlinable @inline(__always) static var c4: Double { 0x1.5555555555555p-5 }
-    /// `1 / 5!` (`r^5` term).
-    @inlinable @inline(__always) static var c5: Double { 0x1.1111111111111p-7 }
-}
-
-/// Degree-5 Taylor coefficients `(ln 2)^k / k!` for `(2^r - 1) / r` on `|r| <= 1 / 256`.
-///
-/// Shared by `exp2`, `pow` (`exp2TableFast` / `exp2SplitScale`), and `tgamma` after 128-entry
-/// table reduction so `2^r - 1` preserves full precision before FMA recombination:
-///
-///     2^r - 1 = r * (c1 + c2*r + c3*r^2 + c4*r^3 + c5*r^4)
-@usableFromInline
-enum Exp2TailPoly {
-    /// `ln(2)` (`r^1` term).
-    @inlinable @inline(__always) static var c1: Double { 0x1.62e42fefa39efp-1 }
-    /// `(ln 2)^2 / 2!` (`r^2` term).
-    @inlinable @inline(__always) static var c2: Double { 0x1.ebfbdff82c58fp-3 }
-    /// `(ln 2)^3 / 3!` (`r^3` term).
-    @inlinable @inline(__always) static var c3: Double { 0x1.c6b08d704a0c0p-5 }
-    /// `(ln 2)^4 / 4!` (`r^4` term).
-    @inlinable @inline(__always) static var c4: Double { 0x1.3b2ab6fba4e77p-7 }
-    /// `(ln 2)^5 / 5!` (`r^5` term).
-    @inlinable @inline(__always) static var c5: Double { 0x1.5d87fe78a6731p-10 }
-}
-
 /// Table-indexing, split-exponent scaling, and domain-clamping constants for `exp`, `exp2`, `exp10`, and `expm1`.
 ///
 /// All four functions reduce `x` onto a 128-entry `2^(j/128)` lookup table (`j = n & 127`) and
@@ -137,12 +99,7 @@ extension SIMDMath {
             safeX
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Hi))
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Lo))
-        let r2 = r * r
-        let p01 = SIMD2<Double>(repeating: ExpTailPoly.c2)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c3))
-        let p23 = SIMD2<Double>(repeating: ExpTailPoly.c4)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c5))
-        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
+        let poly = expTailPoly(r)
 
         let j = u & ExpConstants.tableIndexMask
         let e0 = table[Int(truncatingIfNeeded: j[0])]
@@ -207,12 +164,7 @@ extension SIMDMath {
             x
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Hi))
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Lo))
-        let r2 = r * r
-        let p01 = SIMD2<Double>(repeating: ExpTailPoly.c2)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c3))
-        let p23 = SIMD2<Double>(repeating: ExpTailPoly.c4)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c5))
-        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
+        let poly = expTailPoly(r)
 
         let j = u & ExpConstants.tableIndexMask
         let e0 = table[Int(truncatingIfNeeded: j[0])]
@@ -234,12 +186,7 @@ extension SIMDMath {
             x
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Hi))
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Lo))
-        let r2 = r * r
-        let p01 = SIMD2<Double>(repeating: ExpTailPoly.c2)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c3))
-        let p23 = SIMD2<Double>(repeating: ExpTailPoly.c4)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c5))
-        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
+        let poly = expTailPoly(r)
 
         let j = u & ExpConstants.tableIndexMask
         let e0 = table[Int(truncatingIfNeeded: j[0])]
@@ -266,13 +213,7 @@ extension SIMDMath {
         let u = unsafeBitCast(z, to: SIMD2<UInt64>.self)
         let n = z - shift
         let r = safeX - n
-        let r2 = r * r
-        let p01 = SIMD2<Double>(repeating: Exp2TailPoly.c1)
-            .addingProduct(r, SIMD2<Double>(repeating: Exp2TailPoly.c2))
-        let p23 = SIMD2<Double>(repeating: Exp2TailPoly.c3)
-            .addingProduct(r, SIMD2<Double>(repeating: Exp2TailPoly.c4))
-            .addingProduct(r2, SIMD2<Double>(repeating: Exp2TailPoly.c5))
-        let poly = r * p01.addingProduct(r2, p23)
+        let poly = exp2PolyMinusOne(r)
 
         let j = u & ExpConstants.tableIndexMask
         let e0 = table[Int(truncatingIfNeeded: j[0])]
@@ -324,12 +265,7 @@ extension SIMDMath {
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.log10Of2Over128Hi))
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.log10Of2Over128Lo))
         let y = r * SIMD2<Double>(repeating: MathConstants.ln10)
-        let y2 = y * y
-        let p01 = SIMD2<Double>(repeating: ExpTailPoly.c2)
-            .addingProduct(y, SIMD2<Double>(repeating: ExpTailPoly.c3))
-        let p23 = SIMD2<Double>(repeating: ExpTailPoly.c4)
-            .addingProduct(y, SIMD2<Double>(repeating: ExpTailPoly.c5))
-        let poly = y.addingProduct(y2, p01.addingProduct(y2, p23))
+        let poly = expTailPoly(y)
 
         let j = u & ExpConstants.tableIndexMask
         let e0 = table[Int(truncatingIfNeeded: j[0])]
@@ -378,12 +314,7 @@ extension SIMDMath {
             safeX
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Hi))
             .addingProduct(-n, SIMD2<Double>(repeating: ExpConstants.ln2Over128Lo))
-        let r2 = r * r
-        let p01 = SIMD2<Double>(repeating: ExpTailPoly.c2)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c3))
-        let p23 = SIMD2<Double>(repeating: ExpTailPoly.c4)
-            .addingProduct(r, SIMD2<Double>(repeating: ExpTailPoly.c5))
-        let poly = r.addingProduct(r2, p01.addingProduct(r2, p23))
+        let poly = expTailPoly(r)
 
         let j = u & ExpConstants.tableIndexMask
         let e0 = table[Int(truncatingIfNeeded: j[0])]

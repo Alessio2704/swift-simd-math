@@ -783,12 +783,7 @@ extension SIMDMath {
         let z = Double(bitPattern: u &- (uOff & IEEE754.expSignMask))
         let e = table[Int(truncatingIfNeeded: (uOff &>> LogConstants.galIndexShift) & LogConstants.galIndexMask)]
         let r = (-1.0).addingProduct(z, e.invC)
-        let r2 = r * r
-        let r4 = r2 * r2
-        let p01 = LogGalPoly.c2.addingProduct(r, LogGalPoly.c3)
-        let p23 = LogGalPoly.c4.addingProduct(r, LogGalPoly.c5)
-        let p45 = LogGalPoly.c6.addingProduct(r, LogGalPoly.c7)
-        let poly = r2 * p01.addingProduct(r2, p23).addingProduct(r4, p45)
+        let poly = logGalPoly(SIMD2<Double>(repeating: r))[0]
         let hi0 = e.logC + r
         let lo0 = ((e.logC - hi0) + r) + poly
         let ln2Hi = MathConstants.ln2SplitHi
@@ -806,19 +801,7 @@ extension SIMDMath {
     /// Evaluates scalar `sin(pi * f)` for `f in [0, 0.5]` using an FMA-fused Estrin polynomial.
     @inline(__always)
     private static func evalSinPiHalfScalar(_ f: Double) -> Double {
-        let f2 = f * f
-        let f3 = f * f2
-        let f4 = f2 * f2
-        let f8 = f4 * f4
-        let r01 = SinPiHalfPoly.c5.addingProduct(f2, SinPiHalfPoly.c7)
-        let r23 = SinPiHalfPoly.c9.addingProduct(f2, SinPiHalfPoly.c11)
-        let r46 = SinPiHalfPoly.c13
-            .addingProduct(f2, SinPiHalfPoly.c15)
-            .addingProduct(f4, SinPiHalfPoly.c17)
-        let remPoly = r01.addingProduct(f4, r23).addingProduct(f8, r46)
-        let tail = (f * MathConstants.piLo).addingProduct(f * f4, remPoly)
-        let mid = tail.addingProduct(f3, SinPiHalfPoly.c3)
-        return mid.addingProduct(f, MathConstants.piHi)
+        evalSinPiHalf(SIMD2<Double>(repeating: f))[0]
     }
 
     /// Scalar 1-lane 209-entry `Q(u)` LUT evaluation for `u in (0, 8.0)` without `log` calls.
@@ -881,14 +864,7 @@ extension SIMDMath {
     ) -> Double {
         let invX = 1.0 / x
         let w = invX * invX
-        let w2 = w * w
-        let w4 = w2 * w2
-        let p01 = StirlingPoly.c0.addingProduct(w, StirlingPoly.c1)
-        let p23 = StirlingPoly.c2.addingProduct(w, StirlingPoly.c3)
-        let p46 = StirlingPoly.c4
-            .addingProduct(w, StirlingPoly.c5)
-            .addingProduct(w2, StirlingPoly.c6)
-        let rem = p01.addingProduct(w2, p23).addingProduct(w4, p46) * invX
+        let rem = stirlingPoly(SIMD2<Double>(repeating: w))[0] * invX
         let (lnHi, lnLo) = mantissaLogGalScalarHiLo(x, table: logTable)
         let h = x - 0.5
         let pHi = h * lnHi

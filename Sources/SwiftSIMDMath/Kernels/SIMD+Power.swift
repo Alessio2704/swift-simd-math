@@ -341,19 +341,6 @@ extension SIMDMath {
         return result
     }
 
-    /// Evaluates `2^f - 1` on `[-1/256, 1/256]` via degree-5 Estrin (`< 0.005 ULP`).
-    @inlinable
-    @inline(__always)
-    static func exp2PolyMinusOne(_ f: SIMD2<Double>) -> SIMD2<Double> {
-        let f2 = f * f
-        let p01 = SIMD2<Double>(repeating: Exp2TailPoly.c1)
-            .addingProduct(f, SIMD2<Double>(repeating: Exp2TailPoly.c2))
-        let p23 = SIMD2<Double>(repeating: Exp2TailPoly.c3)
-            .addingProduct(f, SIMD2<Double>(repeating: Exp2TailPoly.c4))
-        let high = p23.addingProduct(f2, SIMD2<Double>(repeating: Exp2TailPoly.c5))
-        return f * p01.addingProduct(f2, high)
-    }
-
     @inline(__always)
     private static func flipSignBit(_ v: SIMD2<Double>, where mask: SIMDMask<SIMD2<Int64>>) -> SIMD2<Double> {
         let flipped = unsafeBitCast(

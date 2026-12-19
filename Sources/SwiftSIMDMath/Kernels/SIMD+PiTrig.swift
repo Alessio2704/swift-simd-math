@@ -1,33 +1,5 @@
 // MARK: - SIMD Pi-Scaled Trigonometric Math: sinpi, cospi, tanpi, sincospi (<= 2 ULP)
 
-/// Degree-17 odd Taylor/Minimax coefficients for `sin(pi * f)` on `f in [-0.5, 0.5]`.
-///
-/// Used by `evalSinPiHalf` for `sinpi` and `cospi` (shifted by `0.5`). Keeping `pi * f` split
-/// into `(piHi, piLo)` and evaluating the `f^5 .. f^17` tail preserves `<= 2 ULP` across `[-0.5, 0.5]`:
-///
-///     sin(pi * f) = piHi*f + (piLo*f + c3*f^3 + f^5 * (c5 + c7*f^2 + ... + c17*f^12))
-@usableFromInline
-enum SinPiHalfPoly {
-    /// `-pi^3 / 3!` (`f^3` term).
-    @inlinable @inline(__always) static var c3: Double { -5.16771278004997026e+00 }
-    /// Low 53 bits of `-pi^3 / 3!` paired with `c3` for compensated `sin(pi * f)` in `Gamma`.
-    @inlinable @inline(__always) static var c3Lo: Double { 2.26656228257894474e-16 }
-    /// `+pi^5 / 5!` (`f^5` term).
-    @inlinable @inline(__always) static var c5: Double { 2.55016403987734508e+00 }
-    /// `-pi^7 / 7!` (`f^7` term).
-    @inlinable @inline(__always) static var c7: Double { -5.99264529320726380e-01 }
-    /// `+pi^9 / 9!` (`f^9` term).
-    @inlinable @inline(__always) static var c9: Double { 8.21458866069244426e-02 }
-    /// `-pi^11 / 11!` (`f^11` term).
-    @inlinable @inline(__always) static var c11: Double { -7.37043084476165806e-03 }
-    /// `+pi^13 / 13!` (`f^13` term).
-    @inlinable @inline(__always) static var c13: Double { 4.66301650775197856e-04 }
-    /// `-pi^15 / 15!` (`f^15` term).
-    @inlinable @inline(__always) static var c15: Double { -2.19085642294756898e-05 }
-    /// `+pi^17 / 17!` (`f^17` term).
-    @inlinable @inline(__always) static var c17: Double { 7.75374162400719320e-07 }
-}
-
 /// Degree-13 odd and degree-14 even coefficients for `(sin((pi/2)*f), cos((pi/2)*f))` on `f in [-0.5, 0.5]`.
 ///
 /// Used by `evalPiQuarterSinCos` (`sincospi` and `tanpi`), which takes `f = 2 * r in [-0.5, 0.5]`
@@ -272,29 +244,6 @@ extension SIMDMath {
     }
 
     // MARK: - Single-Polynomial sinpi / cospi Kernels (|x| < 2^51)
-
-    /// Evaluates `sin(pi * f)` for `f in [-0.5, 0.5]` using an FMA-fused Estrin polynomial (`<= 2 ULP`).
-    @inlinable
-    @inline(__always)
-    static func evalSinPiHalf(_ f: SIMD2<Double>) -> SIMD2<Double> {
-        let f2 = f * f
-        let f3 = f * f2
-        let f4 = f2 * f2
-        let f8 = f4 * f4
-
-        let r01 = SIMD2<Double>(repeating: SinPiHalfPoly.c5)
-            .addingProduct(f2, SIMD2<Double>(repeating: SinPiHalfPoly.c7))
-        let r23 = SIMD2<Double>(repeating: SinPiHalfPoly.c9)
-            .addingProduct(f2, SIMD2<Double>(repeating: SinPiHalfPoly.c11))
-        let r46 = SIMD2<Double>(repeating: SinPiHalfPoly.c13)
-            .addingProduct(f2, SIMD2<Double>(repeating: SinPiHalfPoly.c15))
-            .addingProduct(f4, SIMD2<Double>(repeating: SinPiHalfPoly.c17))
-        let remPoly = r01.addingProduct(f4, r23).addingProduct(f8, r46)
-        let tail = (f * SIMD2<Double>(repeating: MathConstants.piLo))
-            .addingProduct(f * f4, remPoly)
-        let mid = tail.addingProduct(f3, SIMD2<Double>(repeating: SinPiHalfPoly.c3))
-        return mid.addingProduct(f, SIMD2<Double>(repeating: MathConstants.piHi))
-    }
 
     @inlinable
     @inline(__always)

@@ -25,30 +25,6 @@ enum LogMinimaxPoly {
     @inlinable @inline(__always) static var c15: Double { 1.48103626398194216e-01 }
 }
 
-/// Degree 2..7 Taylor coefficients for `ln(1 + r) - r` on `|r| <= 1 / 256` (`~0.0039`).
-///
-/// Used by `mantissaLogGalReduced` after 128-entry Gal table reduction (`r = z * invC - 1`).
-/// Because `|r| <= 2^-8`, stopping at `r^7` keeps the truncation error `< 2^-59` (`< 0.01 ULP`):
-///
-///     ln(1 + r) = r + r^2 * (c2 + c3*r + c4*r^2 + c5*r^3 + c6*r^4 + c7*r^5)
-///
-/// where `c_k = (-1)^(k - 1) / k`.
-@usableFromInline
-enum LogGalPoly {
-    /// `-1 / 2` (`r^2` term).
-    @inlinable @inline(__always) static var c2: Double { -0.5 }
-    /// `+1 / 3` (`r^3` term).
-    @inlinable @inline(__always) static var c3: Double { 0x1.5555555555555p-2 }
-    /// `-1 / 4` (`r^4` term).
-    @inlinable @inline(__always) static var c4: Double { -0.25 }
-    /// `+1 / 5` (`r^5` term).
-    @inlinable @inline(__always) static var c5: Double { 0x1.999999999999ap-3 }
-    /// `-1 / 6` (`r^6` term).
-    @inlinable @inline(__always) static var c6: Double { -0x1.5555555555555p-3 }
-    /// `+1 / 7` (`r^7` term).
-    @inlinable @inline(__always) static var c7: Double { 0x1.2492492492492p-3 }
-}
-
 /// Table-indexing and domain-threshold constants for `log`, `log2`, `log10`, and `log1p`.
 ///
 /// The fast paths map `x` into `z in [sqrt(2)/2, sqrt(2))` by subtracting `0x3FE6_9009_0000_0000`
@@ -248,15 +224,7 @@ extension SIMDMath {
         let logC = SIMD2(e0.logC, e1.logC)
 
         let r = SIMD2<Double>(repeating: -1.0).addingProduct(z, invC)
-        let r2 = r * r
-        let r4 = r2 * r2
-        let p01 = SIMD2<Double>(repeating: LogGalPoly.c2)
-            .addingProduct(r, SIMD2<Double>(repeating: LogGalPoly.c3))
-        let p23 = SIMD2<Double>(repeating: LogGalPoly.c4)
-            .addingProduct(r, SIMD2<Double>(repeating: LogGalPoly.c5))
-        let p45 = SIMD2<Double>(repeating: LogGalPoly.c6)
-            .addingProduct(r, SIMD2<Double>(repeating: LogGalPoly.c7))
-        let poly = r2 * p01.addingProduct(r2, p23).addingProduct(r4, p45)
+        let poly = logGalPoly(r)
         let hi = logC + r
         let lo = ((logC - hi) + r) + poly
         return LogGalReduced(k: k, hi: hi, lo: lo)
