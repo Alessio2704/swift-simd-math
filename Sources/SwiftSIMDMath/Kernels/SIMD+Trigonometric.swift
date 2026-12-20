@@ -87,9 +87,10 @@ enum TrigConstants {
     @inlinable @inline(__always) static var quadrantSignShift: Int64 { 62 }
 }
 
-/// 1,280-bit `2 / pi` table and fixed-point limb geometry for Payne-Hanek reduction (`|x| >= 2^27`).
+/// Fixed-point limb geometry and leading `2 / pi` limbs for Payne-Hanek reduction (`|x| >= 2^27`).
 ///
 /// Multiplies the 53-bit significand of `x` against 4 consecutive `UInt64` limbs of `2 / pi`
+/// (`SIMDMath.payneHanekTwoOverPiPointer` in `SIMD+MathTables.swift`, with `w0..w3` inlined for `j0 == 0`)
 /// starting at word `j0 = max(0, (p - 2) >> 6)`, producing a 5-limb (`Limb5`) fixed-point product
 /// from which the 2-bit quadrant `q` and 128-bit signed fraction `(magHi, magLo)` are extracted.
 enum PayneHanekConstants {
@@ -101,15 +102,6 @@ enum PayneHanekConstants {
     static var w2: UInt64 { 0xDB62_9599_3C43_9041 }
     /// Word 3 of `2 / pi` (bits `-193 .. -256`).
     static var w3: UInt64 { 0xFE51_63AB_DEBB_C561 }
-
-    /// First 1,280 fractional bits of `2 / pi` in big-endian `UInt64` limbs.
-    static let twoOverPiWords: [UInt64] = [
-        w0, w1, w2, w3,
-        0xB724_6E3A_424D_D2E0, 0x0649_2EEA_09D1_921C, 0xFE1D_EB1C_B129_A73E, 0xE882_35F5_2EBB_4484,
-        0xE99C_7026_B45F_7E41, 0x3991_D639_8353_39F4, 0x9C84_5F8B_BDF9_283B, 0x1FF8_97FF_DE05_980F,
-        0xEF2F_118B_5A0A_6D1F, 0x6D36_7ECF_27CB_09B7, 0x4F46_3F66_9E5F_EA2D, 0x7527_BAC7_EBE5_F17B,
-        0x3D07_39F7_8A52_92EA, 0x6BFB_5FB1_1F8D_5D08, 0x5603_3046_FC7B_6BAB, 0xF0CF_BC20_9AF4_361D
-    ]
 
     /// Bit width (`64`) of each `UInt64` fixed-point limb.
     static var limbBits: Int { 64 }
@@ -472,7 +464,7 @@ extension SIMDMath {
     }
 
     private static func multiplyMantissaByFourWords(mant: UInt64, startIndex j0: Int) -> Limb5 {
-        let words = PayneHanekConstants.twoOverPiWords
+        let words = Self.payneHanekTwoOverPiPointer.pointer
         let w0 = words[j0]
         let w1 = words[j0 + 1]
         let w2 = words[j0 + 2]

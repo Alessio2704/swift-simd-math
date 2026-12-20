@@ -18,13 +18,14 @@ struct ExpTableEntry: Sendable {
     }
 }
 
+/// 64-byte-aligned read-only lookup table pointer box (`@unchecked Sendable` for Swift 6 `static let` storage).
 @usableFromInline
-struct ExpTablePointerBox: @unchecked Sendable {
+struct AlignedTablePointer<Entry>: @unchecked Sendable {
     @usableFromInline
-    let pointer: UnsafePointer<ExpTableEntry>
+    let pointer: UnsafePointer<Entry>
 
     @inline(__always)
-    init(_ pointer: UnsafePointer<ExpTableEntry>) {
+    init(_ pointer: UnsafePointer<Entry>) {
         self.pointer = pointer
     }
 }
@@ -95,7 +96,7 @@ extension SIMDMath {
     }
 
     @usableFromInline
-    static let expTablePointer = ExpTablePointerBox(Self.allocateAlignedTable(Self.expTableEntries))
+    static let expTablePointer = AlignedTablePointer(Self.allocateAlignedTable(Self.expTableEntries))
 
     /// 128-entry `2^(j / 128)` table with `(sbits, tail)` where `sbits = bits(rounded) - (j << 45)` and `tail = (exact - rounded) / rounded`.
     private static let expTableEntries: [ExpTableEntry] = [
@@ -246,20 +247,9 @@ struct LogTableEntry: Sendable {
     }
 }
 
-@usableFromInline
-struct LogTablePointerBox: @unchecked Sendable {
-    @usableFromInline
-    let pointer: UnsafePointer<LogTableEntry>
-
-    @inline(__always)
-    init(_ pointer: UnsafePointer<LogTableEntry>) {
-        self.pointer = pointer
-    }
-}
-
 extension SIMDMath {
     @usableFromInline
-    static let logTablePointer = LogTablePointerBox(Self.allocateAlignedTable(Self.logTableEntries))
+    static let logTablePointer = AlignedTablePointer(Self.allocateAlignedTable(Self.logTableEntries))
 
     /// 128-entry 16-byte Gal accurate table for `log`/`log2`/`log10` (`|z * invC - 1| <= 0.0039`, `ln(1/invC)` within `2^-56.8` of `logC`).
     private static let logTableEntries: [LogTableEntry] = [
@@ -623,20 +613,9 @@ struct ErfTableEntry: Sendable {
     }
 }
 
-@usableFromInline
-struct ErfTablePointerBox: @unchecked Sendable {
-    @usableFromInline
-    let pointer: UnsafePointer<ErfTableEntry>
-
-    @inline(__always)
-    init(_ pointer: UnsafePointer<ErfTableEntry>) {
-        self.pointer = pointer
-    }
-}
-
 extension SIMDMath {
     @usableFromInline
-    static let erfTablePointer = ErfTablePointerBox(Self.allocateAlignedTable(Self.erfTableEntries))
+    static let erfTablePointer = AlignedTablePointer(Self.allocateAlignedTable(Self.erfTableEntries))
 
     /// 769-entry `erf(i/128)` and `(2/sqrt(pi))*exp(-(i/128)^2)` table for `i in 0...768`.
     private static let erfTableEntries: [ErfTableEntry] = [
@@ -1430,20 +1409,9 @@ struct ErfcTableEntry: Sendable {
     let scale: Double
 }
 
-@usableFromInline
-struct ErfcTablePointerBox: @unchecked Sendable {
-    @usableFromInline
-    let pointer: UnsafePointer<ErfcTableEntry>
-
-    @inline(__always)
-    init(_ pointer: UnsafePointer<ErfcTableEntry>) {
-        self.pointer = pointer
-    }
-}
-
 extension SIMDMath {
     @usableFromInline
-    static let erfcTablePointer = ErfcTablePointerBox(
+    static let erfcTablePointer = AlignedTablePointer<ErfcTableEntry>(
         Self.decodeAlignedBase64Table(Self.erfcTableBase64, count: 3488)
     )
 
@@ -2178,20 +2146,9 @@ struct LgammaTableEntry: Sendable {
     let c6: Double
 }
 
-@usableFromInline
-struct LgammaTablePointerBox: @unchecked Sendable {
-    @usableFromInline
-    let pointer: UnsafePointer<LgammaTableEntry>
-
-    @inline(__always)
-    init(_ pointer: UnsafePointer<LgammaTableEntry>) {
-        self.pointer = pointer
-    }
-}
-
 extension SIMDMath {
     @usableFromInline
-    static let lgammaTablePointer = LgammaTablePointerBox(
+    static let lgammaTablePointer = AlignedTablePointer<LgammaTableEntry>(
         Self.decodeAlignedBase64Table(Self.lgammaTableBase64, count: 209)
     )
 
@@ -2364,4 +2321,20 @@ extension SIMDMath {
         rlo7P0NJg4atPwO/KeTzH4xYzT4Mybjsuo6Xvuq65+7Xu/Y/IreaNNkMmTzSBKLrmGC5PyvBsNmROna/cGUiaUEOOz+ISf6W//YCvz6MPt/L
         zMw+s8EvWEcHl74=
         """
+}
+
+extension SIMDMath {
+    @usableFromInline
+    static let payneHanekTwoOverPiPointer = AlignedTablePointer(
+        Self.allocateAlignedTable(Self.payneHanekTwoOverPiWords)
+    )
+
+    /// First 1,280 fractional bits of `2 / pi` in big-endian `UInt64` limbs for Payne-Hanek reduction (`|x| >= 2^27`).
+    private static let payneHanekTwoOverPiWords: [UInt64] = [
+        0xA2F9_836E_4E44_1529, 0xFC27_57D1_F534_DDC0, 0xDB62_9599_3C43_9041, 0xFE51_63AB_DEBB_C561,
+        0xB724_6E3A_424D_D2E0, 0x0649_2EEA_09D1_921C, 0xFE1D_EB1C_B129_A73E, 0xE882_35F5_2EBB_4484,
+        0xE99C_7026_B45F_7E41, 0x3991_D639_8353_39F4, 0x9C84_5F8B_BDF9_283B, 0x1FF8_97FF_DE05_980F,
+        0xEF2F_118B_5A0A_6D1F, 0x6D36_7ECF_27CB_09B7, 0x4F46_3F66_9E5F_EA2D, 0x7527_BAC7_EBE5_F17B,
+        0x3D07_39F7_8A52_92EA, 0x6BFB_5FB1_1F8D_5D08, 0x5603_3046_FC7B_6BAB, 0xF0CF_BC20_9AF4_361D
+    ]
 }
