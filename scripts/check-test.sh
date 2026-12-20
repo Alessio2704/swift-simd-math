@@ -37,9 +37,15 @@ if [ -n "$SCRATCH_BASE" ]; then
 fi
 ROOT_INDEX_STORE="${ROOT_SCRATCH:-$REPO_ROOT/.build}/periphery-index"
 
+ROOT_EXTRA_BUILD_ARGS=()
+if [ "$OS" = "Linux" ]; then
+    ROOT_EXTRA_BUILD_ARGS+=(-Xcc -fno-math-errno)
+fi
+
 echo "Running SwiftSIMDMathTests (release)..."
 swift build ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} \
-    -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$ROOT_INDEX_STORE"
+    -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$ROOT_INDEX_STORE" \
+    ${ROOT_EXTRA_BUILD_ARGS[@]+"${ROOT_EXTRA_BUILD_ARGS[@]}"}
 swift test ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} -c release --skip-build
 
 TOOL_PACKAGES=()
@@ -75,14 +81,17 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
     fi
     tool_index_store="${tool_scratch:-$tool_dir/.build}/periphery-index"
 
-    tool_extra_swift_args=()
-    if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
-        tool_extra_swift_args+=(-Xswiftc -target-cpu -Xswiftc haswell)
+    tool_extra_build_args=()
+    if [ "$OS" = "Linux" ]; then
+        tool_extra_build_args+=(-Xcc -fno-math-errno)
+        if [ "$ARCH" = "x86_64" ]; then
+            tool_extra_build_args+=(-Xswiftc -target-cpu -Xswiftc haswell)
+        fi
     fi
 
     swift build ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} \
         -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$tool_index_store" \
-        ${tool_extra_swift_args[@]+"${tool_extra_swift_args[@]}"} --package-path "$tool_dir"
+        ${tool_extra_build_args[@]+"${tool_extra_build_args[@]}"} --package-path "$tool_dir"
 
     if [ -d "$tool_dir/Tests" ]; then
         echo "Running Tools/$tool_name unit test suite..."

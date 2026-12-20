@@ -87,20 +87,23 @@ build_package_with_index() {
         scratch_args+=(--scratch-path "$scratch_dir")
     fi
 
-    local extra_swift_args=()
-    if [ "$pkg_dir" != "$REPO_ROOT" ] && [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
-        extra_swift_args+=(-Xswiftc -target-cpu -Xswiftc haswell)
+    local extra_build_args=()
+    if [ "$OS" = "Linux" ]; then
+        extra_build_args+=(-Xcc -fno-math-errno)
+        if [ "$pkg_dir" != "$REPO_ROOT" ] && [ "$ARCH" = "x86_64" ]; then
+            extra_build_args+=(-Xswiftc -target-cpu -Xswiftc haswell)
+        fi
     fi
 
     swift build ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} \
         -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store" \
-        ${extra_swift_args[@]+"${extra_swift_args[@]}"}
+        ${extra_build_args[@]+"${extra_build_args[@]}"}
 
     if command -v periphery >/dev/null 2>&1 && [ ! -d "$index_store/v5" ]; then
         swift package ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} clean
         swift build ${pkg_args[@]+"${pkg_args[@]}"} ${scratch_args[@]+"${scratch_args[@]}"} \
             -c release --build-tests -Xswiftc -warnings-as-errors -Xswiftc -index-store-path -Xswiftc "$index_store" \
-            ${extra_swift_args[@]+"${extra_swift_args[@]}"}
+            ${extra_build_args[@]+"${extra_build_args[@]}"}
     fi
 }
 
