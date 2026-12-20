@@ -22,6 +22,10 @@ static inline bench_v2d baseline_tanpi_f64(bench_v2d v) {
     return vdivq_f64(sc.x, sc.y);
 }
 
+static inline bench_v2d baseline_rsqrt_f64(bench_v2d v) {
+    return vdivq_f64(vdupq_n_f64(1.0), vsqrtq_f64(v));
+}
+
 static inline bench_v2d baseline_sign_f64(bench_v2d v) {
     const bench_v2d zero = vdupq_n_f64(0.0);
     const bench_v2d one = vdupq_n_f64(1.0);
@@ -84,6 +88,10 @@ typedef vdouble2_avx2128_sleef bench_v2d_dual;
 static inline bench_v2d baseline_tanpi_f64(bench_v2d v) {
     bench_v2d_dual sc = Sleef_sincospid2_u05avx2128(v);
     return _mm_div_pd(sc.x, sc.y);
+}
+
+static inline bench_v2d baseline_rsqrt_f64(bench_v2d v) {
+    return _mm_div_pd(_mm_set1_pd(1.0), _mm_sqrt_pd(v));
 }
 
 static inline bench_v2d baseline_sign_f64(bench_v2d v) {
@@ -364,6 +372,7 @@ DEFINE_SLEEF_UNARY_BUF(cospi, BENCH_SLEEF_FN(Sleef_cospid2_u05))
 DEFINE_SLEEF_UNARY_BUF(tanpi, baseline_tanpi_f64)
 DEFINE_SLEEF_UNARY_BUF(abs, BENCH_SLEEF_FN(Sleef_fabsd2_))
 DEFINE_SLEEF_UNARY_BUF(cbrt, BENCH_SLEEF_FN(Sleef_cbrtd2_u10))
+DEFINE_SLEEF_UNARY_BUF(rsqrt, baseline_rsqrt_f64)
 DEFINE_SLEEF_UNARY_BUF(sign, baseline_sign_f64)
 DEFINE_SLEEF_UNARY_BUF(fract, baseline_fract_f64)
 DEFINE_SLEEF_UNARY_BUF(sinh, BENCH_SLEEF_FN(Sleef_sinhd2_u10))

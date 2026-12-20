@@ -22,6 +22,7 @@ extension SIMDUnaryOperation {
         case .tanpi: Self.tanpiSpec
         case .abs: Self.absSpec
         case .cbrt: Self.cbrtSpec
+        case .rsqrt: Self.rsqrtSpec
         case .sign: Self.signSpec
         case .fract: Self.fractSpec
         case .sinh: Self.sinhSpec
@@ -392,6 +393,27 @@ extension SIMDUnaryOperation {
             case .positiveInfinity: .positiveInfinity
             case .negativeSubnormal, .positiveSubnormal, .negativeNormal, .positiveNormal: .anyFinite
             case .quietNaN, .signalingNaN: .nan
+            }
+        }
+    )
+
+    private static let rsqrtSpec = SIMDUnarySpec(
+        maxULP: 1,
+        hardwareComplexity: .hardwareTrivial,
+        domain: .positive,
+        codomain: .nonNegative,
+        coldPathContract: .branchless,
+        boundaryAnchors: [
+            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.25, 0.5,
+            1.0.nextDown, 1.0, 1.0.nextUp, 2.0, 4.0, 9.0, 16.0, 0x1.0p500, Double.greatestFiniteMagnitude
+        ],
+        ieee754Spec: UnaryIEEE754Spec { cls in
+            switch cls {
+            case .negativeInfinity, .negativeNormal, .negativeSubnormal, .quietNaN, .signalingNaN: .nan
+            case .negativeZero: .negativeInfinity
+            case .positiveZero: .positiveInfinity
+            case .positiveInfinity: .positiveZero
+            case .positiveSubnormal, .positiveNormal: .anyFinite
             }
         }
     )

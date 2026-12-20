@@ -118,6 +118,12 @@ struct CMPFRBridgeIEEE754Tests {
         #expect(mpfr_ieee754_cbrt(-8.0) == -2.0)
         #expect(mpfr_ieee754_cbrt(-0.0).bitPattern == (-0.0).bitPattern)
 
+        #expect(mpfr_ieee754_rsqrt(4.0) == 0.5)
+        #expect(mpfr_ieee754_rsqrt(0.0) == .infinity)
+        #expect(mpfr_ieee754_rsqrt(-0.0) == -.infinity)
+        #expect(mpfr_ieee754_rsqrt(-1.0).isNaN)
+        #expect(mpfr_ieee754_rsqrt(.infinity).bitPattern == (0.0).bitPattern)
+
         #expect(mpfr_ieee754_sinh(-0.0).bitPattern == (-0.0).bitPattern)
         #expect(mpfr_ieee754_cosh(0.0) == 1.0)
         #expect(mpfr_ieee754_tanh(.infinity) == 1.0)

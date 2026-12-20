@@ -1,4 +1,4 @@
-// MARK: - Scalar Double Overloads (42 Cataloged Operations)
+// MARK: - Scalar Double Overloads (43 Cataloged Operations)
 
 extension SIMDMath {
     // MARK: Unary
@@ -134,6 +134,13 @@ extension SIMDMath {
     @inline(__always)
     public static func cbrt(_ x: Double) -> Double {
         cbrt(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `rsqrt(x) = 1 / sqrt(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func rsqrt(_ x: Double) -> Double {
+        1.0 / x.squareRoot()
     }
 
     /// Evaluates `sign(x)` on scalar `Double`.

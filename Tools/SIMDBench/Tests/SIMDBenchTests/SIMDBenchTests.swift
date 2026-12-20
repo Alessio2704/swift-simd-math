@@ -2,10 +2,10 @@ import SIMDBenchCore
 import SwiftSIMDMathTestSupport
 import Testing
 
-@Suite("SIMDBench Coverage, 42-Op Baseline Parity & Fault Injection")
+@Suite("SIMDBench Coverage, 43-Op Baseline Parity & Fault Injection")
 struct SIMDBenchTests {
     @Test(
-        "All 42 operations pass baseline ULP and accumulator parity",
+        "All 43 operations pass baseline ULP and accumulator parity",
         arguments: SIMDOperation.allCases
     )
     func verifyOperationParity(op: SIMDOperation) {
@@ -164,6 +164,9 @@ struct SIMDBenchTests {
         #expect(
             !SIMDBenchParity.isLowHeadroom(
                 lowHeadroomOutcome, operation: .ternary(.smoothstep), minRatio: 0.90, warnRatio: 1.10))
+        #expect(
+            !SIMDBenchParity.isLowHeadroom(
+                lowHeadroomOutcome, operation: .unary(.rsqrt), minRatio: 0.90, warnRatio: 1.10))
 
         let healthyOutcome = SIMDBenchmarkOutcome(
             label: "healthy",
@@ -201,6 +204,7 @@ extension SIMDBenchTests {
                 == 0.75
         )
         #expect(SIMDBenchParity.effectiveMinRatio(for: .unary(.abs), minRatio: 0.90, trivialMinRatio: 0.75) == 0.75)
+        #expect(SIMDBenchParity.effectiveMinRatio(for: .unary(.rsqrt), minRatio: 0.90, trivialMinRatio: 0.75) == 0.75)
         #expect(SIMDBenchParity.effectiveMinRatio(for: .ternary(.clamp), minRatio: 0.50, trivialMinRatio: 0.75) == 0.50)
         #expect(SIMDBenchParity.effectiveMinRatio(for: .unary(.lgamma), minRatio: 0.90, trivialMinRatio: 0.75) == 0.90)
         #expect(SIMDBenchParity.effectiveMinRatio(for: .binary(.pow), minRatio: 0.90, trivialMinRatio: 0.75) == 0.90)

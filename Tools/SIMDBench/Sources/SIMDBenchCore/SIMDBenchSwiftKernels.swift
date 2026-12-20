@@ -140,6 +140,12 @@ enum SwiftBenchCbrt: SIMDBenchUnaryKernel {
     @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.cbrt(x) }
 }
 
+enum SwiftBenchRsqrt: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.rsqrt(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.rsqrt(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.rsqrt(x) }
+}
+
 enum SwiftBenchSign: SIMDBenchUnaryKernel {
     @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.sign(x) }
     @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.sign(x) }

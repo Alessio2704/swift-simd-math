@@ -63,6 +63,7 @@ extension SIMDBenchRunner {
         case .tanpi: makeBaseline(bridgeLoop: bench_baseline_buf_tanpi)
         case .abs: makeBaseline(bridgeLoop: bench_baseline_buf_abs)
         case .cbrt: makeBaseline(bridgeLoop: bench_baseline_buf_cbrt)
+        case .rsqrt: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_rsqrt)
         case .sign: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_sign)
         case .fract: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_fract)
         case .sinh: makeBaseline(bridgeLoop: bench_baseline_buf_sinh)

@@ -70,6 +70,17 @@ DEFINE_MPFR_UNARY(acos, mpfr_acos)
 DEFINE_MPFR_UNARY(atan, mpfr_atan)
 
 DEFINE_MPFR_UNARY(cbrt, mpfr_cbrt)
+
+double mpfr_ieee754_rsqrt(double x) {
+    // IEEE 754-2019 §9.2.1 requires rsqrt(-0.0) == -Inf; MPFR 4.2.2 mpfr_rec_sqrt(-0.0) returns +Inf.
+    if (x == 0.0) {
+        return 1.0 / x;
+    }
+    ensure_ieee754_tls();
+    mpfr_set_d(tls_x, x, MPFR_RNDN);
+    int t = mpfr_rec_sqrt(tls_r, tls_x, MPFR_RNDN);
+    return finish_ieee754(t);
+}
 DEFINE_MPFR_UNARY(sinh, mpfr_sinh)
 DEFINE_MPFR_UNARY(cosh, mpfr_cosh)
 DEFINE_MPFR_UNARY(tanh, mpfr_tanh)

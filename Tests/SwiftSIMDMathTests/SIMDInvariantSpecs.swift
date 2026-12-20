@@ -88,6 +88,7 @@ extension SIMDUnaryOperation {
         case .tanpi: Self.piTrigInvariant(parity: .odd)
         case .abs: Self.absInvariant
         case .cbrt: Self.cbrtInvariant
+        case .rsqrt: Self.rsqrtInvariant
         case .sign: Self.signInvariant
         case .fract: Self.fractInvariant
         case .sinh: Self.sinhInvariant
@@ -315,6 +316,25 @@ extension SIMDUnaryOperation {
             if v.isFinite {
                 xs.append(v)
                 xs.append(-v)
+            }
+        }
+        return xs
+    }
+
+    private static let rsqrtInvariant = UnaryInvariantSpec(
+        monotonicity: .nonIncreasing,
+        parity: nil
+    ) {
+        var rng = DeterministicSplitMix64(seed: 0x2502_2026)
+        var xs: [Double] = [
+            Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.25, 0.5,
+            1.0.nextDown, 1.0, 1.0.nextUp, 2.0, 4.0, 9.0, 16.0, 0x1.0p500, Double.greatestFiniteMagnitude
+        ]
+        xs.reserveCapacity(3000)
+        for exp in stride(from: -1074, through: 1023, by: 2) {
+            let v = scalbn(1.0 + rng.nextUnitDouble(), exp)
+            if v.isFinite, v > 0.0 {
+                xs.append(v)
             }
         }
         return xs

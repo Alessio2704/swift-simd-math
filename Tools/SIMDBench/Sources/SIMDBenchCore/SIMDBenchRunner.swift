@@ -441,6 +441,7 @@ extension SIMDBenchRunner {
         case .tanpi: run(SwiftBenchTanpi.self)
         case .abs: run(SwiftBenchAbs.self)
         case .cbrt: run(SwiftBenchCbrt.self)
+        case .rsqrt: run(SwiftBenchRsqrt.self)
         case .sign: run(SwiftBenchSign.self)
         case .fract: run(SwiftBenchFract.self)
         case .sinh: run(SwiftBenchSinh.self)

@@ -3,7 +3,9 @@
 /// Single-source-of-truth hardware complexity classification for every cataloged operation.
 ///
 /// - `.hardwareTrivial`: lowers directly to a handful of native hardware/NEON instructions,
-///   where `~1.00x` parity against vendor intrinsics is the physical ceiling.
+///   where `~1.00x` parity against vendor intrinsics is the physical ceiling and microbenchmark
+///   jitter dominates ratios. Orthogonal to `maxULP` (numerical accuracy is enforced by each
+///   operation's spec contract, not by hardware complexity).
 /// - `.algorithmic`: non-trivial mathematical kernel (transcendental, polynomial, table-driven,
 ///   or iterative), where `SIMDBench` flags low headroom (`< 1.10x`) as `[WARN]`.
 public enum SIMDHardwareComplexity: Sendable, Equatable {

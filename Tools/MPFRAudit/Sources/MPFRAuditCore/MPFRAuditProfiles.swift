@@ -53,6 +53,7 @@ extension SIMDUnaryOperation {
         case .tanpi: Self.tanpiProfile
         case .abs: Self.absProfile
         case .cbrt: Self.cbrtProfile
+        case .rsqrt: Self.rsqrtProfile
         case .sign: Self.signProfile
         case .fract: Self.fractProfile
         case .sinh: Self.sinhProfile
@@ -313,6 +314,18 @@ extension SIMDUnaryOperation {
             )
         },
         goldenAnchors: Self.cbrt.spec.criticalAnchors
+    )
+
+    private static let rsqrtProfile = MPFRUnaryAuditProfile(
+        maxULP: Self.rsqrt.spec.maxULP,
+        referenceEvaluator: { mpfr_ieee754_rsqrt($0) },
+        sampleGenerator: { count in
+            MPFRDomainSamplers.stratifiedExponents(
+                seed: 0xE02A, count: count, minExp: -1074, maxExp: 1023, signed: false,
+                anchors: Self.rsqrt.spec.criticalAnchors
+            )
+        },
+        goldenAnchors: Self.rsqrt.spec.criticalAnchors
     )
 
     private static let signProfile = MPFRUnaryAuditProfile(

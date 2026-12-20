@@ -27,6 +27,7 @@ extension SIMDUnaryOperation {
         case .tanpi: Self.tanpiGoldenVectors
         case .abs: Self.absGoldenVectors
         case .cbrt: Self.cbrtGoldenVectors
+        case .rsqrt: Self.rsqrtGoldenVectors
         case .sign: Self.signGoldenVectors
         case .fract: Self.fractGoldenVectors
         case .sinh: Self.sinhGoldenVectors
@@ -1049,6 +1050,45 @@ extension SIMDUnaryOperation {
             inputBits: 0x82BF_7CF5_243B_89E7, expectedBits: 0xAB89_4323_825E_0E27, maxULP: 1, label: "worst-6"),
         UnaryGoldenVector(
             inputBits: 0x8479_26C5_9E25_A9E2, expectedBits: 0xAC1D_881A_0F7C_D74D, maxULP: 1, label: "worst-7")
+    ]
+
+    private static let rsqrtGoldenVectors: [UnaryGoldenVector] = [
+        UnaryGoldenVector(
+            inputBits: 0x0000_0000_0000_0001, expectedBits: 0x6180_0000_0000_0000, maxULP: 1, label: "anchor-0"),
+        UnaryGoldenVector(
+            inputBits: 0x0010_0000_0000_0000, expectedBits: 0x5FE0_0000_0000_0000, maxULP: 1, label: "anchor-1"),
+        UnaryGoldenVector(
+            inputBits: 0x3FD0_0000_0000_0000, expectedBits: 0x4000_0000_0000_0000, maxULP: 1, label: "anchor-2"),
+        UnaryGoldenVector(
+            inputBits: 0x3FE0_0000_0000_0000, expectedBits: 0x3FF6_A09E_667F_3BCD, maxULP: 1, label: "anchor-3"),
+        UnaryGoldenVector(
+            inputBits: 0x3FEF_FFFF_FFFF_FFFF, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 1, label: "anchor-4"),
+        UnaryGoldenVector(
+            inputBits: 0x3FF0_0000_0000_0000, expectedBits: 0x3FF0_0000_0000_0000, maxULP: 1, label: "anchor-5"),
+        UnaryGoldenVector(
+            inputBits: 0x3FF0_0000_0000_0001, expectedBits: 0x3FEF_FFFF_FFFF_FFFF, maxULP: 1, label: "anchor-6"),
+        UnaryGoldenVector(
+            inputBits: 0x4000_0000_0000_0000, expectedBits: 0x3FE6_A09E_667F_3BCD, maxULP: 1, label: "anchor-7"),
+        UnaryGoldenVector(
+            inputBits: 0x4010_0000_0000_0000, expectedBits: 0x3FE0_0000_0000_0000, maxULP: 1, label: "anchor-8"),
+        UnaryGoldenVector(
+            inputBits: 0x4022_0000_0000_0000, expectedBits: 0x3FD5_5555_5555_5555, maxULP: 1, label: "anchor-9"),
+        UnaryGoldenVector(
+            inputBits: 0x4030_0000_0000_0000, expectedBits: 0x3FD0_0000_0000_0000, maxULP: 1, label: "anchor-10"),
+        UnaryGoldenVector(
+            inputBits: 0x5F30_0000_0000_0000, expectedBits: 0x3050_0000_0000_0000, maxULP: 1, label: "anchor-11"),
+        UnaryGoldenVector(
+            inputBits: 0x7FEF_FFFF_FFFF_FFFF, expectedBits: 0x1FF0_0000_0000_0000, maxULP: 1, label: "anchor-12"),
+        UnaryGoldenVector(
+            inputBits: 0x0000_0000_0000_0002, expectedBits: 0x6176_A09E_667F_3BCD, maxULP: 1, label: "worst-0"),
+        UnaryGoldenVector(
+            inputBits: 0x0048_4349_A44F_B075, expectedBits: 0x5FC2_5FF7_15F1_6981, maxULP: 1, label: "worst-1"),
+        UnaryGoldenVector(
+            inputBits: 0x0084_2D08_0B57_B1B5, expectedBits: 0x5FA4_2670_CC92_2456, maxULP: 1, label: "worst-2"),
+        UnaryGoldenVector(
+            inputBits: 0x00C0_6076_8FD9_6629, expectedBits: 0x5F86_5D97_33B3_4834, maxULP: 1, label: "worst-3"),
+        UnaryGoldenVector(
+            inputBits: 0x5F30_0000_0000_0001, expectedBits: 0x304F_FFFF_FFFF_FFFF, maxULP: 1, label: "worst-4")
     ]
 
     private static let signGoldenVectors: [UnaryGoldenVector] = [

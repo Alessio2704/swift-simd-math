@@ -1,4 +1,4 @@
-// MARK: - SIMD Cube Root & Overflow-Safe Hypotenuse: cbrt, hypot (<= 1 ULP, Pure Swift IEEE-754)
+// MARK: - SIMD Cube Root, Reciprocal Square Root & Hypotenuse: cbrt, rsqrt, hypot (<= 1 ULP, Pure Swift IEEE-754)
 
 /// Degree-6 Minimax initial-guess polynomial for `m^(1/3)` on `m in [0.5, 1.0)`.
 ///
@@ -61,7 +61,7 @@ enum RootHypotConstants {
 }
 
 extension SIMDMath {
-    // MARK: - Public API: cbrt, hypot
+    // MARK: - Public API: cbrt, rsqrt, hypot
 
     /// Evaluates IEEE-754 `cbrt(x)` on `SIMD2<Double>` (`<= 1 ULP`).
     @inlinable
@@ -97,6 +97,27 @@ extension SIMDMath {
     @inline(__always)
     public static func cbrt(_ x: SIMD8<Double>) -> SIMD8<Double> {
         SIMD8<Double>(lowHalf: cbrt(x.lowHalf), highHalf: cbrt(x.highHalf))
+    }
+
+    /// Evaluates IEEE-754 `rsqrt(x) = 1 / sqrt(x)` on `SIMD2<Double>` (`<= 1 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func rsqrt(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        SIMD2<Double>(repeating: 1.0) / x.squareRoot()
+    }
+
+    /// Evaluates IEEE-754 `rsqrt(x) = 1 / sqrt(x)` on `SIMD4<Double>` (`<= 1 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func rsqrt(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(lowHalf: rsqrt(x.lowHalf), highHalf: rsqrt(x.highHalf))
+    }
+
+    /// Evaluates IEEE-754 `rsqrt(x) = 1 / sqrt(x)` on `SIMD8<Double>` (`<= 1 ULP`).
+    @inlinable
+    @inline(__always)
+    public static func rsqrt(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(lowHalf: rsqrt(x.lowHalf), highHalf: rsqrt(x.highHalf))
     }
 
     /// Evaluates overflow/underflow-safe IEEE-754 `hypot(x, y)` on `SIMD2<Double>` (`<= 1 ULP`).

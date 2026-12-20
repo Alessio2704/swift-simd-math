@@ -194,6 +194,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
     case tanpi
     case abs
     case cbrt
+    case rsqrt
     case sign
     case fract
     case sinh
@@ -229,6 +230,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .tanpi: SIMDMath.tanpi(x)
         case .abs: SIMDMath.abs(x)
         case .cbrt: SIMDMath.cbrt(x)
+        case .rsqrt: SIMDMath.rsqrt(x)
         case .sign: SIMDMath.sign(x)
         case .fract: SIMDMath.fract(x)
         case .sinh: SIMDMath.sinh(x)
@@ -266,6 +268,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .tanpi: SIMDMath.tanpi(x)
         case .abs: SIMDMath.abs(x)
         case .cbrt: SIMDMath.cbrt(x)
+        case .rsqrt: SIMDMath.rsqrt(x)
         case .sign: SIMDMath.sign(x)
         case .fract: SIMDMath.fract(x)
         case .sinh: SIMDMath.sinh(x)
@@ -303,6 +306,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .tanpi: SIMDMath.tanpi(x)
         case .abs: SIMDMath.abs(x)
         case .cbrt: SIMDMath.cbrt(x)
+        case .rsqrt: SIMDMath.rsqrt(x)
         case .sign: SIMDMath.sign(x)
         case .fract: SIMDMath.fract(x)
         case .sinh: SIMDMath.sinh(x)
@@ -471,6 +475,7 @@ extension SIMDUnaryOperation {
         case .tanpi: SIMDMath.tanpi(x)
         case .abs: SIMDMath.abs(x)
         case .cbrt: SIMDMath.cbrt(x)
+        case .rsqrt: SIMDMath.rsqrt(x)
         case .sign: SIMDMath.sign(x)
         case .fract: SIMDMath.fract(x)
         case .sinh: SIMDMath.sinh(x)

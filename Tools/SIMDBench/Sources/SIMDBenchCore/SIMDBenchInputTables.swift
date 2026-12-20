@@ -319,7 +319,7 @@ extension SIMDBenchInputTables {
         case .exp, .expm1: Self.expColdTable
         case .exp2: Self.exp2Table
         case .exp10: Self.exp10Table
-        case .log, .log2, .log10: Self.positiveRealTable
+        case .log, .log2, .log10, .rsqrt: Self.positiveRealTable
         case .log1p, .asin, .acos, .atanh: Self.openUnitSignedTable
         case .sin, .cos, .tan: Self.trigPoleSafeTable
         case .sinpi, .cospi, .tanpi: Self.piTrigPoleSafeTable
@@ -377,7 +377,7 @@ extension SIMDBenchInputTables {
             case .exp, .exp2, .exp10, .expm1, .atan, .abs, .cbrt, .sign, .fract, .sinh, .cosh, .tanh, .asinh:
                 Self.boundedSignedSeed
 
-            case .log, .log2, .log10: Self.positiveRealSeed
+            case .log, .log2, .log10, .rsqrt: Self.positiveRealSeed
             case .log1p, .asin, .acos, .atanh: Self.openUnitSignedSeed
             case .sin, .cos, .tan, .sinpi, .cospi, .tanpi: Self.trigPoleSafeSeed
             case .acosh: Self.aboveOneSeed

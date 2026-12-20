@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-// MARK: - Ring-Buffer Unary (31)
+// MARK: - Ring-Buffer Unary (32)
 
 void bench_baseline_buf_exp(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_exp2(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
@@ -28,6 +28,7 @@ void bench_baseline_buf_cospi(int64_t lanes, int64_t iters, int64_t mask, const 
 void bench_baseline_buf_tanpi(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_abs(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_cbrt(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
+void bench_baseline_buf_rsqrt(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_sign(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_fract(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);
 void bench_baseline_buf_sinh(int64_t lanes, int64_t iters, int64_t mask, const double *table, double *outV);

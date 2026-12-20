@@ -27,6 +27,7 @@ double mpfr_ieee754_cospi(double x);
 double mpfr_ieee754_tanpi(double x);
 
 double mpfr_ieee754_cbrt(double x);
+double mpfr_ieee754_rsqrt(double x);
 double mpfr_ieee754_sinh(double x);
 double mpfr_ieee754_cosh(double x);
 double mpfr_ieee754_tanh(double x);
