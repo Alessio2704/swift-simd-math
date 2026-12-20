@@ -174,8 +174,7 @@ extension SIMDMath {
 
         let u = m * uScale
         let y = poly * yScale
-        let y2 = y * y
-        let y2Err = (-y2).addingProduct(y, y)
+        let (y2, y2Err) = twoProd(y, y)
         let y3 = y * y2
         let residual = u.addingProduct(-y, y2).addingProduct(-y, y2Err)
         let refined = y.addingProduct(y, residual / u.addingProduct(SIMD2<Double>(repeating: 2.0), y3))

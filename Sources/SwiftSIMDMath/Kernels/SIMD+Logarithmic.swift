@@ -225,8 +225,8 @@ extension SIMDMath {
 
         let r = SIMD2<Double>(repeating: -1.0).addingProduct(z, invC)
         let poly = logGalPoly(r)
-        let hi = logC + r
-        let lo = ((logC - hi) + r) + poly
+        let (hi, hiErr) = fastTwoSum(logC, r)
+        let lo = hiErr + poly
         return LogGalReduced(k: k, hi: hi, lo: lo)
     }
 
@@ -370,11 +370,7 @@ extension SIMDMath {
     @inline(__always)
     static func log1pFast(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let one = SIMD2<Double>(repeating: 1.0)
-        let u = one + x
-        let large = x .>= one
-        let cSmall = x - (u - one)
-        let cLarge = one - (u - x)
-        let c = cSmall.replacing(with: cLarge, where: large)
+        let (u, c) = twoSum(one, x)
 
         // When u == 1.0 (|x| <= 2^-54, including -0.0 and subnormals), log1p(x) == x bit-exact.
         // When u == +inf (x near greatestFiniteMagnitude), evaluate log(x) directly.

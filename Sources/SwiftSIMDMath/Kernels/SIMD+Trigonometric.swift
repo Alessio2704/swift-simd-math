@@ -547,11 +547,9 @@ extension SIMDMath {
 
         let hpHi = MathConstants.halfPiHi
         let hpLo = MathConstants.halfPiLo
-        let prodHi = fHi * hpHi
-        let prodLo = (-prodHi).addingProduct(fHi, hpHi).addingProduct(fHi, hpLo).addingProduct(fLo, hpHi)
-        let rHi = prodHi + prodLo
-        let rLo = (prodHi - rHi) + prodLo
-        return (rHi, rLo)
+        let (prodHi, prodErr) = twoProd(fHi, hpHi)
+        let prodLo = prodErr.addingProduct(fHi, hpLo).addingProduct(fLo, hpHi)
+        return fastTwoSum(prodHi, prodLo)
     }
 
     /// Evaluates IEEE-754 `tan(x)` on `SIMD2<Double>` (`<= 2 ULP`).

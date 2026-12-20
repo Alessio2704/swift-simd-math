@@ -290,13 +290,11 @@ extension SIMDMath {
         let p23 = c2.addingProduct(t, c3)
         let p45 = c4.addingProduct(t, c5)
         let qTail = c0Lo + t2 * p23.addingProduct(t2, p45.addingProduct(t2, c6))
-        let p1 = t * c1
-        let p1Err = (-p1).addingProduct(t, c1)
-        let qHi = c0 + p1
-        let vq = qHi - c0
-        let qLo = ((c0 - (qHi - vq)) + (p1 - vq)) + p1Err + qTail
-        let valHi = s * qHi
-        let valLo = (-valHi).addingProduct(s, qHi).addingProduct(s, qLo)
+        let (p1, p1Err) = twoProd(t, c1)
+        let (qHi, qSumErr) = twoSum(c0, p1)
+        let qLo = qSumErr + p1Err + qTail
+        let (valHi, valErr) = twoProd(s, qHi)
+        let valLo = valErr.addingProduct(s, qLo)
         return (valHi, valLo, isLt15)
     }
 
@@ -309,17 +307,14 @@ extension SIMDMath {
         logTable: UnsafePointer<LogTableEntry>
     ) -> SIMD2<Double> {
         let (valHi, valLo, isLt15) = lgammaSmallCore(x, lgammaTable: lgammaTable)
-        var result = valHi + valLo
+        let (valS, valE) = fastTwoSum(valHi, valLo)
+        var result = valS
         if any(isLt15) {
             let isR0 = x .< SIMD2<Double>(repeating: 0.5)
-            let valS = result
-            let valE = (valHi - valS) + valLo
             let logArg = x.replacing(with: x.addingProduct(x, x), where: isR0)
             let safeArg = logArg.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isLt15)
             let (lnHi, lnLo) = mantissaLogGalHiLo(safeArg, table: logTable)
-            let dHi = valS - lnHi
-            let vd = dHi - valS
-            let dErr = (valS - (dHi - vd)) - (lnHi + vd)
+            let (dHi, dErr) = twoDiff(valS, lnHi)
             result = result.replacing(with: dHi + (dErr + valE - lnLo), where: isLt15)
         }
         return result
@@ -341,13 +336,9 @@ extension SIMDMath {
         let ln2Lo = SIMD2<Double>(repeating: MathConstants.ln2SplitLo)
         let eHi = reduced.k * ln2Hi
         let lnTail = reduced.lo.addingProduct(reduced.k, ln2Lo)
-        let s0 = eHi + reduced.hi
-        let v0 = s0 - eHi
-        let e0 = (eHi - (s0 - v0)) + (reduced.hi - v0)
+        let (s0, e0) = twoSum(eHi, reduced.hi)
         let loSum = e0 + lnTail
-        let lnHi = s0 + loSum
-        let lnLo = (s0 - lnHi) + loSum
-        return (lnHi, lnLo)
+        return fastTwoSum(s0, loSum)
     }
 
     /// Evaluates double-double `lgamma(x)` for `x >= 8.0` via Stirling's series on `SIMD2<Double>`.
@@ -361,16 +352,13 @@ extension SIMDMath {
         let rem = stirlingPoly(invX * invX) * invX
         let (lnHi, lnLo) = mantissaLogGalHiLo(x, table: table)
         let h = x - SIMD2<Double>(repeating: 0.5)
-        let pHi = h * lnHi
-        let pLo = (-pHi).addingProduct(h, lnHi).addingProduct(h, lnLo)
-        let sHi = pHi - x
-        let v = sHi - pHi
-        let sErr = (pHi - (sHi - v)) - (x + v)
+        let (pHi, pErr) = twoProd(h, lnHi)
+        let pLo = pErr.addingProduct(h, lnLo)
+        let (sHi, sErr) = twoDiff(pHi, x)
         let halfLn2PiHi = SIMD2<Double>(repeating: MathConstants.halfLn2PiHi)
         let halfLn2PiLo = SIMD2<Double>(repeating: MathConstants.halfLn2PiLo)
         let loAll = sErr + pLo + (halfLn2PiHi + rem) + halfLn2PiLo
-        let hi = sHi + loAll
-        return (hi, (sHi - hi) + loAll)
+        return fastTwoSum(sHi, loAll)
     }
 
     /// Vectorized `tgamma(x)` for `x in [0.5, 171.624]`.
@@ -408,17 +396,16 @@ extension SIMDMath {
             let geTwo = u .>= SIMD2<Double>(repeating: 2.0)
             if !any(geTwo) { break }
             let nextU = u - one
-            let prod = multHi * nextU
-            let err = (-prod).addingProduct(multHi, nextU).addingProduct(multLo, nextU)
-            let nextHi = prod + err
-            let nextLo = (prod - nextHi) + err
+            let (prod, prodErr) = twoProd(multHi, nextU)
+            let err = prodErr.addingProduct(multLo, nextU)
+            let (nextHi, nextLo) = fastTwoSum(prod, err)
             multHi = multHi.replacing(with: nextHi, where: geTwo)
             multLo = multLo.replacing(with: nextLo, where: geTwo)
             u = u.replacing(with: nextU, where: geTwo)
         }
         let (invGHi, invGLo) = rgamma12PolyHiLo(u - SIMD2<Double>(repeating: GammaConstants.smallPolyCenter))
-        let denHi = denom * invGHi
-        let denLo = (-denHi).addingProduct(denom, invGHi).addingProduct(denom, invGLo)
+        let (denHi, denErr) = twoProd(denom, invGHi)
+        let denLo = denErr.addingProduct(denom, invGLo)
         let invDen = one / denHi
         let q = multHi * invDen
         return q + (multHi.addingProduct(-q, denHi) + multLo.addingProduct(-q, denLo)) * invDen
@@ -432,29 +419,25 @@ extension SIMDMath {
         let uX = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let (lHi, lLo) = log2HiLoTable(bits: uX, logTable: tables.log)
         let h = x - SIMD2<Double>(repeating: 0.5)
-        let pHi = h * lHi
-        let pLo = (-pHi).addingProduct(h, lHi).addingProduct(h, lLo)
+        let (pHi, pErr) = twoProd(h, lHi)
+        let pLo = pErr.addingProduct(h, lLo)
 
         let log2EHi = SIMD2<Double>(repeating: MathConstants.log2EHi)
         let log2ELo = SIMD2<Double>(repeating: MathConstants.log2ELo)
-        let qHi = x * log2EHi
-        let qLo = (-qHi).addingProduct(x, log2EHi).addingProduct(x, log2ELo)
+        let (qHi, qErr) = twoProd(x, log2EHi)
+        let qLo = qErr.addingProduct(x, log2ELo)
 
-        // Exact TwoSum for pHi - qHi
-        let sHi = pHi - qHi
-        let v = sHi - pHi
-        let sErr = (pHi - (sHi - v)) - (qHi + v)
+        // Exact TwoDiff for pHi - qHi
+        let (sHi, sErr) = twoDiff(pHi, qHi)
 
         let invX = SIMD2<Double>(repeating: 1.0) / x
         let remLog2 = (stirlingPoly(invX * invX) * invX) * log2EHi
         let cHi = SIMD2<Double>(repeating: MathConstants.halfLog2TwoPiHi)
         let cLo = SIMD2<Double>(repeating: MathConstants.halfLog2TwoPiLo)
 
-        let eHi = sHi + cHi
-        let eErr = (sHi - eHi) + cHi
+        let (eHi, eErr) = fastTwoSum(sHi, cHi)
         let loAll = eErr + sErr + (pLo - qLo) + cLo + remLog2
-        let finalHi = eHi + loAll
-        return (finalHi, (eHi - finalHi) + loAll)
+        return fastTwoSum(eHi, loAll)
     }
 
     /// Evaluates `tgamma(x)` on `[8.0, 171.624]` via ~70-bit double-double log2 Stirling + `exp2TableFast`.
@@ -571,15 +554,9 @@ extension SIMDMath {
         let (lnXHi, lnXLo) = mantissaLogGalHiLo(SIMD2<Double>(repeating: absX), table: logTable)
         let lnPiHi = MathConstants.lnPiHi
         let lnPiLo = MathConstants.lnPiLo
-        let aHi = lnPiHi - lnSinHi[0]
-        let v1 = aHi - lnPiHi
-        let aErr = (lnPiHi - (aHi - v1)) - (lnSinHi[0] + v1)
-        let dHi = aHi - lgHi[0]
-        let v2 = dHi - aHi
-        let dErr = (aHi - (dHi - v2)) - (lgHi[0] + v2)
-        let eHi = dHi - lnXHi[0]
-        let v3 = eHi - dHi
-        let eErr = (dHi - (eHi - v3)) - (lnXHi[0] + v3)
+        let (aHi, aErr) = twoDiff(lnPiHi, lnSinHi[0])
+        let (dHi, dErr) = twoDiff(aHi, lgHi[0])
+        let (eHi, eErr) = twoDiff(dHi, lnXHi[0])
         let lnSinLo = lnSinLoBase[0] + sinLo / sinHi
         return eHi + (eErr + dErr + aErr + lnPiLo - lnSinLo - lgLo[0] - lnXLo[0])
     }
@@ -594,8 +571,8 @@ extension SIMDMath {
         if x >= 0.5 { return tgammaPositiveFast(SIMD2<Double>(repeating: x))[0] }
         if x > 0.0 {
             let (invGHi, invGLo) = rgamma12PolyHiLo(SIMD2<Double>(repeating: x - 0.5))
-            let denHi = x * invGHi[0]
-            let denLo = (-denHi).addingProduct(x, invGHi[0]) + x * invGLo[0]
+            let (denHi, denErr) = twoProd(x, invGHi[0])
+            let denLo = denErr + x * invGLo[0]
             let q = 1.0 / denHi
             return q + ((1.0).addingProduct(-q, denHi) - q * denLo) / denHi
         }
@@ -613,10 +590,9 @@ extension SIMDMath {
         } else {
             let tables = powerTables
             let (sinHi, sinLo) = sinPiScalarHiLo(frac)
-            let d0 = sinHi * absX
-            let dErr = (-d0).addingProduct(sinHi, absX) + sinLo * absX
-            let denHi = d0 + dErr
-            let denLo = (d0 - denHi) + dErr
+            let (d0, d0Err) = twoProd(sinHi, absX)
+            let dErr = d0Err + sinLo * absX
+            let (denHi, denLo) = fastTwoSum(d0, dErr)
             let piHi = MathConstants.piHi
             let piLo = MathConstants.piLo
             let rHi = piHi / denHi
@@ -627,12 +603,9 @@ extension SIMDMath {
             )
             let lrLo = lrLoBase[0] + (rLo / rHi) * MathConstants.log2EHi
             let (lgHi, lgLo) = tgammaStirlingLog2HiLo(SIMD2<Double>(repeating: absX))
-            let diffHi = lrHi[0] - lgHi[0]
-            let v = diffHi - lrHi[0]
-            let diffErr = (lrHi[0] - (diffHi - v)) - (lgHi[0] + v)
+            let (diffHi, diffErr) = twoDiff(lrHi[0], lgHi[0])
             let loAll = diffErr + lrLo - lgLo[0]
-            let eHi = diffHi + loAll
-            let eLo = (diffHi - eHi) + loAll
+            let (eHi, eLo) = fastTwoSum(diffHi, loAll)
             if eHi < GammaConstants.exp2UnderflowLimit {
                 mag = 0.0
             } else if eHi > GammaConstants.exp2OverflowLimit {
@@ -674,12 +647,9 @@ extension SIMDMath {
         let c3Hi = SinPiHalfPoly.c3
         let c3Lo = SinPiHalfPoly.c3Lo
 
-        let sHi = f * piHi
-        let sErr = (-sHi).addingProduct(f, piHi)
-        let t3Hi = f3 * c3Hi
-        let t3Err = (-t3Hi).addingProduct(f3, c3Hi)
-        let sumHi = sHi + t3Hi
-        let sumErr = (sHi - sumHi) + t3Hi
+        let (sHi, sErr) = twoProd(f, piHi)
+        let (t3Hi, t3Err) = twoProd(f3, c3Hi)
+        let (sumHi, sumErr) = fastTwoSum(sHi, t3Hi)
 
         let r01 = SinPiHalfPoly.c5.addingProduct(f2, SinPiHalfPoly.c7)
         let r23 = SinPiHalfPoly.c9.addingProduct(f2, SinPiHalfPoly.c11)
@@ -688,8 +658,7 @@ extension SIMDMath {
             .addingProduct(f4, SinPiHalfPoly.c17)
         let remPoly = r01.addingProduct(f4, r23).addingProduct(f4 * f4, r46)
         let lo0 = (sErr + t3Err + sumErr).addingProduct(f, piLo).addingProduct(f3, c3Lo.addingProduct(f2, remPoly))
-        let hi = sumHi + lo0
-        return (hi, (sumHi - hi) + lo0)
+        return fastTwoSum(sumHi, lo0)
     }
 
     /// High-accuracy scalar `Gamma(a)` for `a in [0.5, 170]` returning a compensated `(hi, lo)` pair.
@@ -707,18 +676,16 @@ extension SIMDMath {
         var multLo = 0.0
         while u >= 2.0 {
             u -= 1.0
-            let p = multHi * u
-            let err = (-p).addingProduct(multHi, u) + multLo * u
-            multHi = p + err
-            multLo = (p - multHi) + err
+            let (p, pErr) = twoProd(multHi, u)
+            let err = pErr + multLo * u
+            (multHi, multLo) = fastTwoSum(p, err)
         }
         let (invGHi, invGLo) = rgamma12PolyHiLo(SIMD2<Double>(repeating: u - GammaConstants.smallPolyCenter))
-        let denHi = denom * invGHi[0]
-        let denLo = (-denHi).addingProduct(denom, invGHi[0]) + denom * invGLo[0]
+        let (denHi, denErr) = twoProd(denom, invGHi[0])
+        let denLo = denErr + denom * invGLo[0]
         let qHi = multHi / denHi
         let qLo = (multHi.addingProduct(-qHi, denHi) + multLo.addingProduct(-qHi, denLo)) / denHi
-        let hi = qHi + qLo
-        return (hi, (qHi - hi) + qLo)
+        return fastTwoSum(qHi, qLo)
     }
 
     /// Evaluates Stirling remainder `x * R(x)` on `w = 1/x^2 in [0, 1/64]` (`x >= 8`).
@@ -767,8 +734,7 @@ extension SIMDMath {
             .addingProduct(t4, p45.addingProduct(t2, p67))
             .addingProduct(t2, p23)
             .addingProduct(t, c1)
-        let s = c0 + rest
-        return (s, (c0 - s) + rest)
+        return fastTwoSum(c0, rest)
     }
 
     /// Pure-scalar double-double `ln(x)` for positive normal `x` via the 128-entry Gal LUT.
@@ -784,18 +750,15 @@ extension SIMDMath {
         let e = table[Int(truncatingIfNeeded: (uOff &>> LogConstants.galIndexShift) & LogConstants.galIndexMask)]
         let r = (-1.0).addingProduct(z, e.invC)
         let poly = logGalPoly(SIMD2<Double>(repeating: r))[0]
-        let hi0 = e.logC + r
-        let lo0 = ((e.logC - hi0) + r) + poly
+        let (hi0, hi0Err) = fastTwoSum(e.logC, r)
+        let lo0 = hi0Err + poly
         let ln2Hi = MathConstants.ln2SplitHi
         let ln2Lo = MathConstants.ln2SplitLo
         let eHi = k * ln2Hi
         let lnTail = lo0.addingProduct(k, ln2Lo)
-        let s0 = eHi + hi0
-        let v0 = s0 - eHi
-        let e0 = (eHi - (s0 - v0)) + (hi0 - v0)
+        let (s0, e0) = twoSum(eHi, hi0)
         let loSum = e0 + lnTail
-        let lnHi = s0 + loSum
-        return (lnHi, (s0 - lnHi) + loSum)
+        return fastTwoSum(s0, loSum)
     }
 
     /// Evaluates scalar `sin(pi * f)` for `f in [0, 0.5]` using an FMA-fused Estrin polynomial.
@@ -825,13 +788,11 @@ extension SIMDMath {
         let p23 = e.c2.addingProduct(t, e.c3)
         let p45 = e.c4.addingProduct(t, e.c5)
         let qTail = e.c0Lo + t2 * p23.addingProduct(t2, p45.addingProduct(t2, e.c6))
-        let p1 = t * e.c1
-        let p1Err = (-p1).addingProduct(t, e.c1)
-        let qHi = e.c0Hi + p1
-        let vq = qHi - e.c0Hi
-        let qLo = ((e.c0Hi - (qHi - vq)) + (p1 - vq)) + p1Err + qTail
-        let valHi = s * qHi
-        let valLo = (-valHi).addingProduct(s, qHi).addingProduct(s, qLo)
+        let (p1, p1Err) = twoProd(t, e.c1)
+        let (qHi, qSumErr) = twoSum(e.c0Hi, p1)
+        let qLo = qSumErr + p1Err + qTail
+        let (valHi, valErr) = twoProd(s, qHi)
+        let valLo = valErr.addingProduct(s, qLo)
         return (valHi, valLo, isLt15)
     }
 
@@ -843,16 +804,13 @@ extension SIMDMath {
         logTable: UnsafePointer<LogTableEntry>
     ) -> Double {
         let (valHi, valLo, isLt15) = lgammaSmallCoreScalar(x, lgammaTable: lgammaTable)
-        let valS = valHi + valLo
+        let (valS, valE) = fastTwoSum(valHi, valLo)
         if !isLt15 {
             return valS
         }
-        let valE = (valHi - valS) + valLo
         let logArg = x < 0.5 ? x.addingProduct(x, x) : x
         let (lnHi, lnLo) = mantissaLogGalScalarHiLo(logArg, table: logTable)
-        let dHi = valS - lnHi
-        let vd = dHi - valS
-        let dErr = (valS - (dHi - vd)) - (lnHi + vd)
+        let (dHi, dErr) = twoDiff(valS, lnHi)
         return dHi + (dErr + valE - lnLo)
     }
 
@@ -867,11 +825,9 @@ extension SIMDMath {
         let rem = stirlingPoly(SIMD2<Double>(repeating: w))[0] * invX
         let (lnHi, lnLo) = mantissaLogGalScalarHiLo(x, table: logTable)
         let h = x - 0.5
-        let pHi = h * lnHi
-        let pLo = (-pHi).addingProduct(h, lnHi).addingProduct(h, lnLo)
-        let sHi = pHi - x
-        let v = sHi - pHi
-        let sErr = (pHi - (sHi - v)) - (x + v)
+        let (pHi, pErr) = twoProd(h, lnHi)
+        let pLo = pErr.addingProduct(h, lnLo)
+        let (sHi, sErr) = twoDiff(pHi, x)
         return sHi + (sErr + pLo + (MathConstants.halfLn2PiHi + rem) + MathConstants.halfLn2PiLo)
     }
 
@@ -890,27 +846,17 @@ extension SIMDMath {
         let (lnPHi, lnPLo) = mantissaLogGalScalarHiLo(lnArg, table: logTable)
         let lnPiHi = MathConstants.lnPiHi
         let lnPiLo = MathConstants.lnPiLo
-        let aHi = lnPiHi - lnPHi
-        let v1 = aHi - lnPiHi
-        let aErr = (lnPiHi - (aHi - v1)) - (lnPHi + v1)
-        let valS = valHi + valLo
-        let valE = (valHi - valS) + valLo
-        let dHi = aHi - valS
-        let v2 = dHi - aHi
-        let dErr = (aHi - (dHi - v2)) - (valS + v2)
-        var lo = dErr + aErr + lnPiLo - lnPLo - valE
-        var hi = dHi + lo
+        let (aHi, aErr) = twoDiff(lnPiHi, lnPHi)
+        let (valS, valE) = fastTwoSum(valHi, valLo)
+        let (dHi, dErr) = twoDiff(aHi, valS)
+        let lo = dErr + aErr + lnPiLo - lnPLo - valE
+        let (hi0, remLo) = fastTwoSum(dHi, lo)
         if _slowPath(absX < 0.5) {
             let (ln1Hi, ln1Lo) = mantissaLogGalScalarHiLo(1.0 + absX, table: logTable)
-            let remLo = (dHi - hi) + lo
-            let sHi = hi + ln1Hi
-            let vs = sHi - hi
-            let sErr = (hi - (sHi - vs)) + (ln1Hi - vs)
-            hi = sHi
-            lo = sErr + remLo + ln1Lo
-            hi += lo
+            let (sHi, sErr) = twoSum(hi0, ln1Hi)
+            return sHi + (sErr + remLo + ln1Lo)
         }
-        return hi
+        return hi0
     }
 
     /// Vectorized `lgamma(x)` for negative non-integer lanes in `(-160, -8]` (`frac >= 1e-100`).
@@ -932,12 +878,8 @@ extension SIMDMath {
         let lnSinLo = lnSinLoBase + sinLo / sinHi
         let lnPiHi = SIMD2<Double>(repeating: MathConstants.lnPiHi)
         let lnPiLo = SIMD2<Double>(repeating: MathConstants.lnPiLo)
-        let aHi = lnPiHi - lnSinHi
-        let v1 = aHi - lnPiHi
-        let aErr = (lnPiHi - (aHi - v1)) - (lnSinHi + v1)
-        let dHi = aHi - lgHi
-        let v2 = dHi - aHi
-        let dErr = (aHi - (dHi - v2)) - (lgHi + v2)
+        let (aHi, aErr) = twoDiff(lnPiHi, lnSinHi)
+        let (dHi, dErr) = twoDiff(aHi, lgHi)
         var out = dHi + (dErr + aErr + lnPiLo - lnSinLo - lgLo)
 
         let needsExact =
@@ -975,13 +917,11 @@ extension SIMDMath {
             .addingProduct(f4, SIMD2<Double>(repeating: SinPiHalfPoly.c17))
         let remPoly = r01.addingProduct(f4, r23).addingProduct(f8, r46)
         let piHi = SIMD2<Double>(repeating: MathConstants.piHi)
-        let sHi = f * piHi
-        let sErr = (-sHi).addingProduct(f, piHi)
+        let (sHi, sErr) = twoProd(f, piHi)
         let tail = sErr.addingProduct(f, SIMD2<Double>(repeating: MathConstants.piLo))
             .addingProduct(f * f4, remPoly)
         let mid = tail.addingProduct(f3, SIMD2<Double>(repeating: SinPiHalfPoly.c3))
-        let hi = sHi + mid
-        return (hi, (sHi - hi) + mid)
+        return fastTwoSum(sHi, mid)
     }
 
     /// Fast 2-division reflection ratio `(qHi, corr)` for `absX >= 8.0` where `ln(ratio) ~= ln(qHi) + corr`.
@@ -990,12 +930,11 @@ extension SIMDMath {
         let piLo = MathConstants.piLo
         let (sinHi, sinLo) = sinPiScalarHiLo(frac)
         let (gHi, gLo) = tgammaExactPositiveScalarHiLo(absX)
-        let dHi = sinHi * absX
-        let dLo = (-dHi).addingProduct(sinHi, absX) + sinLo * absX
-        let p0 = dHi * gHi
-        let pErr = (-p0).addingProduct(dHi, gHi) + dHi * gLo + dLo * gHi
-        let prodHi = p0 + pErr
-        let prodLo = (p0 - prodHi) + pErr
+        let (dHi, dErr0) = twoProd(sinHi, absX)
+        let dLo = dErr0 + sinLo * absX
+        let (p0, p0Err) = twoProd(dHi, gHi)
+        let pErr = p0Err + dHi * gLo + dLo * gHi
+        let (prodHi, prodLo) = fastTwoSum(p0, pErr)
         let qHi = piHi / prodHi
         let corr = (piHi.addingProduct(-qHi, prodHi) + piLo.addingProduct(-qHi, prodLo)) * MathConstants.invPi
         return (qHi, corr)
@@ -1017,40 +956,34 @@ extension SIMDMath {
                 multHi = absX
                 while u >= 2.0 {
                     u -= 1.0
-                    let p = multHi * u
-                    let err = (-p).addingProduct(multHi, u) + multLo * u
-                    multHi = p + err
-                    multLo = (p - multHi) + err
+                    let (p, pErr) = twoProd(multHi, u)
+                    let err = pErr + multLo * u
+                    (multHi, multLo) = fastTwoSum(p, err)
                 }
                 t = u - GammaConstants.smallPolyCenter
             }
             let (invGHi, invGLo) = rgamma12PolyHiLo(SIMD2<Double>(repeating: t))
-            let n0 = piHi * invGHi[0]
-            let nErr = (-n0).addingProduct(piHi, invGHi[0]) + piLo * invGHi[0] + piHi * invGLo[0]
-            let numHi = n0 + nErr
-            let numLo = (n0 - numHi) + nErr
+            let (n0, n0Err) = twoProd(piHi, invGHi[0])
+            let nErr = n0Err + piLo * invGHi[0] + piHi * invGLo[0]
+            let (numHi, numLo) = fastTwoSum(n0, nErr)
 
-            let d0 = sinHi * multHi
-            let dErr = (-d0).addingProduct(sinHi, multHi) + sinHi * multLo + sinLo * multHi
-            let denHi = d0 + dErr
-            let denLo = (d0 - denHi) + dErr
+            let (d0, d0Err) = twoProd(sinHi, multHi)
+            let dErr = d0Err + sinHi * multLo + sinLo * multHi
+            let (denHi, denLo) = fastTwoSum(d0, dErr)
 
             let qHi = numHi / denHi
             let qLo = (numHi.addingProduct(-qHi, denHi) + numLo.addingProduct(-qHi, denLo)) / denHi
-            let hi = qHi + qLo
-            return (hi, (qHi - hi) + qLo)
+            return fastTwoSum(qHi, qLo)
         }
 
         let (gHi, gLo) = tgammaExactPositiveScalarHiLo(absX)
-        let dHi = sinHi * absX
-        let dLo = (-dHi).addingProduct(sinHi, absX) + sinLo * absX
-        let p0 = dHi * gHi
-        let pErr = (-p0).addingProduct(dHi, gHi) + dHi * gLo + dLo * gHi
-        let prodHi = p0 + pErr
-        let prodLo = (p0 - prodHi) + pErr
+        let (dHi, dErr0) = twoProd(sinHi, absX)
+        let dLo = dErr0 + sinLo * absX
+        let (p0, p0Err) = twoProd(dHi, gHi)
+        let pErr = p0Err + dHi * gLo + dLo * gHi
+        let (prodHi, prodLo) = fastTwoSum(p0, pErr)
         let qHi = piHi / prodHi
         let qLo = (piHi.addingProduct(-qHi, prodHi) + piLo.addingProduct(-qHi, prodLo)) / prodHi
-        let hi = qHi + qLo
-        return (hi, (qHi - hi) + qLo)
+        return fastTwoSum(qHi, qLo)
     }
 }

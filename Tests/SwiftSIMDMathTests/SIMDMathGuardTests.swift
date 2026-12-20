@@ -52,6 +52,80 @@ struct SIMDMathArchitectureGuardTests {
         }
     }
 
+    @Test("All inline Error-Free Transformations in Sources/SwiftSIMDMath use shared EFT helpers")
+    func verifyNoInlineErrorFreeTransformationsOutsideCore() throws {
+        let root = Self.repositoryRoot()
+        let sourcesDir = root.appendingPathComponent("Sources/SwiftSIMDMath", isDirectory: true)
+        let swiftFiles = SIMDMathCatalogCoverageTests.collectSwiftSourceFiles(in: sourcesDir)
+        #expect(!swiftFiles.isEmpty, "Expected Swift source files in \(sourcesDir.path)")
+
+        let twoProdRegex = try NSRegularExpression(pattern: #"\(-(\w+)\)\.addingProduct\("#)
+        let knuthRegex = try NSRegularExpression(pattern: #"\([\w.\[\]]+\s*-\s*\([\w.\[\]]+\s*-\s*[\w.\[\]]+\)\)"#)
+        let fastTwoSumARegex = try NSRegularExpression(
+            pattern: #"\(([\w.\[\]]+)\s*-\s*([\w.\[\]]+)\)\s*\+\s*([\w.\[\]]+)"#)
+        let fastTwoSumBRegex = try NSRegularExpression(
+            pattern: #"([\w.\[\]]+)\s*-\s*\(([\w.\[\]]+)\s*-\s*([\w.\[\]]+)\)"#)
+        var violations: [String] = []
+
+        for fileURL in swiftFiles where fileURL.lastPathComponent != "SIMD+ErrorFreeTransforms.swift" {
+            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let lines = content.components(separatedBy: "\n")
+            for (index, rawLine) in lines.enumerated() {
+                let code = rawLine.components(separatedBy: "//").first ?? ""
+                let trimmed = code.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty { continue }
+                let fullRange = NSRange(trimmed.startIndex..., in: trimmed)
+                let lookback = lines[max(0, index - 4)..<index].joined(separator: "\n")
+
+                if let match = twoProdRegex.firstMatch(in: trimmed, range: fullRange),
+                    let varRange = Range(match.range(at: 1), in: trimmed)
+                {
+                    let prodVar = String(trimmed[varRange])
+                    let assignRegex = try NSRegularExpression(pattern: #"\b\#(prodVar)\s*=\s*.*\*"#)
+                    let lookRange = NSRange(lookback.startIndex..., in: lookback)
+                    if assignRegex.firstMatch(in: lookback, range: lookRange) != nil {
+                        violations.append("\(fileURL.lastPathComponent):\(index + 1) [twoProd]: \(trimmed)")
+                    }
+                }
+                if knuthRegex.firstMatch(in: trimmed, range: fullRange) != nil {
+                    violations.append("\(fileURL.lastPathComponent):\(index + 1) [twoSum/twoDiff]: \(trimmed)")
+                }
+                if let match = fastTwoSumARegex.firstMatch(in: trimmed, range: fullRange),
+                    let aRange = Range(match.range(at: 1), in: trimmed),
+                    let hiRange = Range(match.range(at: 2), in: trimmed),
+                    let bRange = Range(match.range(at: 3), in: trimmed),
+                    Self.lookbackDefinesSum(
+                        lookback, hi: String(trimmed[hiRange]), a: String(trimmed[aRange]), b: String(trimmed[bRange]))
+                {
+                    violations.append("\(fileURL.lastPathComponent):\(index + 1) [fastTwoSum]: \(trimmed)")
+                }
+                if let match = fastTwoSumBRegex.firstMatch(in: trimmed, range: fullRange),
+                    let bRange = Range(match.range(at: 1), in: trimmed),
+                    let hiRange = Range(match.range(at: 2), in: trimmed),
+                    let aRange = Range(match.range(at: 3), in: trimmed),
+                    Self.lookbackDefinesSum(
+                        lookback, hi: String(trimmed[hiRange]), a: String(trimmed[aRange]), b: String(trimmed[bRange]))
+                {
+                    violations.append("\(fileURL.lastPathComponent):\(index + 1) [fastTwoSum-B]: \(trimmed)")
+                }
+            }
+        }
+
+        #expect(
+            violations.isEmpty,
+            "Found inline EFT patterns outside Core/SIMD+ErrorFreeTransforms.swift:\n\(violations.joined(separator: "\n"))"
+        )
+    }
+
+    private static func lookbackDefinesSum(_ lookback: String, hi: String, a: String, b: String) -> Bool {
+        let escapedHi = NSRegularExpression.escapedPattern(for: hi)
+        let escapedA = NSRegularExpression.escapedPattern(for: a)
+        let escapedB = NSRegularExpression.escapedPattern(for: b)
+        let pattern = #"\b\#(escapedHi)\s*=\s*(\#(escapedA)\s*\+\s*\#(escapedB)|\#(escapedB)\s*\+\s*\#(escapedA))\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        return regex.firstMatch(in: lookback, range: NSRange(lookback.startIndex..., in: lookback)) != nil
+    }
+
     private static func repositoryRoot(testFilePath: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(testFilePath)")
             .deletingLastPathComponent()
@@ -310,7 +384,7 @@ extension SIMDMathCatalogCoverageTests {
             .deletingLastPathComponent().appendingPathComponent("Sources/SwiftSIMDMath", isDirectory: true)
     }
 
-    private static func collectSwiftSourceFiles(in directory: URL) -> [URL] {
+    static func collectSwiftSourceFiles(in directory: URL) -> [URL] {
         guard
             let enumerator = FileManager.default.enumerator(
                 at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]

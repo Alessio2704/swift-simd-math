@@ -380,16 +380,14 @@ extension SIMDMath {
         let one = SIMD2<Double>(repeating: 1.0)
         let t = x - one
         let t2 = t + t
-        let tSq = t * t
-        let tSqErr = (-tSq).addingProduct(t, t)
-        let rad = t2 + tSq
-        let v = rad - t2
-        let radLo = ((t2 - (rad - v)) + (tSq - v)) + tSqErr
+        let (tSq, tSqErr) = twoProd(t, t)
+        let (rad, radErr) = twoSum(t2, tSq)
+        let radLo = radErr + tSqErr
         let sq = rad.squareRoot()
         let sqDen = (sq + sq).replacing(with: one, where: sq .== .zero)
         let sqErr = (rad.addingProduct(-sq, sq) + radLo) / sqDen
-        let arg = t + sq
-        let argErr = (sq - arg) + t + sqErr
+        let (arg, argBaseErr) = fastTwoSum(sq, t)
+        let argErr = argBaseErr + sqErr
         return log1pFast(arg) + argErr / (one + arg)
     }
 

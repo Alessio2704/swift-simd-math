@@ -113,17 +113,17 @@ extension SIMDMath {
             return powCold(x, y)
         }
         let (log2Hi, log2Lo) = log2HiLoTable(bits: uX, logTable: tables.log)
-        let pHi = y * log2Hi
+        let (pHi, pErr) = twoProd(y, log2Hi)
         let absP = unsafeBitCast(pHi, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: IEEE754.absMask)
         if _slowPath(any(absP .>= SIMD2<UInt64>(repeating: PowConstants.exp2FastBoundBits))) {
             let absYBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: IEEE754.absMask)
             if _slowPath(any(absYBits .>= SIMD2<UInt64>(repeating: IEEE754.infBits))) {
                 return powCold(x, y)
             }
-            let pLo = (-pHi).addingProduct(y, log2Hi).addingProduct(y, log2Lo)
+            let pLo = pErr.addingProduct(y, log2Lo)
             return exp2SplitScaleOutOfLine(hi: pHi, lo: pLo)
         }
-        let pLo = (-pHi).addingProduct(y, log2Hi).addingProduct(y, log2Lo)
+        let pLo = pErr.addingProduct(y, log2Lo)
         return exp2TableFast(hi: pHi, lo: pLo, expTable: tables.exp)
     }
 
@@ -162,14 +162,11 @@ extension SIMDMath {
         invC: SIMD2<Double>,
         lcHi: SIMD2<Double>
     ) -> (hi: SIMD2<Double>, lo: SIMD2<Double>) {
-        let p = m * invC
+        let (p, rawULo) = twoProd(m, invC)
         let rawUHi = p - 1.0
-        let rawULo = (-p).addingProduct(m, invC)
-        let u = rawUHi + rawULo
-        let uLo = rawULo - (u - rawUHi)
+        let (u, uLo) = fastTwoSum(rawUHi, rawULo)
 
-        let eHi = expInt + lcHi
-        let eLo = lcHi - (eHi - expInt)
+        let (eHi, eLo) = fastTwoSum(expInt, lcHi)
 
         let u2 = u * u
         let p23 = SIMD2<Double>(repeating: PowLog2Poly.c2)
@@ -190,8 +187,7 @@ extension SIMDMath {
             .addingProduct(u, c1Lo)
             .addingProduct(u2, poly)
             + eLo
-        let hi = sHi + sLo
-        return (hi, (sHi - hi) + sLo)
+        return fastTwoSum(sHi, sLo)
     }
 
     // MARK: - 128-Entry Table Exp2 Fast Path (Magic Rounding + Exponent-Bit Scaling)
@@ -304,8 +300,8 @@ extension SIMDMath {
             logTable: powerTables.log
         )
         let safeY = y.replacing(with: 0.0, where: (abs(y) .== SIMD2<Double>(repeating: .infinity)) .| (y .!= y))
-        let pHi = safeY * log2Hi
-        let pLo = (-pHi).addingProduct(safeY, log2Hi).addingProduct(safeY, log2Lo)
+        let (pHi, pErr) = twoProd(safeY, log2Hi)
+        let pLo = pErr.addingProduct(safeY, log2Lo)
         return exp2SplitScale(hi: pHi, lo: pLo)
     }
 
