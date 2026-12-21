@@ -1,29 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OS="$(uname -s)"
-IS_WINDOWS=0
-case "$OS" in
-    MINGW*|MSYS*|CYGWIN*) IS_WINDOWS=1 ;;
-esac
-ARCH="$(uname -m)"
-if [ "$IS_WINDOWS" -eq 1 ]; then
-    WIN_TARGET=""
-    if command -v swift >/dev/null 2>&1; then
-        WIN_TARGET="$(swift --version 2>/dev/null | sed -nE 's/^Target:[[:space:]]*([^[:space:]-]+).*/\1/p' | head -n 1 || true)"
-    fi
-    WIN_ARCH="${WIN_TARGET:-${VSCMD_ARG_TGT_ARCH:-${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$ARCH}}}}"
-    case "$WIN_ARCH" in
-        ARM64|arm64|aarch64) ARCH="aarch64" ;;
-        AMD64|amd64|x86_64|x64) ARCH="x86_64" ;;
-    esac
-fi
+# shellcheck source=scripts/common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
-WIN_DEPS_ROOT="${SWIFT_SIMD_MATH_DEPS_DIR:-/c/swift-simd-math-deps}"
-WIN_DEPS_INCLUDE="$WIN_DEPS_ROOT/include"
-WIN_DEPS_LIB="$WIN_DEPS_ROOT/lib"
-WIN_DEPS_BIN="$WIN_DEPS_ROOT/bin"
 CI_MODE=0
 APT_UPDATED=0
 SLEEF_TMP_DIR=""
@@ -90,17 +70,9 @@ install_macos() {
     fi
 }
 
-linux_sleef_header_name() {
-    case "$(uname -m)" in
-        x86_64) echo "sleefinline_avx2128.h" ;;
-        *) echo "sleefinline_advsimd.h" ;;
-    esac
-}
-
 install_sleef_inline_header() {
     local sudo_cmd="$1"
-    local header_name
-    header_name="$(linux_sleef_header_name)"
+    local header_name="$SLEEF_HEADER"
     local header_path="/usr/local/include/${header_name}"
     local sleef_tag="3.9.0"
 
@@ -159,7 +131,7 @@ install_linux() {
         sudo_cmd="sudo"
     fi
 
-    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
+    if has_pkg_config_gmp_mpfr; then
         echo "✓ System GMP and MPFR development libraries already installed"
     else
         if command -v apt-get >/dev/null 2>&1; then
@@ -193,12 +165,11 @@ install_linux() {
 install_windows() {
     local msys_repo="clangarm64"
     local msys_arch="aarch64"
-    local sleef_header="sleefinline_advsimd.h"
     if [ "$ARCH" = "x86_64" ]; then
         msys_repo="clang64"
         msys_arch="x86_64"
-        sleef_header="sleefinline_avx2128.h"
     fi
+    local sleef_header="$SLEEF_HEADER"
     local sleef_path="$WIN_DEPS_INCLUDE/$sleef_header"
     local sleef_tag="3.9.0"
 
@@ -211,9 +182,7 @@ install_windows() {
     printf '%s\n' "$ARCH" > "$arch_stamp"
 
     # Install prebuilt GMP and MPFR from MSYS2 Clang-UCRT repo (seconds vs ~25m vcpkg source build)
-    if [ ! -f "$WIN_DEPS_INCLUDE/mpfr.h" ] || [ ! -f "$WIN_DEPS_INCLUDE/gmp.h" ] \
-        || [ ! -f "$WIN_DEPS_LIB/mpfr.lib" ] || [ ! -f "$WIN_DEPS_LIB/gmp.lib" ] \
-        || [ ! -f "$WIN_DEPS_BIN/libmpfr-6.dll" ]; then
+    if ! has_win_gmp_mpfr || [ ! -f "$WIN_DEPS_BIN/libmpfr-6.dll" ]; then
         local base_url="https://mirror.msys2.org/mingw/${msys_repo}/"
         echo "Fetching MSYS2 ${msys_repo} package index..."
         local listing
@@ -233,7 +202,7 @@ install_windows() {
             echo "Downloading ${pkg_name}..."
             curl -fsSL --retry 3 "${base_url}${pkg_name}" -o "$tmp_dir/$pkg_name"
             if [ -x "/c/Windows/System32/tar.exe" ]; then
-                /c/Windows/System32/tar.exe -xf "$(cygpath -w "$tmp_dir/$pkg_name")" -C "$(cygpath -w "$extract_dir")"
+                /c/Windows/System32/tar.exe -xf "$(to_native_path "$tmp_dir/$pkg_name")" -C "$(to_native_path "$extract_dir")"
             else
                 tar --zstd -xf "$tmp_dir/$pkg_name" -C "$extract_dir"
             fi
@@ -277,7 +246,7 @@ install_windows() {
         if command -v clang >/dev/null 2>&1 && command -v clang++ >/dev/null 2>&1; then
             cmake_compiler_args=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
         fi
-        cmake -S "$(cygpath -w "$SLEEF_TMP_DIR/sleef")" -B "$(cygpath -w "$SLEEF_TMP_DIR/build")" -G Ninja \
+        cmake -S "$(to_native_path "$SLEEF_TMP_DIR/sleef")" -B "$(to_native_path "$SLEEF_TMP_DIR/build")" -G Ninja \
             ${cmake_compiler_args[@]+"${cmake_compiler_args[@]}"} \
             -DCMAKE_BUILD_TYPE=Release \
             -DSLEEF_BUILD_INLINE_HEADERS=ON \
@@ -287,7 +256,7 @@ install_windows() {
             -DSLEEF_BUILD_DFT=OFF \
             -DSLEEF_BUILD_GNUABI_LIBS=OFF \
             -DSLEEF_BUILD_SHARED_LIBS=OFF
-        cmake --build "$(cygpath -w "$SLEEF_TMP_DIR/build")" --target inline_headers_util
+        cmake --build "$(to_native_path "$SLEEF_TMP_DIR/build")" --target inline_headers_util
         local built_header
         built_header="$(find "$SLEEF_TMP_DIR/build" -name "$sleef_header" | head -n 1)"
         if [ -z "$built_header" ]; then
@@ -322,7 +291,7 @@ else
 fi
 
 if [ "$IS_WINDOWS" -eq 0 ]; then
-    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp && pkg-config --atleast-version=4.2.0 mpfr; then
+    if has_pkg_config_gmp_mpfr; then
         echo "✓ GMP:        $(pkg-config --modversion gmp)"
         echo "✓ MPFR:       $(pkg-config --modversion mpfr)"
     else
@@ -330,35 +299,29 @@ if [ "$IS_WINDOWS" -eq 0 ]; then
         exit 1
     fi
 else
-    if [ -f "$WIN_DEPS_INCLUDE/gmp.h" ] && [ -f "$WIN_DEPS_INCLUDE/mpfr.h" ] \
-        && [ -f "$WIN_DEPS_LIB/gmp.lib" ] && [ -f "$WIN_DEPS_LIB/mpfr.lib" ] \
-        && [ -f "$WIN_DEPS_BIN/libmpfr-6.dll" ]; then
+    if has_win_gmp_mpfr && [ -f "$WIN_DEPS_BIN/libmpfr-6.dll" ]; then
         mpfr_ver="$(grep -m1 'define MPFR_VERSION_STRING' "$WIN_DEPS_INCLUDE/mpfr.h" | sed -E 's/.*"([^"]+)".*/\1/' || echo "unknown")"
         echo "✓ GMP/MPFR:   MSYS2 Clang-UCRT ($ARCH) | MPFR ${mpfr_ver} ($WIN_DEPS_ROOT)"
     else
         echo "✗ GMP/MPFR:   missing in $WIN_DEPS_ROOT (run ./scripts/setup.sh)" >&2
         exit 1
     fi
-    sleef_header="sleefinline_advsimd.h"
-    if [ "$ARCH" = "x86_64" ]; then
-        sleef_header="sleefinline_avx2128.h"
-    fi
-    if [ -f "$WIN_DEPS_INCLUDE/$sleef_header" ]; then
-        sleef_ver="$(grep -m1 'generated by SLEEF' "$WIN_DEPS_INCLUDE/$sleef_header" | sed -E 's/.*SLEEF //' || echo "inline")"
-        echo "✓ SLEEF:      ${sleef_ver} (header-inlined $WIN_DEPS_INCLUDE/$sleef_header)"
+    if [ -f "$WIN_DEPS_INCLUDE/$SLEEF_HEADER" ]; then
+        sleef_ver="$(grep -m1 'generated by SLEEF' "$WIN_DEPS_INCLUDE/$SLEEF_HEADER" | sed -E 's/.*SLEEF //' || echo "inline")"
+        echo "✓ SLEEF:      ${sleef_ver} (header-inlined $WIN_DEPS_INCLUDE/$SLEEF_HEADER)"
     else
-        echo "✗ SLEEF:      $WIN_DEPS_INCLUDE/$sleef_header not found on Windows" >&2
+        echo "✗ SLEEF:      $WIN_DEPS_INCLUDE/$SLEEF_HEADER not found on Windows" >&2
         exit 1
     fi
 fi
 
 if [ "$OS" = "Linux" ]; then
-    SLEEF_HEADER="/usr/local/include/$(linux_sleef_header_name)"
-    if [ -f "$SLEEF_HEADER" ]; then
-        sleef_ver="$(grep -m1 'generated by SLEEF' "$SLEEF_HEADER" | sed -E 's/.*SLEEF //' || echo "inline")"
-        echo "✓ SLEEF:      ${sleef_ver} (header-inlined $SLEEF_HEADER)"
+    sleef_header_path="/usr/local/include/$SLEEF_HEADER"
+    if [ -f "$sleef_header_path" ]; then
+        sleef_ver="$(grep -m1 'generated by SLEEF' "$sleef_header_path" | sed -E 's/.*SLEEF //' || echo "inline")"
+        echo "✓ SLEEF:      ${sleef_ver} (header-inlined $sleef_header_path)"
     else
-        echo "✗ SLEEF:      $SLEEF_HEADER not found on Linux" >&2
+        echo "✗ SLEEF:      $sleef_header_path not found on Linux" >&2
         exit 1
     fi
 fi

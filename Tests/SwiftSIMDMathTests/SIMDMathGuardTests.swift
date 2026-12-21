@@ -18,23 +18,31 @@ struct SIMDMathArchitectureGuardTests {
         }.map(\.lastPathComponent).sorted()
         #expect(!toolPackages.isEmpty, "Expected at least one tool package under Tools/")
 
+        let common = try String(contentsOf: root.appendingPathComponent("scripts/common.sh"), encoding: .utf8)
         let checkBuild = try String(contentsOf: root.appendingPathComponent("scripts/check-build.sh"), encoding: .utf8)
         let checkTest = try String(contentsOf: root.appendingPathComponent("scripts/check-test.sh"), encoding: .utf8)
 
         #expect(
-            checkBuild.contains("Tools/*/Package.swift"),
-            "check-build.sh must dynamically discover Tools/*/Package.swift")
+            checkBuild.contains("common.sh") && checkBuild.contains("discover_tool_packages"),
+            "check-build.sh must source common.sh and call discover_tool_packages")
+        #expect(
+            checkTest.contains("common.sh") && checkTest.contains("discover_tool_packages"),
+            "check-test.sh must source common.sh and call discover_tool_packages")
+        #expect(
+            common.contains("Tools/*/Package.swift"),
+            "scripts/common.sh must dynamically discover Tools/*/Package.swift")
         #expect(
             checkBuild.contains("FORMAT_PATHS") && checkBuild.contains("$tool_rel/Sources")
                 && checkBuild.contains("$tool_rel/Tests"),
             "check-build.sh must dynamically wire tool Sources and Tests into FORMAT_PATHS")
         #expect(
-            checkBuild.contains("--package-path") && checkBuild.contains("-index-store-path")
-                && checkBuild.contains("periphery scan"),
-            "check-build.sh must build tools with --package-path/-index-store-path and run periphery scan")
+            common.contains("--package-path") && common.contains("-index-store-path")
+                && checkBuild.contains("build_package_with_index") && checkBuild.contains("periphery scan"),
+            "check-build.sh must build tools via common.sh with --package-path/-index-store-path and run periphery scan"
+        )
         #expect(
-            checkTest.contains("Tools/*/Package.swift") && checkTest.contains("--package-path"),
-            "check-test.sh must dynamically discover Tools/*/Package.swift and build/test with --package-path")
+            checkTest.contains("build_package_with_index") && checkTest.contains("--package-path"),
+            "check-test.sh must build tools via common.sh and test/run with --package-path")
 
         for toolName in toolPackages {
             let peripheryURL = root.appendingPathComponent("Tools/\(toolName)/.periphery.yml")
