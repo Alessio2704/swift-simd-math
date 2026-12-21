@@ -1,10 +1,11 @@
-#if defined(__linux__) && (defined(__aarch64__) || defined(__x86_64__))
+#if (defined(__linux__) || defined(_WIN32)) && (defined(__aarch64__) || defined(_M_ARM64) || defined(__x86_64__) || defined(_M_X64))
 
 #include "BaselineBridge.h"
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(_M_ARM64)
 #include <arm_neon.h>
 #include <sleefinline_advsimd.h>
 
@@ -72,7 +73,7 @@ static inline bench_v2d baseline_smoothstep_f64(bench_v2d x, bench_v2d e0, bench
     return vmulq_f64(t2, hermite);
 }
 
-#elif defined(__x86_64__)
+#elif defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
 #include <sleefinline_avx2128.h>
 

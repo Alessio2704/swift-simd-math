@@ -17,7 +17,7 @@ private typealias BaselineDualUnaryBridgeLoop = (
 
 extension SIMDBenchRunner {
     private static var transcendentalBaselineKind: SIMDBaselineKind {
-        #if os(Linux)
+        #if os(Linux) || os(Windows)
             .sleef
         #else
             .appleSIMD
@@ -25,9 +25,9 @@ extension SIMDBenchRunner {
     }
 
     private static var intrinsicBaselineKind: SIMDBaselineKind {
-        #if os(Linux) && arch(x86_64)
+        #if (os(Linux) || os(Windows)) && arch(x86_64)
             .avx2
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Windows)
             .neon
         #else
             .appleSIMD

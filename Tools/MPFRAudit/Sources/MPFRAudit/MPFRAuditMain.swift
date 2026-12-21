@@ -8,6 +8,8 @@ import SwiftSIMDMathTestSupport
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(ucrt)
+    import ucrt
 #endif
 
 // MARK: - Standalone GNU MPFR Mathematical Certification Entrypoint
@@ -81,6 +83,8 @@ enum MPFRAuditMain {
                 Darwin.exit(1)
             #elseif canImport(Glibc)
                 Glibc.exit(1)
+            #elseif canImport(ucrt)
+                ucrt.exit(1)
             #endif
         }
     }

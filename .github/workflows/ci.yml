@@ -25,6 +25,10 @@ jobs:
             os: ubuntu-24.04-arm
           - name: Ubuntu 24.04 x86_64
             os: ubuntu-24.04
+          - name: Windows ARM64
+            os: windows-11-arm
+          - name: Windows x86_64
+            os: windows-latest
 
     steps:
       - name: Checkout repository

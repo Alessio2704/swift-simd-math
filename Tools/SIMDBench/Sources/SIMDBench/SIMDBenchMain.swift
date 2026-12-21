@@ -7,6 +7,8 @@ import SwiftSIMDMathTestSupport
     import Darwin
 #elseif canImport(Glibc)
     import Glibc
+#elseif canImport(ucrt)
+    import ucrt
 #endif
 
 @main
@@ -58,6 +60,8 @@ enum SIMDBenchMain {
                 Darwin.exit(1)
             #elseif canImport(Glibc)
                 Glibc.exit(1)
+            #elseif canImport(ucrt)
+                ucrt.exit(1)
             #endif
         }
     }

@@ -15,6 +15,104 @@ runs:
       with:
         swift-version: "latest"
 
+    - name: Exclude build directories from Windows Defender (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $paths = @(
+          $env:GITHUB_WORKSPACE,
+          "C:\swift-simd-math-deps",
+          "$env:LOCALAPPDATA\Programs\Swift",
+          $env:TEMP
+        ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        try {
+          Add-MpPreference -ExclusionPath $paths -ErrorAction Stop
+          Write-Host "Added Windows Defender exclusions for: $($paths -join ', ')"
+        } catch {
+          Write-Warning "Could not add Windows Defender exclusions: $($_.Exception.Message)"
+        }
+
+    - name: Configure MSVC environment (Windows)
+      if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: ${{ runner.arch == 'ARM64' && 'amd64_arm64' || 'x64' }}
+
+    - name: Set up Swift (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        if (-not (Get-Command swift -ErrorAction SilentlyContinue)) {
+          if (Get-Command winget -ErrorAction SilentlyContinue) {
+            winget install --id Swift.Toolchain --source winget --accept-source-agreements --accept-package-agreements -e
+          } else {
+            $releases = Invoke-RestMethod -Uri "https://www.swift.org/api/v1/install/releases.json"
+            $latest = $releases | Select-Object -Last 1
+            $ver = $latest.name
+            $tag = $latest.tag
+            $plat = if ($env:RUNNER_ARCH -eq "ARM64") { "windows10-arm64" } else { "windows10" }
+            $url = "https://download.swift.org/swift-$ver-release/$plat/$tag/$tag-$plat.exe"
+            $installer = Join-Path $env:TEMP "$tag-$plat.exe"
+            Write-Host "Downloading Swift $ver ($plat) from $url..."
+            Invoke-WebRequest -Uri $url -OutFile $installer
+            $proc = Start-Process -FilePath $installer -ArgumentList "/install", "/quiet", "/norestart" -Wait -PassThru
+            Remove-Item -Force $installer -ErrorAction SilentlyContinue
+            if ($proc.ExitCode -ne 0 -and $proc.ExitCode -ne 3010) {
+              throw "Swift installer exited with code $($proc.ExitCode)"
+            }
+          }
+        }
+        $swiftDirs = [System.Collections.Generic.List[string]]::new()
+        $machinePath = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+        $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+        foreach ($entry in ($machinePath, $userPath)) {
+          if ($entry) {
+            foreach ($dir in ($entry -split ";")) {
+              if ($dir -and ($dir -match "Swift") -and (Test-Path $dir) -and -not $swiftDirs.Contains($dir)) {
+                $swiftDirs.Add($dir)
+              }
+            }
+          }
+        }
+        foreach ($pattern in @(
+          "$env:LOCALAPPDATA\Programs\Swift\Toolchains\*\usr\bin",
+          "C:\Program Files\Swift\Toolchains\*\usr\bin",
+          "C:\Library\Developer\Toolchains\*\usr\bin"
+        )) {
+          Get-ChildItem $pattern -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if (-not $swiftDirs.Contains($_.FullName)) {
+              $swiftDirs.Add($_.FullName)
+            }
+          }
+        }
+        foreach ($dir in $swiftDirs) {
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          $env:PATH = "$dir;$env:PATH"
+        }
+        $sdkRoot = [System.Environment]::GetEnvironmentVariable("SDKROOT", "User")
+        if (-not $sdkRoot) {
+          $sdkRoot = [System.Environment]::GetEnvironmentVariable("SDKROOT", "Machine")
+        }
+        if (-not $sdkRoot) {
+          $sdkRoot = Get-ChildItem `
+            "$env:LOCALAPPDATA\Programs\Swift\Platforms\*\Windows.platform\Developer\SDKs\Windows.sdk", `
+            "C:\Program Files\Swift\Platforms\*\Windows.platform\Developer\SDKs\Windows.sdk", `
+            "C:\Library\Developer\Platforms\Windows.platform\Developer\SDKs\Windows.sdk" `
+            -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+        }
+        if (-not $sdkRoot) {
+          throw "Could not locate Windows Swift SDKROOT"
+        }
+        Add-Content -Path $env:GITHUB_ENV -Value "SDKROOT=$sdkRoot"
+        swift --version
+
+    - name: Cache Windows dependencies (SLEEF & MPFR/GMP)
+      if: runner.os == 'Windows'
+      uses: actions/cache@v4
+      with:
+        path: C:\swift-simd-math-deps
+        key: win-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup.sh') }}
+
     - name: Setup environment and dependencies
       shell: bash
       run: ./scripts/setup.sh --ci

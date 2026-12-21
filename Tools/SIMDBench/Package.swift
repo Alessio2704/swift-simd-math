@@ -12,7 +12,7 @@ let baseSwiftSettings: [SwiftSetting] = [
     let swiftSettings = baseSwiftSettings
 #endif
 
-#if os(Linux) && arch(x86_64)
+#if (os(Linux) || os(Windows)) && arch(x86_64)
     let baselineCSettings: [CSetting] = [
         .unsafeFlags(["-mavx2", "-mfma"]),
         .unsafeFlags(["-O3"], .when(configuration: .release))
