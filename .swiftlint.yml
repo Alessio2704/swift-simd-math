@@ -60,19 +60,8 @@ opt_in_rules:
   - yoda_condition
   - implicit_return
   - optional_enum_case_matching
-  - private_swiftui_state
-  - accessibility_label_for_image
-  - accessibility_trait_for_button
-  - prefer_asset_symbols
   - modifier_order
-  - legacy_swiftui_aspect_ratio
   - raw_value_for_camel_cased_codable_enum
-  - balanced_xctest_lifecycle
-  - empty_xctest_method
-  - final_test_case
-  - single_test_class
-  - test_case_accessibility
-  - xct_specific_matcher
   - trailing_closure
   - closure_spacing
   - closure_end_indentation
@@ -87,10 +76,8 @@ opt_in_rules:
   - vertical_whitespace_between_cases
   - unneeded_parentheses_in_closure_argument
   - number_separator
-  - discarded_notification_center_observer
   - overridden_super_call
   - prohibited_super_call
-  - weak_delegate
   - non_overridable_class_declaration
   - lower_acl_than_parent
   - no_extension_access_modifier
@@ -163,29 +150,6 @@ identifier_name:
   max_length:
     warning: 60
     error: 80
-  excluded:
-    - R
-    - OutRank
-    - NewRank
-    - S0
-    - K
-    - B
-    - N
-    - Uniform
-    - Pert
-    - Normal
-    - Triangular
-    - t3D_A
-    - s1_5
-    - a1
-    - a2
-    - q1
-    - q2
-    - d0
-    - d1
-    - d2
-    - d3
-    - d4
 
 nesting:
   type_level:
