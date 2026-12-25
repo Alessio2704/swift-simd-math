@@ -1,3 +1,5 @@
+import _SIMDIEEE754Testing
+
 // MARK: - Compile-Time Exhaustive Ternary Operation Specs (Zero default: Branches)
 
 extension SIMDTernaryOperation {

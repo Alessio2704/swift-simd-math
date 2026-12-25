@@ -1,5 +1,6 @@
 import Foundation
 public import SwiftSIMDMathTestSupport
+import _SIMDIEEE754Testing
 
 public enum SIMDBenchMode: String, Sendable {
     case coherent

@@ -1,5 +1,6 @@
 import Foundation
 package import SwiftSIMDMathTestSupport
+import _SIMDIEEE754Testing
 
 /// L1-resident 256-vector input tables for `SIMDBench`.
 ///

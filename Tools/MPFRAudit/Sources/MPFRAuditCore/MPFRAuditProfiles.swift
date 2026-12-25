@@ -1,6 +1,7 @@
 import CMPFRBridge
 import Foundation
 package import SwiftSIMDMathTestSupport
+import _SIMDIEEE754Testing
 
 package struct MPFRAuditProfile<Input: Sendable, Reference: Sendable>: Sendable {
     package let maxULP: UInt64

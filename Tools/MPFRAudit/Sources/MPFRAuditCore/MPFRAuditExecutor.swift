@@ -1,5 +1,6 @@
 import Foundation
 public import SwiftSIMDMathTestSupport
+import _SIMDIEEE754Testing
 
 // MARK: - Generic Arity Input & Output Abstractions
 

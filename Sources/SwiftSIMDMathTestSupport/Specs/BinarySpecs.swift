@@ -1,4 +1,5 @@
 import SwiftSIMDMath
+import _SIMDIEEE754Testing
 
 // MARK: - Compile-Time Exhaustive Binary Operation Specs (Zero default: Branches)
 

@@ -1,3 +1,5 @@
+public import _SIMDIEEE754Testing
+
 // MARK: - Shared Domain, Codomain & Hardware Complexity Contracts
 
 /// Single-source-of-truth hardware complexity classification for every cataloged operation.
@@ -127,104 +129,6 @@ public enum SIMDColdPathContract<Input: Sendable>: Sendable {
     public var allFiniteRegimes: [SIMDRegime<Input>] {
         if case let .finiteRegimes(cold, fast) = self { return cold + fast }
         return []
-    }
-}
-
-// MARK: - IEEE-754 Special-Value State-Space Partition & Expectations
-
-/// Mutually exclusive, collectively exhaustive 10-class partition of all 2^64 IEEE-754 `Double` bit patterns.
-public enum IEEE754Class: String, CaseIterable, Sendable {
-    case negativeInfinity
-    case negativeNormal
-    case negativeSubnormal
-    case negativeZero
-    case positiveZero
-    case positiveSubnormal
-    case positiveNormal
-    case positiveInfinity
-    case quietNaN
-    case signalingNaN
-
-    public var representative: Double {
-        switch self {
-        case .negativeInfinity: -.infinity
-        case .negativeNormal: -2.5
-        case .negativeSubnormal: -Double(bitPattern: 0x0000_0000_0000_0010)
-        case .negativeZero: -0.0
-        case .positiveZero: 0.0
-        case .positiveSubnormal: Double(bitPattern: 0x0000_0000_0000_0010)
-        case .positiveNormal: 2.5
-        case .positiveInfinity: .infinity
-        case .quietNaN: Double(bitPattern: 0x7FF8_0000_0000_0042)
-        case .signalingNaN: SIMDIEEE754.canonicalSignalingNaN
-        }
-    }
-}
-
-/// Semantic IEEE-754 result category avoiding brittle raw bit comparisons on NaN payloads or infinities.
-public enum ExpectedIEEE754Result: Sendable {
-    case exact(Double)
-    case finite(Double, maxULP: UInt64)
-    case positiveZero
-    case negativeZero
-    case positiveInfinity
-    case negativeInfinity
-    case nan
-    case subnormal(Double, maxULP: UInt64)
-    case anyFinite
-    case anySubnormal
-
-    public static func fromOracle(_ reference: Double, maxULP: UInt64) -> Self {
-        if reference.isNaN {
-            return .nan
-        }
-        if reference.isInfinite {
-            return reference.sign == .minus ? .negativeInfinity : .positiveInfinity
-        }
-        if reference == 0.0 {
-            return reference.sign == .minus ? .negativeZero : .positiveZero
-        }
-        if reference.isSubnormal {
-            return .subnormal(reference, maxULP: maxULP)
-        }
-        return maxULP == 0 ? .exact(reference) : .finite(reference, maxULP: maxULP)
-    }
-
-    public func matches(_ actual: Double) -> Bool {
-        switch self {
-        case .exact(let expected):
-            if expected == 0.0 {
-                return actual == 0.0 && actual.sign == expected.sign
-            }
-            return actual == expected
-
-        case let .finite(expected, maxULP):
-            return actual.isFinite && SIMDIEEE754.ulpDistance(actual, expected) <= maxULP
-
-        case .positiveZero:
-            return actual == 0.0 && actual.sign == .plus
-
-        case .negativeZero:
-            return actual == 0.0 && actual.sign == .minus
-
-        case .positiveInfinity:
-            return actual.isInfinite && actual.sign == .plus
-
-        case .negativeInfinity:
-            return actual.isInfinite && actual.sign == .minus
-
-        case .nan:
-            return actual.isNaN
-
-        case let .subnormal(expected, maxULP):
-            return actual.isSubnormal && SIMDIEEE754.ulpDistance(actual, expected) <= maxULP
-
-        case .anyFinite:
-            return actual.isFinite
-
-        case .anySubnormal:
-            return actual.isSubnormal
-        }
     }
 }
 

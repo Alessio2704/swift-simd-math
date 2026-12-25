@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSIMDMathTestSupport
+import _SIMDIEEE754Testing
 
 // MARK: - Domain-Aware Stratified IEEE-754 Samplers for MPFR Audits
 
