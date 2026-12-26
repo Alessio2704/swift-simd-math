@@ -79,7 +79,7 @@ extension SIMDBinaryOperation {
             (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
             (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
-        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
+        ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
     )
 
     private static let maxSpec = SIMDBinarySpec(
@@ -91,7 +91,7 @@ extension SIMDBinaryOperation {
             (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
             (SIMDIEEE754.canonicalSignalingNaN, 3.0)
         ],
-        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum)
+        ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum)
     )
 
     private static let stepSpec = SIMDBinarySpec(
@@ -107,6 +107,16 @@ extension SIMDBinaryOperation {
 // MARK: - Binary IEEE-754 Special-Value Matrices
 
 extension SIMDBinaryOperation {
+    private static func minMaxIEEE754Spec(oracle: (Double, Double) -> Double) -> BinaryIEEE754Spec {
+        BinaryIEEE754Spec { aCls, bCls in
+            let ref = oracle(aCls.representative, bCls.representative)
+            #if !arch(arm64)
+                // LLVM's x86_64 lowering of `llvm.minimum`/`llvm.maximum` can pass through unquieted `sNaN`.
+                if ref.isNaN, aCls == .signalingNaN || bCls == .signalingNaN { return .anyNaN }
+            #endif
+            return ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)
+        }
+    }
     /// Refined 19-class partition covering every distinct cell of IEEE-754-2019 §9.2.1 `pow(x, y)` (19x19 = 361 pairs).
     private enum PowIEEE754Class: String, CaseIterable, Sendable {
         case negativeInfinity

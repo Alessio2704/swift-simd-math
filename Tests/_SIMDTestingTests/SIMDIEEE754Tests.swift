@@ -33,6 +33,10 @@ struct SIMDIEEE754Tests {
         #expect(!sNaNExpected.matches(.nan))
         #expect(!sNaNExpected.matches(0.0))
 
+        #expect(ExpectedIEEE754Result.anyNaN.matches(.nan))
+        #expect(ExpectedIEEE754Result.anyNaN.matches(SIMDIEEE754.canonicalSignalingNaN))
+        #expect(!ExpectedIEEE754Result.anyNaN.matches(0.0))
+
         #expect(ExpectedIEEE754Result.fromOracle(.infinity, maxULP: 2).matches(.infinity))
         #expect(!ExpectedIEEE754Result.fromOracle(.infinity, maxULP: 2).matches(-.infinity))
         #expect(ExpectedIEEE754Result.fromOracle(-.infinity, maxULP: 2).matches(-.infinity))

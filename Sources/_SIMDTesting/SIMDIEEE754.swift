@@ -98,6 +98,8 @@ public enum ExpectedIEEE754Result: Sendable {
     case negativeInfinity
     case nan
     case signalingNaN
+    /// Matches any NaN (quiet or signaling) for intrinsics whose lowering does not quiet `sNaN` on non-ARM64 targets.
+    case anyNaN
     case subnormal(Double, maxULP: UInt64)
     case anyFinite
     case anySubnormal
@@ -146,6 +148,9 @@ public enum ExpectedIEEE754Result: Sendable {
 
         case .signalingNaN:
             return actual.isSignalingNaN
+
+        case .anyNaN:
+            return actual.isNaN
 
         case let .subnormal(expected, maxULP):
             return actual.isSubnormal && SIMDIEEE754.ulpDistance(actual, expected) <= maxULP

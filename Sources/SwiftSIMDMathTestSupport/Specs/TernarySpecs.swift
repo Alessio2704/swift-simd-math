@@ -24,7 +24,17 @@ extension SIMDTernaryOperation {
             (-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0),
             (.nan, -1.0, 1.0), (0.0, .nan, 1.0), (0.0, -1.0, .nan)
         ],
-        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.clamp)
+        ieee754Spec: TernaryIEEE754Spec { xCls, loCls, hiCls in
+            let ref = SIMDExactReferenceOracles.clamp(
+                xCls.representative, min: loCls.representative, max: hiCls.representative)
+            #if !arch(arm64)
+                // LLVM's x86_64 lowering of `llvm.minimum`/`llvm.maximum` can pass through unquieted `sNaN`.
+                if ref.isNaN, xCls == .signalingNaN || loCls == .signalingNaN || hiCls == .signalingNaN {
+                    return .anyNaN
+                }
+            #endif
+            return ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)
+        }
     )
 
     private static let mixSpec = SIMDTernarySpec(
