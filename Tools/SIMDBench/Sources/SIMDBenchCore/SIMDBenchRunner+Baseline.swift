@@ -1,5 +1,6 @@
 import CBaselineBridge
 import SwiftSIMDMathTestSupport
+import _SIMDTesting
 
 private typealias BaselineUnaryBridgeLoop = (
     Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>

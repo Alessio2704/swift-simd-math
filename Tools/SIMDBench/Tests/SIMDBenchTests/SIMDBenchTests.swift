@@ -1,6 +1,7 @@
 import SIMDBenchCore
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 @Suite("SIMDBench Coverage, 43-Op Baseline Parity & Fault Injection")
 struct SIMDBenchTests {

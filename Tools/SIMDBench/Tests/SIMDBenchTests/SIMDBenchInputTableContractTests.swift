@@ -1,6 +1,7 @@
 import SIMDBenchCore
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 @Suite("SIMDBench Input Table Cold-Path & Regime Contracts")
 struct SIMDBenchInputTableContractTests {

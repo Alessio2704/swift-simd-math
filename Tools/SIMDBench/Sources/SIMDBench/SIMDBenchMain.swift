@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 import SIMDBenchCore
 import SwiftSIMDMathTestSupport
+import _SIMDTesting
 
 #if canImport(Darwin)
     import Darwin

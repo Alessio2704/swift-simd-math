@@ -131,7 +131,7 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(triple.hasUnsupportedSignature && triple.categories.isEmpty)
     }
 
-    @Test("SIMDOperationCategory and SIMDVectorWidth metadata catalogs are self-consistent")
+    @Test("SIMDOperationCategory metadata catalog is self-consistent")
     func verifyMetadataCatalogInvariants() {
         let sumCount = SIMDOperationCategory.allCases.reduce(0) { $0 + $1.operationCount }
         #expect(sumCount == SIMDOperationCategory.totalOperationCount)
@@ -142,18 +142,6 @@ struct SIMDMathTestHarnessSelfTests {
         #expect(SIMDOperation.allCases.count == SIMDOperationCategory.totalOperationCount)
         #expect(SIMDOperation.allCases.map(\.rawValue) == SIMDOperationCategory.allCases.flatMap(\.operationNames))
         #expect(SIMDOperation.allCases.allSatisfy { $0.description == $0.rawValue })
-
-        let laneCounts = SIMDVectorWidth.allCases.map(\.laneCount)
-        #expect(Set(laneCounts).count == SIMDVectorWidth.allCases.count)
-        for width in SIMDVectorWidth.allCases {
-            #expect(width.laneCount > 0)
-            #expect(width.swiftTypeName == "SIMD\(width.laneCount)<Double>")
-        }
-        #expect(SIMDEvaluationWidth.allCases.map(\.laneCount) == [1, 2, 4, 8])
-        for width in SIMDEvaluationWidth.allCases {
-            let expectedName = width == .scalar ? "Double" : "SIMD\(width.laneCount)<Double>"
-            #expect(width.swiftTypeName == expectedName)
-        }
     }
 }
 

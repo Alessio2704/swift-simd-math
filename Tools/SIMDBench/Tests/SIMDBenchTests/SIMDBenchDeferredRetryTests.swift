@@ -1,6 +1,7 @@
 import SIMDBenchCore
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 @Suite("SIMDBench Deferred End-of-Sweep Retries")
 struct SIMDBenchDeferredRetryTests {

@@ -1,8 +1,8 @@
 import Testing
-import _SIMDIEEE754Testing
+import _SIMDTesting
 
 @Suite("IEEE-754 Binary64 Partition, Matchers & Domain Samplers")
-struct SIMDIEEE754TestingTests {
+struct SIMDIEEE754Tests {
     @Test("IEEE754Class 10-class representatives belong strictly to their stated classes")
     func verifyIEEE754ClassRepresentatives() {
         #expect(IEEE754Class.allCases.count == 10)

@@ -1,4 +1,4 @@
-public import _SIMDIEEE754Testing
+public import _SIMDTesting
 
 // MARK: - Shared Domain, Codomain & Hardware Complexity Contracts
 

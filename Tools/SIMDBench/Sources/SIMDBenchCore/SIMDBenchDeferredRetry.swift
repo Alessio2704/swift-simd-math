@@ -1,4 +1,5 @@
 package import SwiftSIMDMathTestSupport
+package import _SIMDTesting
 
 package struct SIMDBenchSweepEntry: Sendable {
     package let width: SIMDVectorWidth

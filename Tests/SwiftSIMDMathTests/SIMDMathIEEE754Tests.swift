@@ -1,6 +1,6 @@
 import SwiftSIMDMathTestSupport
 import Testing
-import _SIMDIEEE754Testing
+import _SIMDTesting
 
 @Suite("SIMDMath IEEE-754 Special-Value Matrices & Cross-Lane Isolation")
 struct SIMDMathIEEE754Tests {

@@ -3,7 +3,7 @@ import Foundation
 import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
-import _SIMDIEEE754Testing
+import _SIMDTesting
 
 @Suite("CMPFRBridge C Library: IEEE-754 Binary64 Rounding, Subnormals & Exact Identities")
 struct CMPFRBridgeIEEE754Tests {

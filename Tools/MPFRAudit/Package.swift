@@ -52,7 +52,7 @@ let package = Package(
             dependencies: [
                 "CMPFRBridge",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SIMDIEEE754Testing", package: "swift-simd-math"),
+                .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
             ],
             swiftSettings: swiftSettings
@@ -72,7 +72,7 @@ let package = Package(
                 "CMPFRBridge",
                 "MPFRAuditCore",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SIMDIEEE754Testing", package: "swift-simd-math"),
+                .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
             ],
             swiftSettings: swiftSettings

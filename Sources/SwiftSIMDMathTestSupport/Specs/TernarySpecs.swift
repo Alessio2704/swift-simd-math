@@ -1,4 +1,4 @@
-import _SIMDIEEE754Testing
+import _SIMDTesting
 
 // MARK: - Compile-Time Exhaustive Ternary Operation Specs (Zero default: Branches)
 

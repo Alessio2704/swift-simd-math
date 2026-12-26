@@ -42,7 +42,7 @@ let package = Package(
             dependencies: [
                 "CBaselineBridge",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
-                .product(name: "_SIMDIEEE754Testing", package: "swift-simd-math"),
+                .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
             ],
             swiftSettings: swiftSettings
@@ -51,6 +51,7 @@ let package = Package(
             name: "SIMDBench",
             dependencies: [
                 "SIMDBenchCore",
+                .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
             ],
             swiftSettings: swiftSettings
@@ -60,6 +61,7 @@ let package = Package(
             dependencies: [
                 "SIMDBenchCore",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
+                .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
             ],
             swiftSettings: swiftSettings

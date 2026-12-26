@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 // MARK: - Architecture & Tool Pipeline Guards
 

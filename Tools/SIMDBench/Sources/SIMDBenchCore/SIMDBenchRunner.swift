@@ -1,4 +1,5 @@
 public import SwiftSIMDMathTestSupport
+public import _SIMDTesting
 
 public enum SIMDBenchRunner: Sendable {
     private static let calibrationProbeIters = 10_000

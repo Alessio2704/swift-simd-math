@@ -1,5 +1,6 @@
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 @Suite("SIMDMath Layer 5: GNU MPFR-Certified Exact Bit-Pattern Golden Corpus")
 struct SIMDMathMPFRGoldenTests {

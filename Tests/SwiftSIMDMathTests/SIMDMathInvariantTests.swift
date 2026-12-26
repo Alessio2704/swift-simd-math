@@ -1,6 +1,6 @@
 import SwiftSIMDMathTestSupport
 import Testing
-import _SIMDIEEE754Testing
+import _SIMDTesting
 
 @Suite("SIMDMath Global Mathematical & Algebraic Invariants")
 struct SIMDMathInvariantTests {

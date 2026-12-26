@@ -1,7 +1,7 @@
 import Foundation
 import SwiftSIMDMath
 import SwiftSIMDMathTestSupport
-import _SIMDIEEE754Testing
+import _SIMDTesting
 
 // MARK: - Global Mathematical & Algebraic Invariant Spec Containers
 
