@@ -25,7 +25,13 @@ struct SIMDIEEE754TestingTests {
     @Test("ExpectedIEEE754Result.fromOracle and matches enforce all semantic IEEE-754 result cases")
     func verifyExpectedIEEE754ResultMatcher() {
         #expect(ExpectedIEEE754Result.fromOracle(.nan, maxULP: 2).matches(.nan))
+        #expect(!ExpectedIEEE754Result.fromOracle(.nan, maxULP: 2).matches(SIMDIEEE754.canonicalSignalingNaN))
         #expect(!ExpectedIEEE754Result.fromOracle(.nan, maxULP: 2).matches(0.0))
+
+        let sNaNExpected = ExpectedIEEE754Result.fromOracle(SIMDIEEE754.canonicalSignalingNaN, maxULP: 0)
+        #expect(sNaNExpected.matches(SIMDIEEE754.canonicalSignalingNaN))
+        #expect(!sNaNExpected.matches(.nan))
+        #expect(!sNaNExpected.matches(0.0))
 
         #expect(ExpectedIEEE754Result.fromOracle(.infinity, maxULP: 2).matches(.infinity))
         #expect(!ExpectedIEEE754Result.fromOracle(.infinity, maxULP: 2).matches(-.infinity))

@@ -97,13 +97,14 @@ public enum ExpectedIEEE754Result: Sendable {
     case positiveInfinity
     case negativeInfinity
     case nan
+    case signalingNaN
     case subnormal(Double, maxULP: UInt64)
     case anyFinite
     case anySubnormal
 
     public static func fromOracle(_ reference: Double, maxULP: UInt64) -> Self {
         if reference.isNaN {
-            return .nan
+            return reference.isSignalingNaN ? .signalingNaN : .nan
         }
         if reference.isInfinite {
             return reference.sign == .minus ? .negativeInfinity : .positiveInfinity
@@ -141,7 +142,10 @@ public enum ExpectedIEEE754Result: Sendable {
             return actual.isInfinite && actual.sign == .minus
 
         case .nan:
-            return actual.isNaN
+            return actual.isNaN && !actual.isSignalingNaN
+
+        case .signalingNaN:
+            return actual.isSignalingNaN
 
         case let .subnormal(expected, maxULP):
             return actual.isSubnormal && SIMDIEEE754.ulpDistance(actual, expected) <= maxULP
