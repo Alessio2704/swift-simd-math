@@ -1,47 +1,27 @@
 import CBaselineBridge
-import SwiftSIMDMathTestSupport
+package import SwiftSIMDMathTestSupport
 import _SIMDTesting
 
-private typealias BaselineUnaryBridgeLoop = (
+package typealias BaselineUnaryBridgeLoop = (
     Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>
 ) -> Void
-private typealias BaselineBinaryBridgeLoop = (
+package typealias BaselineBinaryBridgeLoop = (
     Int64, Int64, Int64, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
 ) -> Void
-private typealias BaselineTernaryBridgeLoop = (
+package typealias BaselineTernaryBridgeLoop = (
     Int64, Int64, Int64,
     UnsafePointer<Double>, UnsafePointer<Double>, UnsafePointer<Double>, UnsafeMutablePointer<Double>
 ) -> Void
-private typealias BaselineDualUnaryBridgeLoop = (
+package typealias BaselineDualUnaryBridgeLoop = (
     Int64, Int64, Int64, UnsafePointer<Double>, UnsafeMutablePointer<Double>, UnsafeMutablePointer<Double>
 ) -> Void
 
 extension SIMDBenchRunner {
-    private static var transcendentalBaselineKind: SIMDBaselineKind {
-        #if os(Linux) || os(Windows)
-            .sleef
-        #else
-            .appleSIMD
-        #endif
-    }
-
-    private static var intrinsicBaselineKind: SIMDBaselineKind {
-        #if (os(Linux) || os(Windows)) && arch(x86_64)
-            .avx2
-        #elseif os(Linux) || os(Windows)
-            .neon
-        #else
-            .appleSIMD
-        #endif
-    }
-
     static func unaryBaseline<Vector: SIMDBenchDoubleVector>(
         for op: SIMDUnaryOperation, inputs: [Vector]
     ) -> SIMDBenchBaseline<Vector> {
-        func makeBaseline(
-            kind: SIMDBaselineKind = Self.transcendentalBaselineKind,
-            bridgeLoop: @escaping BaselineUnaryBridgeLoop
-        ) -> SIMDBenchBaseline<Vector> {
+        let kind = op.spec.resolvedPerformanceBaseline
+        func makeBaseline(bridgeLoop: @escaping BaselineUnaryBridgeLoop) -> SIMDBenchBaseline<Vector> {
             Self.makeUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bridgeLoop)
         }
         return switch op {
@@ -64,9 +44,9 @@ extension SIMDBenchRunner {
         case .tanpi: makeBaseline(bridgeLoop: bench_baseline_buf_tanpi)
         case .abs: makeBaseline(bridgeLoop: bench_baseline_buf_abs)
         case .cbrt: makeBaseline(bridgeLoop: bench_baseline_buf_cbrt)
-        case .rsqrt: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_rsqrt)
-        case .sign: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_sign)
-        case .fract: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_fract)
+        case .rsqrt: makeBaseline(bridgeLoop: bench_baseline_buf_rsqrt)
+        case .sign: makeBaseline(bridgeLoop: bench_baseline_buf_sign)
+        case .fract: makeBaseline(bridgeLoop: bench_baseline_buf_fract)
         case .sinh: makeBaseline(bridgeLoop: bench_baseline_buf_sinh)
         case .cosh: makeBaseline(bridgeLoop: bench_baseline_buf_cosh)
         case .tanh: makeBaseline(bridgeLoop: bench_baseline_buf_tanh)
@@ -83,22 +63,21 @@ extension SIMDBenchRunner {
     static func dualUnaryBaseline<Vector: SIMDBenchDoubleVector>(
         for op: SIMDDualUnaryOperation, inputs: [Vector]
     ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Vector>> {
-        switch op {
+        let kind = op.spec.resolvedPerformanceBaseline
+        return switch op {
         case .sincos:
-            Self.makeDualUnaryBaseline(inputs: inputs, bridgeLoop: bench_baseline_buf_sincos)
+            Self.makeDualUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bench_baseline_buf_sincos)
 
         case .sincospi:
-            Self.makeDualUnaryBaseline(inputs: inputs, bridgeLoop: bench_baseline_buf_sincospi)
+            Self.makeDualUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bench_baseline_buf_sincospi)
         }
     }
 
     static func binaryBaseline<Vector: SIMDBenchDoubleVector>(
         for op: SIMDBinaryOperation, lhsInputs: [Vector], rhsInputs: [Vector]
     ) -> SIMDBenchBaseline<Vector> {
-        func makeBaseline(
-            kind: SIMDBaselineKind = Self.transcendentalBaselineKind,
-            bridgeLoop: @escaping BaselineBinaryBridgeLoop
-        ) -> SIMDBenchBaseline<Vector> {
+        let kind = op.spec.resolvedPerformanceBaseline
+        func makeBaseline(bridgeLoop: @escaping BaselineBinaryBridgeLoop) -> SIMDBenchBaseline<Vector> {
             Self.makeBinaryBaseline(
                 kind: kind, lhsInputs: lhsInputs, rhsInputs: rhsInputs, bridgeLoop: bridgeLoop
             )
@@ -107,9 +86,9 @@ extension SIMDBenchRunner {
         case .pow: makeBaseline(bridgeLoop: bench_baseline_buf_pow)
         case .atan2: makeBaseline(bridgeLoop: bench_baseline_buf_atan2)
         case .hypot: makeBaseline(bridgeLoop: bench_baseline_buf_hypot)
-        case .min: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_min)
-        case .max: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_max)
-        case .step: makeBaseline(kind: Self.intrinsicBaselineKind, bridgeLoop: bench_baseline_buf_step)
+        case .min: makeBaseline(bridgeLoop: bench_baseline_buf_min)
+        case .max: makeBaseline(bridgeLoop: bench_baseline_buf_max)
+        case .step: makeBaseline(bridgeLoop: bench_baseline_buf_step)
         }
     }
 
@@ -119,8 +98,10 @@ extension SIMDBenchRunner {
         secondInputs: [Vector],
         thirdInputs: [Vector]
     ) -> SIMDBenchBaseline<Vector> {
+        let kind = op.spec.resolvedPerformanceBaseline
         func makeBaseline(bridgeLoop: @escaping BaselineTernaryBridgeLoop) -> SIMDBenchBaseline<Vector> {
             Self.makeTernaryBaseline(
+                kind: kind,
                 firstInputs: firstInputs,
                 secondInputs: secondInputs,
                 thirdInputs: thirdInputs,
@@ -134,8 +115,190 @@ extension SIMDBenchRunner {
         }
     }
 
+    package static func makeScalarUnaryBaseline(
+        kind: SIMDPerformanceBaseline,
+        inputs: [Double],
+        bridgeLoop: @escaping BaselineUnaryBridgeLoop
+    ) -> SIMDBenchBaseline<Double> {
+        let mask = Int64(inputs.count - 1)
+        let initial = Self.measureScalarBaselineUnary(
+            iterations: 1, tableMask: mask, inputs: inputs, bridgeLoop: bridgeLoop
+        ).accumulator
+        return SIMDBenchBaseline(kind: kind, initialOutput: initial) { iterations in
+            Self.measureScalarBaselineUnary(
+                iterations: iterations, tableMask: mask, inputs: inputs, bridgeLoop: bridgeLoop
+            )
+        }
+    }
+
+    package static func makeScalarBinaryBaseline(
+        kind: SIMDPerformanceBaseline,
+        lhsInputs: [Double],
+        rhsInputs: [Double],
+        bridgeLoop: @escaping BaselineBinaryBridgeLoop
+    ) -> SIMDBenchBaseline<Double> {
+        let mask = Int64(lhsInputs.count - 1)
+        let initial = Self.measureScalarBaselineBinary(
+            iterations: 1, tableMask: mask, lhsInputs: lhsInputs, rhsInputs: rhsInputs, bridgeLoop: bridgeLoop
+        ).accumulator
+        return SIMDBenchBaseline(kind: kind, initialOutput: initial) { iterations in
+            Self.measureScalarBaselineBinary(
+                iterations: iterations, tableMask: mask, lhsInputs: lhsInputs, rhsInputs: rhsInputs,
+                bridgeLoop: bridgeLoop
+            )
+        }
+    }
+
+    package static func makeScalarTernaryBaseline(
+        kind: SIMDPerformanceBaseline,
+        firstInputs: [Double],
+        secondInputs: [Double],
+        thirdInputs: [Double],
+        bridgeLoop: @escaping BaselineTernaryBridgeLoop
+    ) -> SIMDBenchBaseline<Double> {
+        let mask = Int64(firstInputs.count - 1)
+        let initial = Self.measureScalarBaselineTernary(
+            iterations: 1, tableMask: mask,
+            firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs,
+            bridgeLoop: bridgeLoop
+        ).accumulator
+        return SIMDBenchBaseline(kind: kind, initialOutput: initial) { iterations in
+            Self.measureScalarBaselineTernary(
+                iterations: iterations, tableMask: mask,
+                firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs,
+                bridgeLoop: bridgeLoop
+            )
+        }
+    }
+
+    package static func makeScalarDualUnaryBaseline(
+        kind: SIMDPerformanceBaseline,
+        inputs: [Double],
+        bridgeLoop: @escaping BaselineDualUnaryBridgeLoop
+    ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Double>> {
+        let mask = Int64(inputs.count - 1)
+        let initial = Self.measureScalarBaselineDualUnary(
+            iterations: 1, tableMask: mask, inputs: inputs, bridgeLoop: bridgeLoop
+        ).accumulator
+        return SIMDBenchBaseline(kind: kind, initialOutput: initial) { iterations in
+            Self.measureScalarBaselineDualUnary(
+                iterations: iterations, tableMask: mask, inputs: inputs, bridgeLoop: bridgeLoop
+            )
+        }
+    }
+
+    static func scalarUnaryBaseline(
+        for op: SIMDUnaryOperation, inputs _: [Double]
+    ) -> SIMDBenchBaseline<Double> {
+        preconditionFailure("No scalar-only baseline bridge registered for unary op: \(op.rawValue)")
+    }
+
+    static func scalarDualUnaryBaseline(
+        for op: SIMDDualUnaryOperation, inputs _: [Double]
+    ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Double>> {
+        preconditionFailure("No scalar-only baseline bridge registered for dual-unary op: \(op.rawValue)")
+    }
+
+    static func scalarBinaryBaseline(
+        for op: SIMDBinaryOperation, lhsInputs _: [Double], rhsInputs _: [Double]
+    ) -> SIMDBenchBaseline<Double> {
+        preconditionFailure("No scalar-only baseline bridge registered for binary op: \(op.rawValue)")
+    }
+
+    static func scalarTernaryBaseline(
+        for op: SIMDTernaryOperation,
+        firstInputs _: [Double],
+        secondInputs _: [Double],
+        thirdInputs _: [Double]
+    ) -> SIMDBenchBaseline<Double> {
+        preconditionFailure("No scalar-only baseline bridge registered for ternary op: \(op.rawValue)")
+    }
+
+    private static func measureScalarBaselineUnary(
+        iterations: Int,
+        tableMask: Int64,
+        inputs: [Double],
+        bridgeLoop: BaselineUnaryBridgeLoop
+    ) -> (accumulator: Double, seconds: Double) {
+        var out = 0.0
+        let seconds =
+            inputs.withUnsafeBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return 1.0e-9 }
+                return SIMDBenchClock.measureSeconds {
+                    bridgeLoop(1, Int64(iterations), tableMask, base, &out)
+                }.seconds
+            }
+        return (accumulator: out, seconds: seconds)
+    }
+
+    private static func measureScalarBaselineDualUnary(
+        iterations: Int,
+        tableMask: Int64,
+        inputs: [Double],
+        bridgeLoop: BaselineDualUnaryBridgeLoop
+    ) -> (accumulator: SIMDBenchDualOutput<Double>, seconds: Double) {
+        var firstOut = 0.0
+        var secondOut = 0.0
+        let seconds =
+            inputs.withUnsafeBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return 1.0e-9 }
+                return SIMDBenchClock.measureSeconds {
+                    bridgeLoop(1, Int64(iterations), tableMask, base, &firstOut, &secondOut)
+                }.seconds
+            }
+        return (accumulator: SIMDBenchDualOutput(first: firstOut, second: secondOut), seconds: seconds)
+    }
+
+    private static func measureScalarBaselineBinary(
+        iterations: Int,
+        tableMask: Int64,
+        lhsInputs: [Double],
+        rhsInputs: [Double],
+        bridgeLoop: BaselineBinaryBridgeLoop
+    ) -> (accumulator: Double, seconds: Double) {
+        var out = 0.0
+        let seconds =
+            lhsInputs.withUnsafeBufferPointer { lhsBuffer in
+                rhsInputs.withUnsafeBufferPointer { rhsBuffer in
+                    guard let lhsBase = lhsBuffer.baseAddress, let rhsBase = rhsBuffer.baseAddress else {
+                        return 1.0e-9
+                    }
+                    return SIMDBenchClock.measureSeconds {
+                        bridgeLoop(1, Int64(iterations), tableMask, lhsBase, rhsBase, &out)
+                    }.seconds
+                }
+            }
+        return (accumulator: out, seconds: seconds)
+    }
+
+    private static func measureScalarBaselineTernary(
+        iterations: Int,
+        tableMask: Int64,
+        firstInputs: [Double],
+        secondInputs: [Double],
+        thirdInputs: [Double],
+        bridgeLoop: BaselineTernaryBridgeLoop
+    ) -> (accumulator: Double, seconds: Double) {
+        var out = 0.0
+        let seconds =
+            firstInputs.withUnsafeBufferPointer { firstBuffer in
+                secondInputs.withUnsafeBufferPointer { secondBuffer in
+                    thirdInputs.withUnsafeBufferPointer { thirdBuffer in
+                        guard let firstBase = firstBuffer.baseAddress,
+                            let secondBase = secondBuffer.baseAddress,
+                            let thirdBase = thirdBuffer.baseAddress
+                        else { return 1.0e-9 }
+                        return SIMDBenchClock.measureSeconds {
+                            bridgeLoop(1, Int64(iterations), tableMask, firstBase, secondBase, thirdBase, &out)
+                        }.seconds
+                    }
+                }
+            }
+        return (accumulator: out, seconds: seconds)
+    }
+
     private static func makeUnaryBaseline<Vector: SIMDBenchDoubleVector>(
-        kind: SIMDBaselineKind,
+        kind: SIMDPerformanceBaseline,
         inputs: [Vector],
         bridgeLoop: @escaping BaselineUnaryBridgeLoop
     ) -> SIMDBenchBaseline<Vector> {
@@ -152,7 +315,7 @@ extension SIMDBenchRunner {
     }
 
     private static func makeBinaryBaseline<Vector: SIMDBenchDoubleVector>(
-        kind: SIMDBaselineKind,
+        kind: SIMDPerformanceBaseline,
         lhsInputs: [Vector],
         rhsInputs: [Vector],
         bridgeLoop: @escaping BaselineBinaryBridgeLoop
@@ -178,6 +341,7 @@ extension SIMDBenchRunner {
     }
 
     private static func makeTernaryBaseline<Vector: SIMDBenchDoubleVector>(
+        kind: SIMDPerformanceBaseline,
         firstInputs: [Vector],
         secondInputs: [Vector],
         thirdInputs: [Vector],
@@ -193,7 +357,7 @@ extension SIMDBenchRunner {
                 thirdInputs: thirdInputs,
                 bridgeLoop: bridgeLoop
             ).accumulator
-        return SIMDBenchBaseline(kind: Self.intrinsicBaselineKind, initialOutput: initialOutput) { iterations in
+        return SIMDBenchBaseline(kind: kind, initialOutput: initialOutput) { iterations in
             Self.measureBaselineTernary(
                 iterations: iterations,
                 tableMask: tableMask,
@@ -206,6 +370,7 @@ extension SIMDBenchRunner {
     }
 
     private static func makeDualUnaryBaseline<Vector: SIMDBenchDoubleVector>(
+        kind: SIMDPerformanceBaseline,
         inputs: [Vector],
         bridgeLoop: @escaping BaselineDualUnaryBridgeLoop
     ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Vector>> {
@@ -214,7 +379,7 @@ extension SIMDBenchRunner {
             Self.measureBaselineDualUnary(
                 iterations: 1, tableMask: tableMask, inputs: inputs, bridgeLoop: bridgeLoop
             ).accumulator
-        return SIMDBenchBaseline(kind: Self.transcendentalBaselineKind, initialOutput: initialOutput) { iterations in
+        return SIMDBenchBaseline(kind: kind, initialOutput: initialOutput) { iterations in
             Self.measureBaselineDualUnary(
                 iterations: iterations, tableMask: tableMask, inputs: inputs, bridgeLoop: bridgeLoop
             )

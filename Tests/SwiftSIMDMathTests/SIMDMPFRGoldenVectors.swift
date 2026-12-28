@@ -1544,7 +1544,7 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x3FDF_FFFF_FFFF_FFE2, expectedBits: 0x3FE2_50D0_48E7_A1DA, maxULP: 2, label: "worst-5"),
         UnaryGoldenVector(
-            inputBits: 0x4020_0000_0000_042D, expectedBits: 0x4021_0CE1_F32D_D49B, maxULP: 2, label: "worst-6"),
+            inputBits: 0x4020_0000_0000_046A, expectedBits: 0x4021_0CE1_F32D_D515, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
             inputBits: 0x4372_DCB9_9862_67E8, expectedBits: 0x43C6_6337_3B06_090B, maxULP: 2, label: "worst-7")
     ]

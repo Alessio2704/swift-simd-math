@@ -10,20 +10,162 @@ public import _SIMDTesting
 ///   operation's spec contract, not by hardware complexity).
 /// - `.algorithmic`: non-trivial mathematical kernel (transcendental, polynomial, table-driven,
 ///   or iterative), where `SIMDBench` flags low headroom (`< 1.10x`) as `[WARN]`.
-public enum SIMDHardwareComplexity: Sendable, Equatable {
+public enum SIMDHardwareComplexity: Sendable, Equatable, CaseIterable {
     case hardwareTrivial
     case algorithmic
+}
+
+/// Operating system platform targeted by external quality and performance baselines.
+public enum SIMDTargetPlatform: String, Sendable, CaseIterable, Hashable {
+    case macOS
+    case linux
+    case windows
+
+    public static var current: Self {
+        #if os(macOS)
+            .macOS
+        #elseif os(Linux)
+            .linux
+        #elseif os(Windows)
+            .windows
+        #else
+            #error("Unsupported target platform")
+        #endif
+    }
+}
+
+/// Authoritative accuracy reference baseline used by `Tools/MPFRAudit` for a cataloged operation.
+public enum SIMDQualityBaseline: String, Sendable, CaseIterable, Equatable {
+    /// Raw GNU MPFR (`mpfr.h`, 256-bit rounding).
+    case mpfr
+    /// Boost.Math evaluated on a 50-digit (~166-bit) GNU MPFR multiprecision backend.
+    case boostMPFR
+    /// Exact algebraic / IEEE-754-2019 specification (`SIMDExactReferenceOracles`).
+    case exactIEEE754
+
+    public var supportedPlatforms: Set<SIMDTargetPlatform> {
+        switch self {
+        case .mpfr, .boostMPFR, .exactIEEE754: Set(SIMDTargetPlatform.allCases)
+        }
+    }
+
+    public var displayTag: String {
+        switch self {
+        case .mpfr: "MPFR"
+        case .boostMPFR: "Boost"
+        case .exactIEEE754: "Exact"
+        }
+    }
+
+    public var maxAllowedContractULP: UInt64 {
+        switch self {
+        case .exactIEEE754: 0
+        case .mpfr: 2
+        case .boostMPFR: 256
+        }
+    }
+}
+
+/// Whether a concrete performance baseline executes vectorized SIMD or scalar-only code.
+public enum SIMDPerformanceBaselineVectorization: String, Sendable, Equatable {
+    /// Native SIMD vector baseline (compared head-to-head per SIMD width `SIMD2`/`SIMD4`/`SIMD8`).
+    case vectorized
+    /// Scalar-only baseline (benchmarked scalar `Double` vs scalar C/C++, plus SIMD width scaling vs `Double`).
+    case scalarOnly
+}
+
+/// Concrete external performance baseline resolved for a specific OS/architecture.
+public enum SIMDPerformanceBaseline: String, Sendable, CaseIterable, Equatable {
+    case appleSIMD = "Apple"
+    case sleef = "SLEEF"
+    case neon = "NEON"
+    case avx2 = "AVX2"
+    case boostMath = "Boost"
+
+    public var supportedPlatforms: Set<SIMDTargetPlatform> {
+        switch self {
+        case .appleSIMD: [.macOS]
+        case .sleef, .neon, .avx2: [.linux, .windows]
+        case .boostMath: Set(SIMDTargetPlatform.allCases)
+        }
+    }
+
+    public var vectorization: SIMDPerformanceBaselineVectorization {
+        switch self {
+        case .appleSIMD, .sleef, .neon, .avx2: .vectorized
+        case .boostMath: .scalarOnly
+        }
+    }
+}
+
+/// Authoritative throughput baseline family used by `Tools/SIMDBench` for a cataloged operation.
+public enum SIMDPerformanceBaselineFamily: String, Sendable, CaseIterable, Equatable {
+    /// Apple `<simd/simd.h>` (macOS) or SLEEF inline headers (Linux/Windows).
+    case vectorMath
+    /// Apple `<simd/simd.h>` (macOS) or native NEON/AVX2 intrinsics (Linux/Windows).
+    case hardwareIntrinsic
+    /// Boost.Math C++ `double` reference implementations (scalar-only, cross-platform).
+    case boostMath
+
+    public func resolvedBaseline(for platform: SIMDTargetPlatform = .current) -> SIMDPerformanceBaseline {
+        switch self {
+        case .vectorMath:
+            switch platform {
+            case .macOS: .appleSIMD
+            case .linux, .windows: .sleef
+            }
+
+        case .hardwareIntrinsic:
+            switch platform {
+            case .macOS:
+                .appleSIMD
+
+            case .linux, .windows:
+                #if arch(x86_64)
+                    .avx2
+                #else
+                    .neon
+                #endif
+            }
+
+        case .boostMath:
+            .boostMath
+        }
+    }
+}
+
+/// Unified external baseline descriptor covering both quality (accuracy) and performance tools.
+public enum SIMDBaseline: Sendable, Equatable {
+    case quality(SIMDQualityBaseline)
+    case performance(SIMDPerformanceBaseline)
+
+    public var supportedPlatforms: Set<SIMDTargetPlatform> {
+        switch self {
+        case .quality(let baseline): baseline.supportedPlatforms
+        case .performance(let baseline): baseline.supportedPlatforms
+        }
+    }
+
+    public func isSupported(on platform: SIMDTargetPlatform = .current) -> Bool {
+        supportedPlatforms.contains(platform)
+    }
 }
 
 /// Shared metadata contract required on every operation category's spec type.
 public protocol SIMDOperationSpecMetadata: Sendable {
     var maxULP: UInt64 { get }
     var hardwareComplexity: SIMDHardwareComplexity { get }
+    var qualityBaseline: SIMDQualityBaseline { get }
+    var performanceBaselineFamily: SIMDPerformanceBaselineFamily { get }
 }
 
 extension SIMDOperationSpecMetadata {
     public var isHardwareTrivial: Bool {
         hardwareComplexity == .hardwareTrivial
+    }
+
+    public var resolvedPerformanceBaseline: SIMDPerformanceBaseline {
+        performanceBaselineFamily.resolvedBaseline()
     }
 }
 
@@ -308,6 +450,8 @@ extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult 
 public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
+    public let qualityBaseline: SIMDQualityBaseline
+    public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domain: SIMDUnaryDomain
     public let codomain: SIMDCodomain
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
@@ -322,6 +466,8 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public init(
         maxULP: UInt64,
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
+        performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
         domain: SIMDUnaryDomain,
         codomain: SIMDCodomain,
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
@@ -331,6 +477,8 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
+        self.qualityBaseline = qualityBaseline
+        self.performanceBaselineFamily = performanceBaselineFamily
         self.domain = domain
         self.codomain = codomain
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
@@ -360,6 +508,8 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
 public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
+    public let qualityBaseline: SIMDQualityBaseline
+    public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let codomain: SIMDCodomain
     public let coldPathContract: SIMDColdPathContract<(Double, Double)>
     public let boundaryAnchors: [(Double, Double)]
@@ -372,6 +522,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     public init(
         maxULP: UInt64,
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
+        performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
         codomain: SIMDCodomain,
         coldPathContract: SIMDColdPathContract<(Double, Double)>,
         boundaryAnchors: [(Double, Double)] = [],
@@ -379,6 +531,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
+        self.qualityBaseline = qualityBaseline
+        self.performanceBaselineFamily = performanceBaselineFamily
         self.codomain = codomain
         self.coldPathContract = coldPathContract
         self.boundaryAnchors = boundaryAnchors
@@ -394,6 +548,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
 public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
+    public let qualityBaseline: SIMDQualityBaseline
+    public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let codomain: SIMDCodomain
     public let coldPathContract: SIMDColdPathContract<(Double, Double, Double)>
     public let boundaryAnchors: [(Double, Double, Double)]
@@ -406,6 +562,8 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     public init(
         maxULP: UInt64,
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
+        performanceBaselineFamily: SIMDPerformanceBaselineFamily = .hardwareIntrinsic,
         codomain: SIMDCodomain,
         coldPathContract: SIMDColdPathContract<(Double, Double, Double)>,
         boundaryAnchors: [(Double, Double, Double)] = [],
@@ -413,6 +571,8 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
+        self.qualityBaseline = qualityBaseline
+        self.performanceBaselineFamily = performanceBaselineFamily
         self.codomain = codomain
         self.coldPathContract = coldPathContract
         self.boundaryAnchors = boundaryAnchors
@@ -428,6 +588,8 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
 public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
+    public let qualityBaseline: SIMDQualityBaseline
+    public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domain: SIMDUnaryDomain
     public let codomain: (first: SIMDCodomain, second: SIMDCodomain)
     public let coldPathContract: SIMDColdPathContract<Double>
@@ -441,6 +603,8 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public init(
         maxULP: UInt64,
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
+        performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
         domain: SIMDUnaryDomain,
         codomain: (first: SIMDCodomain, second: SIMDCodomain),
         coldPathContract: SIMDColdPathContract<Double>,
@@ -449,6 +613,8 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
+        self.qualityBaseline = qualityBaseline
+        self.performanceBaselineFamily = performanceBaselineFamily
         self.domain = domain
         self.codomain = codomain
         self.coldPathContract = coldPathContract

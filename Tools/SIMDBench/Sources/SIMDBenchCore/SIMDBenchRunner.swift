@@ -9,6 +9,7 @@ public enum SIMDBenchRunner: Sendable {
 
     public static let defaultMinRatio = 0.90
     public static let defaultTrivialMinRatio = 0.75
+    public static let defaultScalingMinRatio = 1.00
     public static let defaultWarnRatio = 1.10
 
     @inline(never)
@@ -22,115 +23,26 @@ public enum SIMDBenchRunner: Sendable {
     }
 }
 
-protocol SIMDBenchOutput {
-    static var zero: Self { get }
-    static var laneCount: Int { get }
-    static func += (lhs: inout Self, rhs: Self)
-    func checksumSum() -> Double
-    func verifyParity(
-        against baselineInitial: Self,
-        swiftAccumulator: Self,
-        baselineAccumulator: Self,
-        maxInitULP: UInt64
-    ) -> SIMDBenchParity.ParityResult
-}
+package struct SIMDBenchRunConfig {
+    package let operationName: String
+    package let mode: SIMDBenchMode
+    package let maxInitULP: UInt64
+    package let isScalarOnlyBaseline: Bool
+    package let resolvedBaseline: SIMDPerformanceBaseline
 
-struct SIMDBenchDualOutput<Vector: SIMDBenchDoubleVector>: SIMDBenchOutput {
-    var first: Vector
-    var second: Vector
-
-    static var zero: Self { Self(first: .zero, second: .zero) }
-    static var laneCount: Int { Vector.benchWidth.laneCount }
-
-    static func += (lhs: inout Self, rhs: Self) {
-        lhs.first += rhs.first
-        lhs.second += rhs.second
+    package init(
+        operationName: String,
+        mode: SIMDBenchMode,
+        maxInitULP: UInt64 = 16,
+        isScalarOnlyBaseline: Bool = false,
+        resolvedBaseline: SIMDPerformanceBaseline = .boostMath
+    ) {
+        self.operationName = operationName
+        self.mode = mode
+        self.maxInitULP = maxInitULP
+        self.isScalarOnlyBaseline = isScalarOnlyBaseline
+        self.resolvedBaseline = resolvedBaseline
     }
-
-    func checksumSum() -> Double {
-        first.sum() + second.sum()
-    }
-
-    func verifyParity(
-        against baselineInitial: Self,
-        swiftAccumulator: Self,
-        baselineAccumulator: Self,
-        maxInitULP: UInt64
-    ) -> SIMDBenchParity.ParityResult {
-        let firstParity = first.verifyParity(
-            against: baselineInitial.first,
-            swiftAccumulator: swiftAccumulator.first,
-            baselineAccumulator: baselineAccumulator.first,
-            maxInitULP: maxInitULP
-        )
-        let secondParity = second.verifyParity(
-            against: baselineInitial.second,
-            swiftAccumulator: swiftAccumulator.second,
-            baselineAccumulator: baselineAccumulator.second,
-            maxInitULP: maxInitULP
-        )
-        return SIMDBenchParity.ParityResult(
-            passed: firstParity.passed && secondParity.passed,
-            maxInitULP: Swift.max(firstParity.maxInitULP, secondParity.maxInitULP),
-            maxAccRelDiff: Swift.max(firstParity.maxAccRelDiff, secondParity.maxAccRelDiff)
-        )
-    }
-}
-
-struct SIMDBenchBaseline<Output: SIMDBenchOutput> {
-    let kind: SIMDBaselineKind
-    let initialOutput: Output
-    let measure: (_ iterations: Int) -> (accumulator: Output, seconds: Double)
-}
-
-protocol SIMDBenchDoubleVector: SIMD, SIMDBenchOutput where Scalar == Double {
-    static var benchWidth: SIMDVectorWidth { get }
-    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self]
-    func zeroPaddedToSIMD8() -> SIMD8<Double>
-    static func applyUnary<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type, to input: Self) -> Self
-    static func applyBinary<Kernel: SIMDBenchBinaryKernel>(_ kernel: Kernel.Type, to lhs: Self, _ rhs: Self) -> Self
-    static func applyTernary<Kernel: SIMDBenchTernaryKernel>(
-        _ kernel: Kernel.Type, to first: Self, _ second: Self, _ third: Self
-    ) -> Self
-    static func applyDualUnary<Kernel: SIMDBenchDualUnaryKernel>(
-        _ kernel: Kernel.Type, to input: Self
-    ) -> (first: Self, second: Self)
-}
-
-extension SIMDBenchDoubleVector {
-    static var laneCount: Int { benchWidth.laneCount }
-
-    func checksumSum() -> Double { sum() }
-
-    func verifyParity(
-        against baselineInitial: Self,
-        swiftAccumulator: Self,
-        baselineAccumulator: Self,
-        maxInitULP: UInt64
-    ) -> SIMDBenchParity.ParityResult {
-        let lanes = Self.benchWidth.laneCount
-        let initParity = SIMDBenchParity.verifyVectorParity(
-            swift: zeroPaddedToSIMD8(),
-            ref: baselineInitial.zeroPaddedToSIMD8(),
-            maxULP: maxInitULP,
-            laneCount: lanes
-        )
-        let accParity = SIMDBenchParity.verifyAccumulatorParity(
-            swiftAcc: swiftAccumulator.zeroPaddedToSIMD8(),
-            refAcc: baselineAccumulator.zeroPaddedToSIMD8(),
-            laneCount: lanes
-        )
-        return SIMDBenchParity.ParityResult(
-            passed: initParity.passed && accParity.passed,
-            maxInitULP: initParity.maxObservedULP,
-            maxAccRelDiff: accParity.maxRelDiff
-        )
-    }
-}
-
-struct SIMDBenchRunConfig {
-    let operationName: String
-    let mode: SIMDBenchMode
 }
 
 extension SIMDBenchRunner {
@@ -138,7 +50,19 @@ extension SIMDBenchRunner {
         mode: SIMDBenchMode = .coherent,
         width: SIMDVectorWidth = .lanes8
     ) -> [SIMDBenchmarkOutcome] {
-        SIMDOperation.allCases.map { Self.runBenchmark($0, width: width, mode: mode) }
+        SIMDOperation.allCases.map { Self.runBenchmark($0, width: .vector(width), mode: mode) }
+    }
+
+    public static func scalarOnlyOperations() -> [SIMDOperation] {
+        SIMDOperation.allCases.filter { operation in
+            operation.specMetadata.resolvedPerformanceBaseline.vectorization == .scalarOnly
+        }
+    }
+
+    public static func runScalarBaselines(
+        mode: SIMDBenchMode = .coherent
+    ) -> [SIMDBenchmarkOutcome] {
+        Self.scalarOnlyOperations().map { Self.runBenchmark($0, width: .scalar, mode: mode) }
     }
 
     public static func runBenchmark(
@@ -146,11 +70,28 @@ extension SIMDBenchRunner {
         width: SIMDVectorWidth = .lanes8,
         mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {
-        let config = SIMDBenchRunConfig(operationName: op.rawValue, mode: mode)
+        Self.runBenchmark(op, width: .vector(width), mode: mode)
+    }
+
+    public static func runBenchmark(
+        _ op: SIMDOperation,
+        width: SIMDEvaluationWidth,
+        mode: SIMDBenchMode = .coherent
+    ) -> SIMDBenchmarkOutcome {
+        let meta = op.specMetadata
+        let resolved = meta.resolvedPerformanceBaseline
+        let config = SIMDBenchRunConfig(
+            operationName: op.rawValue,
+            mode: mode,
+            maxInitULP: Swift.max(16, meta.maxULP),
+            isScalarOnlyBaseline: resolved.vectorization == .scalarOnly,
+            resolvedBaseline: resolved
+        )
         return switch width {
-        case .lanes2: Self.runOperation(op, config: config, vectorType: SIMD2<Double>.self)
-        case .lanes4: Self.runOperation(op, config: config, vectorType: SIMD4<Double>.self)
-        case .lanes8: Self.runOperation(op, config: config, vectorType: SIMD8<Double>.self)
+        case .scalar: Self.runScalarOperation(op, config: config)
+        case .vector(.lanes2): Self.runOperation(op, config: config, vectorType: SIMD2<Double>.self)
+        case .vector(.lanes4): Self.runOperation(op, config: config, vectorType: SIMD4<Double>.self)
+        case .vector(.lanes8): Self.runOperation(op, config: config, vectorType: SIMD8<Double>.self)
         }
     }
 
@@ -167,22 +108,26 @@ extension SIMDBenchRunner {
 
     @inline(never)
     private static func calibrateIterations(
-        probeIterations: Int, slowestProbeSeconds: Double, probeChecksum: Double
+        probeIterations: Int,
+        minIters: Int,
+        slowestProbeSeconds: Double,
+        probeChecksum: Double
     ) -> Int {
         let guardBit = probeChecksum.bitPattern == 0xDEAD_BEEF_CAFE_BABE ? 1 : 0
         let safeSeconds = Swift.max(slowestProbeSeconds, 1.0e-6)
         let scaledIterations = Int(Double(probeIterations) * (targetTrialSeconds / safeSeconds)) + guardBit
-        return Swift.min(Swift.max(scaledIterations, minCalibratedIters), maxCalibratedIters)
+        return Swift.min(Swift.max(scaledIterations, minIters), maxCalibratedIters)
     }
 
     @inline(never)
-    static func runTrials<Output: SIMDBenchOutput>(
+    package static func runTrials<Output: SIMDBenchOutput>(
         _ config: SIMDBenchRunConfig,
         swiftInitialOutput: Output,
         baseline: SIMDBenchBaseline<Output>,
         measureSwift: (_ iterations: Int) -> (accumulator: Output, seconds: Double)
     ) -> SIMDBenchmarkOutcome {
-        let probeIterations = Self.calibrationProbeIters
+        let probeIterations = config.isScalarOnlyBaseline ? 1000 : Self.calibrationProbeIters
+        let minIters = config.isScalarOnlyBaseline ? 1000 : Self.minCalibratedIters
         let measuredTrials = 5
         var iterations = probeIterations
         var swiftAccumulator = Output.zero
@@ -204,6 +149,7 @@ extension SIMDBenchRunner {
             if trial == 0 {
                 iterations = Self.calibrateIterations(
                     probeIterations: probeIterations,
+                    minIters: minIters,
                     slowestProbeSeconds: Swift.max(swiftSeconds, baselineSeconds),
                     probeChecksum: swiftTrialAccumulator.checksumSum() + baselineTrialAccumulator.checksumSum()
                 )
@@ -217,7 +163,7 @@ extension SIMDBenchRunner {
             against: baseline.initialOutput,
             swiftAccumulator: swiftAccumulator,
             baselineAccumulator: baselineAccumulator,
-            maxInitULP: 16
+            maxInitULP: config.maxInitULP
         )
         return SIMDBenchParity.buildOutcome(
             label: config.operationName,
@@ -226,6 +172,65 @@ extension SIMDBenchRunner {
             parity: parity,
             timings: Self.medianTimingPair(samples),
             laneCount: Output.laneCount
+        )
+    }
+
+    @inline(never)
+    package static func runScalingTrials<Output: SIMDBenchScalableOutput>(
+        _ config: SIMDBenchRunConfig,
+        swiftInitialOutput: Output,
+        refInitialOutput: Output,
+        measureSIMD: (_ iterations: Int) -> (accumulator: Output, seconds: Double),
+        measureScalar: (_ scalarIterations: Int) -> (accumulator: Output.ScalarReduction, seconds: Double)
+    ) -> SIMDBenchmarkOutcome {
+        let lanes = Output.laneCount
+        let probeIterations = config.isScalarOnlyBaseline ? 1000 : Self.calibrationProbeIters
+        let minIters = config.isScalarOnlyBaseline ? 1000 : Self.minCalibratedIters
+        let measuredTrials = 5
+        var iterations = probeIterations
+        var simdAcc = Output.zero
+        var scalarAcc = Output.ScalarReduction.zero
+        var samples: [(swiftSeconds: Double, baselineSeconds: Double)] = []
+        samples.reserveCapacity(measuredTrials)
+        for trial in 0...measuredTrials {
+            let simdTrialAcc: Output
+            let simdSeconds: Double
+            let scalarTrialAcc: Output.ScalarReduction
+            let scalarSeconds: Double
+            if trial.isMultiple(of: 2) {
+                (simdTrialAcc, simdSeconds) = measureSIMD(iterations)
+                (scalarTrialAcc, scalarSeconds) = measureScalar(iterations * lanes)
+            } else {
+                (scalarTrialAcc, scalarSeconds) = measureScalar(iterations * lanes)
+                (simdTrialAcc, simdSeconds) = measureSIMD(iterations)
+            }
+            if trial == 0 {
+                iterations = Self.calibrateIterations(
+                    probeIterations: probeIterations,
+                    minIters: minIters,
+                    slowestProbeSeconds: Swift.max(simdSeconds, scalarSeconds),
+                    probeChecksum: simdTrialAcc.checksumSum() + scalarTrialAcc.checksumSum()
+                )
+            } else {
+                simdAcc += simdTrialAcc
+                scalarAcc += scalarTrialAcc
+                samples.append((swiftSeconds: simdSeconds, baselineSeconds: scalarSeconds))
+            }
+        }
+        let parity = swiftInitialOutput.verifyScalingParity(
+            against: refInitialOutput,
+            simdAccumulator: simdAcc,
+            scalarAccumulator: scalarAcc,
+            maxInitULP: config.maxInitULP
+        )
+        return SIMDBenchParity.buildOutcome(
+            label: config.operationName,
+            baseline: config.resolvedBaseline,
+            comparisonKind: .scalarScaling,
+            iterations: iterations,
+            parity: parity,
+            timings: Self.medianTimingPair(samples),
+            laneCount: lanes
         )
     }
 
@@ -320,87 +325,86 @@ extension SIMDBenchRunner {
     }
 }
 
-extension SIMD2: SIMDBenchOutput where Scalar == Double {}
-
-extension SIMD2: SIMDBenchDoubleVector where Scalar == Double {
-    static var benchWidth: SIMDVectorWidth { .lanes2 }
-    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] { eightLaneTable.map(\.lowHalf.lowHalf) }
-    func zeroPaddedToSIMD8() -> SIMD8<Double> {
-        SIMD8(lowHalf: SIMD4(lowHalf: self, highHalf: .zero), highHalf: .zero)
-    }
-    @inline(__always)
-    static func applyUnary<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type, to input: Self) -> Self {
-        kernel.apply(input)
-    }
-    @inline(__always)
-    static func applyBinary<Kernel: SIMDBenchBinaryKernel>(_ kernel: Kernel.Type, to lhs: Self, _ rhs: Self) -> Self {
-        kernel.apply(lhs, rhs)
-    }
-    @inline(__always)
-    static func applyTernary<Kernel: SIMDBenchTernaryKernel>(
-        _ kernel: Kernel.Type, to first: Self, _ second: Self, _ third: Self
-    ) -> Self { kernel.apply(first, second, third) }
-    @inline(__always)
-    static func applyDualUnary<Kernel: SIMDBenchDualUnaryKernel>(
-        _ kernel: Kernel.Type, to input: Self
-    ) -> (first: Self, second: Self) {
-        kernel.apply(input)
-    }
-}
-
-extension SIMD4: SIMDBenchOutput where Scalar == Double {}
-
-extension SIMD4: SIMDBenchDoubleVector where Scalar == Double {
-    static var benchWidth: SIMDVectorWidth { .lanes4 }
-    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] { eightLaneTable.map(\.lowHalf) }
-    func zeroPaddedToSIMD8() -> SIMD8<Double> { SIMD8(lowHalf: self, highHalf: .zero) }
-    @inline(__always)
-    static func applyUnary<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type, to input: Self) -> Self {
-        kernel.apply(input)
-    }
-    @inline(__always)
-    static func applyBinary<Kernel: SIMDBenchBinaryKernel>(_ kernel: Kernel.Type, to lhs: Self, _ rhs: Self) -> Self {
-        kernel.apply(lhs, rhs)
-    }
-    @inline(__always)
-    static func applyTernary<Kernel: SIMDBenchTernaryKernel>(
-        _ kernel: Kernel.Type, to first: Self, _ second: Self, _ third: Self
-    ) -> Self { kernel.apply(first, second, third) }
-    @inline(__always)
-    static func applyDualUnary<Kernel: SIMDBenchDualUnaryKernel>(
-        _ kernel: Kernel.Type, to input: Self
-    ) -> (first: Self, second: Self) {
-        kernel.apply(input)
-    }
-}
-
-extension SIMD8: SIMDBenchOutput where Scalar == Double {}
-
-extension SIMD8: SIMDBenchDoubleVector where Scalar == Double {
-    static var benchWidth: SIMDVectorWidth { .lanes8 }
-    static func sliceTable(_ eightLaneTable: [SIMD8<Double>]) -> [Self] { eightLaneTable }
-    func zeroPaddedToSIMD8() -> SIMD8<Double> { self }
-    @inline(__always)
-    static func applyUnary<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type, to input: Self) -> Self {
-        kernel.apply(input)
-    }
-    @inline(__always)
-    static func applyBinary<Kernel: SIMDBenchBinaryKernel>(_ kernel: Kernel.Type, to lhs: Self, _ rhs: Self) -> Self {
-        kernel.apply(lhs, rhs)
-    }
-    @inline(__always)
-    static func applyTernary<Kernel: SIMDBenchTernaryKernel>(
-        _ kernel: Kernel.Type, to first: Self, _ second: Self, _ third: Self
-    ) -> Self { kernel.apply(first, second, third) }
-    @inline(__always)
-    static func applyDualUnary<Kernel: SIMDBenchDualUnaryKernel>(
-        _ kernel: Kernel.Type, to input: Self
-    ) -> (first: Self, second: Self) {
-        kernel.apply(input)
-    }
-}
-
 extension SIMDBenchRunner {
+    // MARK: - Kernel Dispatch Helpers
+
+    protocol UnaryKernelAction {
+        func run<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type) -> SIMDBenchmarkOutcome
+    }
+
+    private struct UnaryVectorAction<Vector: SIMDBenchDoubleVector>: UnaryKernelAction {
+        let op: SIMDUnaryOperation
+        let config: SIMDBenchRunConfig
+        let inputs: [Vector]
+
+        func run<Kernel: SIMDBenchUnaryKernel>(_ kernel: Kernel.Type) -> SIMDBenchmarkOutcome {
+            if config.isScalarOnlyBaseline {
+                let flatInputs = SIMDBenchRunner.flattenTable(inputs)
+                let refInitial = Vector.fromScalars(
+                    (0..<Vector.benchWidth.laneCount).map { Kernel.apply(inputs[0][$0]) }
+                )
+                return SIMDBenchRunner.runScalingTrials(
+                    config,
+                    swiftInitialOutput: Vector.applyUnary(kernel, to: inputs[0]),
+                    refInitialOutput: refInitial,
+                    measureSIMD: { iterations in
+                        SIMDBenchRunner.measureUnary(kernel: kernel, iterations: iterations, inputs: inputs)
+                    },
+                    measureScalar: { iterations in
+                        SIMDBenchRunner.measureScalarUnary(kernel: kernel, iterations: iterations, inputs: flatInputs)
+                    }
+                )
+            }
+            let baseline = SIMDBenchRunner.unaryBaseline(for: op, inputs: inputs)
+            return SIMDBenchRunner.runTrials(
+                config,
+                swiftInitialOutput: Vector.applyUnary(kernel, to: inputs[0]),
+                baseline: baseline
+            ) { iterations in
+                SIMDBenchRunner.measureUnary(kernel: kernel, iterations: iterations, inputs: inputs)
+            }
+        }
+    }
+
+    static func dispatchUnary<Action: UnaryKernelAction>(
+        _ op: SIMDUnaryOperation, _ action: Action
+    ) -> SIMDBenchmarkOutcome {
+        switch op {
+        case .exp: action.run(SwiftBenchExp.self)
+        case .exp2: action.run(SwiftBenchExp2.self)
+        case .exp10: action.run(SwiftBenchExp10.self)
+        case .expm1: action.run(SwiftBenchExpm1.self)
+        case .log: action.run(SwiftBenchLog.self)
+        case .log2: action.run(SwiftBenchLog2.self)
+        case .log10: action.run(SwiftBenchLog10.self)
+        case .log1p: action.run(SwiftBenchLog1p.self)
+        case .sin: action.run(SwiftBenchSin.self)
+        case .cos: action.run(SwiftBenchCos.self)
+        case .tan: action.run(SwiftBenchTan.self)
+        case .asin: action.run(SwiftBenchAsin.self)
+        case .acos: action.run(SwiftBenchAcos.self)
+        case .atan: action.run(SwiftBenchAtan.self)
+        case .sinpi: action.run(SwiftBenchSinpi.self)
+        case .cospi: action.run(SwiftBenchCospi.self)
+        case .tanpi: action.run(SwiftBenchTanpi.self)
+        case .abs: action.run(SwiftBenchAbs.self)
+        case .cbrt: action.run(SwiftBenchCbrt.self)
+        case .rsqrt: action.run(SwiftBenchRsqrt.self)
+        case .sign: action.run(SwiftBenchSign.self)
+        case .fract: action.run(SwiftBenchFract.self)
+        case .sinh: action.run(SwiftBenchSinh.self)
+        case .cosh: action.run(SwiftBenchCosh.self)
+        case .tanh: action.run(SwiftBenchTanh.self)
+        case .asinh: action.run(SwiftBenchAsinh.self)
+        case .acosh: action.run(SwiftBenchAcosh.self)
+        case .atanh: action.run(SwiftBenchAtanh.self)
+        case .erf: action.run(SwiftBenchErf.self)
+        case .erfc: action.run(SwiftBenchErfc.self)
+        case .tgamma: action.run(SwiftBenchTgamma.self)
+        case .lgamma: action.run(SwiftBenchLgamma.self)
+        }
+    }
+
     // MARK: - Unary Benchmarks
 
     @inline(never)
@@ -412,50 +416,7 @@ extension SIMDBenchRunner {
             ? SIMDBenchInputTables.divergentUnaryTable(for: op)
             : SIMDBenchInputTables.coherentUnaryTable(for: op)
         let inputs = Vector.sliceTable(eightLaneInputs)
-        let baseline = Self.unaryBaseline(for: op, inputs: inputs)
-        func run<SwiftKernel: SIMDBenchUnaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
-            Self.runTrials(
-                config,
-                swiftInitialOutput: Vector.applyUnary(kernel, to: inputs[0]),
-                baseline: baseline
-            ) { iterations in
-                Self.measureUnary(kernel: kernel, iterations: iterations, inputs: inputs)
-            }
-        }
-        return switch op {
-        case .exp: run(SwiftBenchExp.self)
-        case .exp2: run(SwiftBenchExp2.self)
-        case .exp10: run(SwiftBenchExp10.self)
-        case .expm1: run(SwiftBenchExpm1.self)
-        case .log: run(SwiftBenchLog.self)
-        case .log2: run(SwiftBenchLog2.self)
-        case .log10: run(SwiftBenchLog10.self)
-        case .log1p: run(SwiftBenchLog1p.self)
-        case .sin: run(SwiftBenchSin.self)
-        case .cos: run(SwiftBenchCos.self)
-        case .tan: run(SwiftBenchTan.self)
-        case .asin: run(SwiftBenchAsin.self)
-        case .acos: run(SwiftBenchAcos.self)
-        case .atan: run(SwiftBenchAtan.self)
-        case .sinpi: run(SwiftBenchSinpi.self)
-        case .cospi: run(SwiftBenchCospi.self)
-        case .tanpi: run(SwiftBenchTanpi.self)
-        case .abs: run(SwiftBenchAbs.self)
-        case .cbrt: run(SwiftBenchCbrt.self)
-        case .rsqrt: run(SwiftBenchRsqrt.self)
-        case .sign: run(SwiftBenchSign.self)
-        case .fract: run(SwiftBenchFract.self)
-        case .sinh: run(SwiftBenchSinh.self)
-        case .cosh: run(SwiftBenchCosh.self)
-        case .tanh: run(SwiftBenchTanh.self)
-        case .asinh: run(SwiftBenchAsinh.self)
-        case .acosh: run(SwiftBenchAcosh.self)
-        case .atanh: run(SwiftBenchAtanh.self)
-        case .erf: run(SwiftBenchErf.self)
-        case .erfc: run(SwiftBenchErfc.self)
-        case .tgamma: run(SwiftBenchTgamma.self)
-        case .lgamma: run(SwiftBenchLgamma.self)
-        }
+        return Self.dispatchUnary(op, UnaryVectorAction(op: op, config: config, inputs: inputs))
     }
 
     // MARK: - Binary Benchmarks
@@ -468,16 +429,30 @@ extension SIMDBenchRunner {
             config.mode == .divergent
             ? SIMDBenchInputTables.divergentBinaryTables(for: op)
             : SIMDBenchInputTables.coherentBinaryTables(for: op)
-        let lhsInputs = Vector.sliceTable(eightLaneTables.a)
-        let rhsInputs = Vector.sliceTable(eightLaneTables.b)
-        let baseline = Self.binaryBaseline(for: op, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
-        func run<SwiftKernel: SIMDBenchBinaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
-            Self.runTrials(
-                config,
-                swiftInitialOutput: Vector.applyBinary(kernel, to: lhsInputs[0], rhsInputs[0]),
-                baseline: baseline
-            ) { iterations in
-                Self.measureBinary(kernel: kernel, iterations: iterations, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
+        let (lhsInputs, rhsInputs) = (Vector.sliceTable(eightLaneTables.a), Vector.sliceTable(eightLaneTables.b))
+        func run<K: SIMDBenchBinaryKernel>(_ kernel: K.Type) -> SIMDBenchmarkOutcome {
+            let swiftInit = Vector.applyBinary(kernel, to: lhsInputs[0], rhsInputs[0])
+            if config.isScalarOnlyBaseline {
+                let (flatLhs, flatRhs) = (Self.flattenTable(lhsInputs), Self.flattenTable(rhsInputs))
+                let refInit = Vector.fromScalars(
+                    (0..<Vector.benchWidth.laneCount).map { K.apply(lhsInputs[0][$0], rhsInputs[0][$0]) }
+                )
+                return Self.runScalingTrials(
+                    config, swiftInitialOutput: swiftInit, refInitialOutput: refInit,
+                    measureSIMD: { iters in
+                        Self.measureBinary(
+                            kernel: kernel, iterations: iters, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
+                    },
+                    measureScalar: { iters in
+                        Self.measureScalarBinary(
+                            kernel: kernel, iterations: iters, lhsInputs: flatLhs, rhsInputs: flatRhs
+                        )
+                    }
+                )
+            }
+            let baseline = Self.binaryBaseline(for: op, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
+            return Self.runTrials(config, swiftInitialOutput: swiftInit, baseline: baseline) { iters in
+                Self.measureBinary(kernel: kernel, iterations: iters, lhsInputs: lhsInputs, rhsInputs: rhsInputs)
             }
         }
         return switch op {
@@ -501,12 +476,32 @@ extension SIMDBenchRunner {
             ? SIMDBenchInputTables.divergentDualUnaryTable(for: op)
             : SIMDBenchInputTables.coherentDualUnaryTable(for: op)
         let inputs = Vector.sliceTable(eightLaneInputs)
-        let baseline = Self.dualUnaryBaseline(for: op, inputs: inputs)
         func run<SwiftKernel: SIMDBenchDualUnaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
             let initialPair = Vector.applyDualUnary(kernel, to: inputs[0])
+            let swiftInitial = SIMDBenchDualOutput(first: initialPair.first, second: initialPair.second)
+            if config.isScalarOnlyBaseline {
+                let flatInputs = Self.flattenTable(inputs)
+                let refPairs = (0..<Vector.benchWidth.laneCount).map { SwiftKernel.apply(inputs[0][$0]) }
+                let refInitial = SIMDBenchDualOutput(
+                    first: Vector.fromScalars(refPairs.map(\.first)),
+                    second: Vector.fromScalars(refPairs.map(\.second))
+                )
+                return Self.runScalingTrials(
+                    config,
+                    swiftInitialOutput: swiftInitial,
+                    refInitialOutput: refInitial,
+                    measureSIMD: { iterations in
+                        Self.measureDualUnary(kernel: kernel, iterations: iterations, inputs: inputs)
+                    },
+                    measureScalar: { iterations in
+                        Self.measureScalarDualUnary(kernel: kernel, iterations: iterations, inputs: flatInputs)
+                    }
+                )
+            }
+            let baseline = Self.dualUnaryBaseline(for: op, inputs: inputs)
             return Self.runTrials(
                 config,
-                swiftInitialOutput: SIMDBenchDualOutput(first: initialPair.first, second: initialPair.second),
+                swiftInitialOutput: swiftInitial,
                 baseline: baseline
             ) { iterations in
                 Self.measureDualUnary(kernel: kernel, iterations: iterations, inputs: inputs)
@@ -528,26 +523,45 @@ extension SIMDBenchRunner {
             config.mode == .divergent
             ? SIMDBenchInputTables.divergentTernaryTables(for: op)
             : SIMDBenchInputTables.coherentTernaryTables(for: op)
-        let firstInputs = Vector.sliceTable(eightLaneTables.a)
-        let secondInputs = Vector.sliceTable(eightLaneTables.b)
-        let thirdInputs = Vector.sliceTable(eightLaneTables.c)
-        let baseline = Self.ternaryBaseline(
-            for: op, firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
+        let (firstInputs, secondInputs, thirdInputs) = (
+            Vector.sliceTable(eightLaneTables.a),
+            Vector.sliceTable(eightLaneTables.b),
+            Vector.sliceTable(eightLaneTables.c)
         )
-        func run<SwiftKernel: SIMDBenchTernaryKernel>(_ kernel: SwiftKernel.Type) -> SIMDBenchmarkOutcome {
-            Self.runTrials(
-                config,
-                swiftInitialOutput: Vector.applyTernary(
-                    kernel, to: firstInputs[0], secondInputs[0], thirdInputs[0]
-                ),
-                baseline: baseline
-            ) { iterations in
+        func run<K: SIMDBenchTernaryKernel>(_ kernel: K.Type) -> SIMDBenchmarkOutcome {
+            let swiftInit = Vector.applyTernary(kernel, to: firstInputs[0], secondInputs[0], thirdInputs[0])
+            if config.isScalarOnlyBaseline {
+                let (flatFirst, flatSecond, flatThird) = (
+                    Self.flattenTable(firstInputs), Self.flattenTable(secondInputs), Self.flattenTable(thirdInputs)
+                )
+                let refInit = Vector.fromScalars(
+                    (0..<Vector.benchWidth.laneCount).map { lane in
+                        K.apply(firstInputs[0][lane], secondInputs[0][lane], thirdInputs[0][lane])
+                    }
+                )
+                return Self.runScalingTrials(
+                    config, swiftInitialOutput: swiftInit, refInitialOutput: refInit,
+                    measureSIMD: { iters in
+                        Self.measureTernary(
+                            kernel: kernel, iterations: iters,
+                            firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
+                        )
+                    },
+                    measureScalar: { iters in
+                        Self.measureScalarTernary(
+                            kernel: kernel, iterations: iters,
+                            firstInputs: flatFirst, secondInputs: flatSecond, thirdInputs: flatThird
+                        )
+                    }
+                )
+            }
+            let baseline = Self.ternaryBaseline(
+                for: op, firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
+            )
+            return Self.runTrials(config, swiftInitialOutput: swiftInit, baseline: baseline) { iters in
                 Self.measureTernary(
-                    kernel: kernel,
-                    iterations: iterations,
-                    firstInputs: firstInputs,
-                    secondInputs: secondInputs,
-                    thirdInputs: thirdInputs
+                    kernel: kernel, iterations: iters,
+                    firstInputs: firstInputs, secondInputs: secondInputs, thirdInputs: thirdInputs
                 )
             }
         }

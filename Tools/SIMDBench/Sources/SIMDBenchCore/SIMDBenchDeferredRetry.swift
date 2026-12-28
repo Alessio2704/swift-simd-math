@@ -2,28 +2,21 @@ package import SwiftSIMDMathTestSupport
 package import _SIMDTesting
 
 package struct SIMDBenchSweepEntry: Sendable {
-    package let width: SIMDVectorWidth
+    package let width: SIMDEvaluationWidth
     package let operation: SIMDOperation
     package var outcome: SIMDBenchmarkOutcome
 
-    package init(width: SIMDVectorWidth, operation: SIMDOperation, outcome: SIMDBenchmarkOutcome) {
+    package init(width: SIMDEvaluationWidth, operation: SIMDOperation, outcome: SIMDBenchmarkOutcome) {
         self.width = width
         self.operation = operation
         self.outcome = outcome
     }
 }
 
-package enum SIMDBenchDeferredRetryStatus: String, Sendable {
-    case passed = "PASS"
-    case warned = "WARN"
-    case retryQueued = "RETRY"
-    case failed = "FAIL"
-    case parityFailed = "PARITY FAIL"
-}
-
 package struct SIMDBenchDeferredRetryPolicy: Sendable {
     package let minRatio: Double
     package let trivialMinRatio: Double?
+    package let scalingMinRatio: Double
     package let warnRatio: Double?
     package let maxPasses: Int
     package let cooldownMilliseconds: Int
@@ -31,12 +24,14 @@ package struct SIMDBenchDeferredRetryPolicy: Sendable {
     package init(
         minRatio: Double,
         trivialMinRatio: Double? = nil,
+        scalingMinRatio: Double = SIMDBenchRunner.defaultScalingMinRatio,
         warnRatio: Double? = nil,
         maxPasses: Int = SIMDBenchDeferredRetry.defaultMaxPasses,
         cooldownMilliseconds: Int = SIMDBenchDeferredRetry.defaultCooldownMilliseconds
     ) {
         self.minRatio = minRatio
         self.trivialMinRatio = trivialMinRatio
+        self.scalingMinRatio = scalingMinRatio
         self.warnRatio = warnRatio
         self.maxPasses = maxPasses
         self.cooldownMilliseconds = cooldownMilliseconds
@@ -44,12 +39,12 @@ package struct SIMDBenchDeferredRetryPolicy: Sendable {
 }
 
 package struct SIMDBenchDeferredRetryAttempt: Sendable {
-    package let width: SIMDVectorWidth
+    package let width: SIMDEvaluationWidth
     package let operation: SIMDOperation
     package let previous: SIMDBenchmarkOutcome
     package let candidate: SIMDBenchmarkOutcome
     package let updated: SIMDBenchmarkOutcome
-    package let status: SIMDBenchDeferredRetryStatus
+    package let status: SIMDBenchEntryStatus
 }
 
 package enum SIMDBenchDeferredRetryEvent: Sendable {
@@ -87,7 +82,7 @@ package enum SIMDBenchDeferredRetry {
         entries: inout [SIMDBenchSweepEntry],
         policy: SIMDBenchDeferredRetryPolicy,
         sleep: (_ milliseconds: Int) -> Void = SIMDBenchClock.sleepMilliseconds,
-        rerun: (_ width: SIMDVectorWidth, _ operation: SIMDOperation) -> SIMDBenchmarkOutcome,
+        rerun: (_ width: SIMDEvaluationWidth, _ operation: SIMDOperation) -> SIMDBenchmarkOutcome,
         onEvent: ((SIMDBenchDeferredRetryEvent) -> Void)? = nil
     ) -> SIMDBenchDeferredRetrySummary {
         var sweepState = Self.collectPending(entries: entries, policy: policy)
@@ -209,7 +204,7 @@ extension SIMDBenchDeferredRetry {
 
     private struct AttemptResolution {
         let updated: SIMDBenchmarkOutcome
-        let status: SIMDBenchDeferredRetryStatus
+        let status: SIMDBenchEntryStatus
         let resolved: Bool
         let keepPending: Bool
     }
@@ -225,7 +220,11 @@ extension SIMDBenchDeferredRetry {
 
         for index in entries.indices {
             let entry = entries[index]
-            guard let kind = Self.queueKind(for: entry.outcome, operation: entry.operation, policy: policy) else {
+            guard
+                let kind = Self.queueKind(
+                    for: entry.outcome, operation: entry.operation, policy: policy
+                )
+            else {
                 continue
             }
             pendingIndices.append(index)
@@ -253,11 +252,16 @@ extension SIMDBenchDeferredRetry {
 
     private static func minThreshold(
         for operation: SIMDOperation,
+        comparisonKind: SIMDBenchComparisonKind,
         policy: SIMDBenchDeferredRetryPolicy
     ) -> Double {
-        guard let trivialMinRatio = policy.trivialMinRatio else { return policy.minRatio }
+        let trivialMinRatio = policy.trivialMinRatio ?? policy.minRatio
         return SIMDBenchParity.effectiveMinRatio(
-            for: operation, minRatio: policy.minRatio, trivialMinRatio: trivialMinRatio
+            for: operation,
+            comparisonKind: comparisonKind,
+            minRatio: policy.minRatio,
+            trivialMinRatio: trivialMinRatio,
+            scalingMinRatio: policy.scalingMinRatio
         )
     }
 
@@ -267,7 +271,7 @@ extension SIMDBenchDeferredRetry {
         policy: SIMDBenchDeferredRetryPolicy
     ) -> QueueKind? {
         guard outcome.parityPassed, outcome.hasValidTimings else { return nil }
-        let opMinRatio = Self.minThreshold(for: operation, policy: policy)
+        let opMinRatio = Self.minThreshold(for: operation, comparisonKind: outcome.comparisonKind, policy: policy)
         if outcome.ratio < opMinRatio {
             return .belowThreshold
         }
@@ -296,7 +300,7 @@ extension SIMDBenchDeferredRetry {
 
         state.samples.append(candidate)
         let updated = Self.medianOutcome(state.samples)
-        let opMinRatio = Self.minThreshold(for: operation, policy: policy)
+        let opMinRatio = Self.minThreshold(for: operation, comparisonKind: candidate.comparisonKind, policy: policy)
         let targetRatio = state.kind == .belowThreshold ? opMinRatio : (policy.warnRatio ?? opMinRatio)
         if SIMDBenchParity.evaluateOutcome(candidate, minRatio: targetRatio) {
             state.passCount += 1
@@ -310,7 +314,7 @@ extension SIMDBenchDeferredRetry {
                         updated, operation: operation, minRatio: opMinRatio, warnRatio: warnRatio
                     )
                 } == true
-            let status: SIMDBenchDeferredRetryStatus = isLowHeadroom ? .warned : .passed
+            let status: SIMDBenchEntryStatus = isLowHeadroom ? .warned : .passed
             return AttemptResolution(updated: updated, status: status, resolved: true, keepPending: false)
         }
 
@@ -318,7 +322,7 @@ extension SIMDBenchDeferredRetry {
             return AttemptResolution(updated: updated, status: .retryQueued, resolved: false, keepPending: true)
         }
 
-        let status: SIMDBenchDeferredRetryStatus =
+        let status: SIMDBenchEntryStatus =
             state.kind == .lowHeadroom && SIMDBenchParity.evaluateOutcome(updated, minRatio: opMinRatio)
             ? .warned
             : .failed

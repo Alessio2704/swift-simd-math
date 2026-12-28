@@ -71,7 +71,7 @@ struct MPFRAuditScoringAndFaultInjectionTests {
         #expect(!scalarFail.passed && scalarFail.crossWidthMismatchCount == 4)
     }
 
-    @Test("Unary fault injection enforces near-zero abs tolerance and anti-cheat ceilings")
+    @Test("Unary fault injection enforces near-zero abs tolerance, zero evaluations, and invalid profiles")
     func verifyUnaryAbsToleranceAndAntiCheatGuards() async {
         let identityProfile = MPFRUnaryAuditProfile(
             maxULP: 2,
@@ -152,6 +152,40 @@ struct MPFRAuditScoringAndFaultInjectionTests {
         let invalidProfileFail = MPFRAuditExecutor.invalidProfileScorecard(
             operationName: "cheat_empty", contractMaxULP: 1)
         #expect(!invalidProfileFail.passed && invalidProfileFail.specialValueMismatchCount == 1)
+    }
+
+    @Test("Quality baseline ULP ceilings enforce exact 0-ULP, MPFR 2-ULP, and Boost 256-ULP bounds")
+    func verifyQualityBaselineContractULPCeilings() {
+        func makeCard(
+            _ name: String,
+            baseline: SIMDQualityBaseline,
+            contract: UInt64
+        ) -> MPFRAuditOperationScorecard {
+            MPFRAuditOperationScorecard(
+                operationName: name,
+                qualityBaseline: baseline,
+                contractMaxULP: contract,
+                totalEvaluations: 10,
+                observedMaxULP: 0,
+                exactZeroULPCount: 10,
+                crossWidthMismatchCount: 0,
+                specialValueMismatchCount: 0,
+                worstInputDescription: "none",
+                worstInputBitPatterns: [],
+                topWorstInputBitPatterns: []
+            )
+        }
+
+        #expect(SIMDQualityBaseline.exactIEEE754.maxAllowedContractULP == 0)
+        #expect(SIMDQualityBaseline.mpfr.maxAllowedContractULP == 2)
+        #expect(SIMDQualityBaseline.boostMPFR.maxAllowedContractULP == 256)
+
+        #expect(makeCard("exact_ok", baseline: .exactIEEE754, contract: 0).passed)
+        #expect(!makeCard("exact_too_high", baseline: .exactIEEE754, contract: 1).passed)
+        #expect(makeCard("mpfr_ok", baseline: .mpfr, contract: 2).passed)
+        #expect(!makeCard("mpfr_too_high", baseline: .mpfr, contract: 3).passed)
+        #expect(makeCard("boost_ok", baseline: .boostMPFR, contract: 256).passed)
+        #expect(!makeCard("boost_too_high", baseline: .boostMPFR, contract: 257).passed)
     }
 }
 

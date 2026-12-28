@@ -73,6 +73,8 @@ extension SIMDBinaryOperation {
     private static let minSpec = SIMDBinarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
+        qualityBaseline: .exactIEEE754,
+        performanceBaselineFamily: .hardwareIntrinsic,
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [
@@ -85,6 +87,8 @@ extension SIMDBinaryOperation {
     private static let maxSpec = SIMDBinarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
+        qualityBaseline: .exactIEEE754,
+        performanceBaselineFamily: .hardwareIntrinsic,
         codomain: .unbounded,
         coldPathContract: .branchless,
         boundaryAnchors: [
@@ -97,6 +101,8 @@ extension SIMDBinaryOperation {
     private static let stepSpec = SIMDBinarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
+        qualityBaseline: .exactIEEE754,
+        performanceBaselineFamily: .hardwareIntrinsic,
         codomain: .discreteSet([0.0, 1.0]),
         coldPathContract: .branchless,
         boundaryAnchors: [(1.0.nextDown, 1.0), (1.0, 1.0), (1.0.nextUp, 1.0), (-0.0, 0.0), (.nan, 0.0)],

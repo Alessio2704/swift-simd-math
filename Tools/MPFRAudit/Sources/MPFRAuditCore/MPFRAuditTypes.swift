@@ -1,7 +1,8 @@
-public struct MPFRAuditOperationScorecard: Sendable {
-    public static let maxAllowedContractULP: UInt64 = 8
+public import SwiftSIMDMathTestSupport
 
+public struct MPFRAuditOperationScorecard: Sendable {
     public let operationName: String
+    public let qualityBaseline: SIMDQualityBaseline
     public let contractMaxULP: UInt64
     public let totalEvaluations: Int
     public let observedMaxULP: UInt64
@@ -12,9 +13,35 @@ public struct MPFRAuditOperationScorecard: Sendable {
     public let worstInputBitPatterns: [UInt64]
     public let topWorstInputBitPatterns: [[UInt64]]
 
+    public init(
+        operationName: String,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
+        contractMaxULP: UInt64,
+        totalEvaluations: Int,
+        observedMaxULP: UInt64,
+        exactZeroULPCount: Int,
+        crossWidthMismatchCount: Int,
+        specialValueMismatchCount: Int,
+        worstInputDescription: String,
+        worstInputBitPatterns: [UInt64],
+        topWorstInputBitPatterns: [[UInt64]]
+    ) {
+        self.operationName = operationName
+        self.qualityBaseline = qualityBaseline
+        self.contractMaxULP = contractMaxULP
+        self.totalEvaluations = totalEvaluations
+        self.observedMaxULP = observedMaxULP
+        self.exactZeroULPCount = exactZeroULPCount
+        self.crossWidthMismatchCount = crossWidthMismatchCount
+        self.specialValueMismatchCount = specialValueMismatchCount
+        self.worstInputDescription = worstInputDescription
+        self.worstInputBitPatterns = worstInputBitPatterns
+        self.topWorstInputBitPatterns = topWorstInputBitPatterns
+    }
+
     public var passed: Bool {
         totalEvaluations > 0
-            && contractMaxULP <= Self.maxAllowedContractULP
+            && contractMaxULP <= qualityBaseline.maxAllowedContractULP
             && observedMaxULP <= contractMaxULP
             && crossWidthMismatchCount == 0
             && specialValueMismatchCount == 0

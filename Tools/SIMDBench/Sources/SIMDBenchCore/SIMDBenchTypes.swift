@@ -2,21 +2,175 @@ import Foundation
 public import SwiftSIMDMathTestSupport
 import _SIMDTesting
 
-public enum SIMDBenchMode: String, Sendable {
+public enum SIMDBenchMode: String, Sendable, CaseIterable {
     case coherent
     case divergent
 }
 
-public enum SIMDBaselineKind: String, Sendable {
-    case appleSIMD = "Apple"
-    case sleef = "SLEEF"
-    case neon = "NEON"
-    case avx2 = "AVX2"
+public enum SIMDBenchComparisonKind: String, Sendable, Equatable, CaseIterable {
+    case externalBaseline
+    case scalarScaling
+}
+
+package enum SIMDBenchEntryStatus: String, Sendable, Equatable, CaseIterable {
+    case passed = "PASS"
+    case warned = "WARN"
+    case retryQueued = "RETRY"
+    case failed = "FAIL"
+    case parityFailed = "PARITY FAIL"
+}
+
+package struct SIMDBenchCLIOptions: Sendable, Equatable {
+    package let mode: SIMDBenchMode
+    package let minRatio: Double
+    package let trivialMinRatio: Double
+    package let scalingMinRatio: Double
+    package let warnRatio: Double
+
+    package var effectiveTrivialMinRatio: Double {
+        Swift.min(minRatio, trivialMinRatio)
+    }
+
+    package init(
+        mode: SIMDBenchMode = .coherent,
+        minRatio: Double = SIMDBenchRunner.defaultMinRatio,
+        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio,
+        scalingMinRatio: Double = SIMDBenchRunner.defaultScalingMinRatio,
+        warnRatio: Double = SIMDBenchRunner.defaultWarnRatio
+    ) {
+        self.mode = mode
+        self.minRatio = minRatio
+        self.trivialMinRatio = trivialMinRatio
+        self.scalingMinRatio = scalingMinRatio
+        self.warnRatio = warnRatio
+    }
+
+    package static func parse(arguments: [String]) -> Self {
+        let parsedMode: SIMDBenchMode = arguments.contains("--divergent") ? .divergent : .coherent
+        var parsedMin = SIMDBenchRunner.defaultMinRatio
+        if let idx = arguments.firstIndex(of: "--min-ratio"), idx + 1 < arguments.count,
+            let val = Double(arguments[idx + 1])
+        {
+            parsedMin = val
+        }
+        var parsedTrivial = SIMDBenchRunner.defaultTrivialMinRatio
+        if let idx = arguments.firstIndex(of: "--trivial-min-ratio"), idx + 1 < arguments.count,
+            let val = Double(arguments[idx + 1])
+        {
+            parsedTrivial = val
+        }
+        var parsedScaling = SIMDBenchRunner.defaultScalingMinRatio
+        if let idx = arguments.firstIndex(of: "--scaling-min-ratio"), idx + 1 < arguments.count,
+            let val = Double(arguments[idx + 1])
+        {
+            parsedScaling = val
+        }
+        var parsedWarn = SIMDBenchRunner.defaultWarnRatio
+        if let idx = arguments.firstIndex(of: "--warn-ratio"), idx + 1 < arguments.count,
+            let val = Double(arguments[idx + 1])
+        {
+            parsedWarn = val
+        }
+        return Self(
+            mode: parsedMode,
+            minRatio: parsedMin,
+            trivialMinRatio: parsedTrivial,
+            scalingMinRatio: parsedScaling,
+            warnRatio: parsedWarn
+        )
+    }
+
+    package func makeRetryPolicy(
+        maxPasses: Int = SIMDBenchDeferredRetry.defaultMaxPasses,
+        cooldownMilliseconds: Int = SIMDBenchDeferredRetry.defaultCooldownMilliseconds
+    ) -> SIMDBenchDeferredRetryPolicy {
+        SIMDBenchDeferredRetryPolicy(
+            minRatio: minRatio,
+            trivialMinRatio: trivialMinRatio,
+            scalingMinRatio: scalingMinRatio,
+            warnRatio: warnRatio,
+            maxPasses: maxPasses,
+            cooldownMilliseconds: cooldownMilliseconds
+        )
+    }
+}
+
+package struct SIMDBenchRatioStats: Sendable, Equatable {
+    package let count: Int
+    package let minRatio: Double
+    package let maxRatio: Double
+    package let geomeanRatio: Double
+
+    package static func compute(from outcomes: [SIMDBenchmarkOutcome]) -> Self? {
+        guard !outcomes.isEmpty else { return nil }
+        var minObserved = Double.infinity
+        var maxObserved = 0.0
+        var logSum = 0.0
+        for outcome in outcomes {
+            minObserved = Swift.min(minObserved, outcome.ratio)
+            maxObserved = Swift.max(maxObserved, outcome.ratio)
+            logSum += Foundation.log(Swift.max(outcome.ratio, 1.0e-9))
+        }
+        return Self(
+            count: outcomes.count,
+            minRatio: minObserved,
+            maxRatio: maxObserved,
+            geomeanRatio: Foundation.exp(logSum / Double(outcomes.count))
+        )
+    }
+}
+
+package struct SIMDBenchSweepEvaluation: Sendable {
+    package let statuses: [SIMDBenchEntryStatus]
+    package let passedCount: Int
+    package let failed: Bool
+    package let externalStats: SIMDBenchRatioStats?
+    package let scalingStats: SIMDBenchRatioStats?
+
+    package static func evaluate(
+        entries: [SIMDBenchSweepEntry],
+        policy: SIMDBenchDeferredRetryPolicy
+    ) -> Self {
+        var resultStatuses: [SIMDBenchEntryStatus] = []
+        resultStatuses.reserveCapacity(entries.count)
+        var passCount = 0
+        var didFail = false
+        var externalOutcomes: [SIMDBenchmarkOutcome] = []
+        var scalingOutcomes: [SIMDBenchmarkOutcome] = []
+
+        for entry in entries {
+            let status = SIMDBenchParity.finalStatus(for: entry.outcome, operation: entry.operation, policy: policy)
+            resultStatuses.append(status)
+            switch status {
+            case .passed, .warned:
+                passCount += 1
+
+            case .failed, .parityFailed, .retryQueued:
+                didFail = true
+            }
+            switch entry.outcome.comparisonKind {
+            case .externalBaseline:
+                externalOutcomes.append(entry.outcome)
+
+            case .scalarScaling:
+                scalingOutcomes.append(entry.outcome)
+            }
+        }
+
+        return Self(
+            statuses: resultStatuses,
+            passedCount: passCount,
+            failed: didFail,
+            externalStats: SIMDBenchRatioStats.compute(from: externalOutcomes),
+            scalingStats: SIMDBenchRatioStats.compute(from: scalingOutcomes)
+        )
+    }
 }
 
 public struct SIMDBenchmarkOutcome: Sendable {
     public let label: String
-    public let baseline: SIMDBaselineKind
+    public let baseline: SIMDPerformanceBaseline
+    public let comparisonKind: SIMDBenchComparisonKind
     public let iters: Int
     public let swiftMOps: Double
     public let baselineMOps: Double
@@ -33,7 +187,8 @@ public struct SIMDBenchmarkOutcome: Sendable {
 
     public init(
         label: String,
-        baseline: SIMDBaselineKind,
+        baseline: SIMDPerformanceBaseline,
+        comparisonKind: SIMDBenchComparisonKind = .externalBaseline,
         iters: Int,
         swiftMOps: Double,
         baselineMOps: Double,
@@ -44,6 +199,7 @@ public struct SIMDBenchmarkOutcome: Sendable {
     ) {
         self.label = label
         self.baseline = baseline
+        self.comparisonKind = comparisonKind
         self.iters = iters
         self.swiftMOps = swiftMOps
         self.baselineMOps = baselineMOps
@@ -109,10 +265,18 @@ public enum SIMDBenchParity: Sendable {
 
     public static func effectiveMinRatio(
         for operation: SIMDOperation,
+        comparisonKind: SIMDBenchComparisonKind = .externalBaseline,
         minRatio: Double,
-        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio
+        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio,
+        scalingMinRatio: Double = SIMDBenchRunner.defaultScalingMinRatio
     ) -> Double {
-        operation.isHardwareTrivial ? Swift.min(minRatio, trivialMinRatio) : minRatio
+        if comparisonKind == .scalarScaling {
+            return scalingMinRatio
+        }
+        if operation.isHardwareTrivial {
+            return Swift.min(minRatio, trivialMinRatio)
+        }
+        return minRatio
     }
 
     public static func evaluateOutcome(_ outcome: SIMDBenchmarkOutcome, minRatio: Double) -> Bool {
@@ -123,11 +287,18 @@ public enum SIMDBenchParity: Sendable {
         _ outcome: SIMDBenchmarkOutcome,
         operation: SIMDOperation,
         minRatio: Double,
-        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio
+        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio,
+        scalingMinRatio: Double = SIMDBenchRunner.defaultScalingMinRatio
     ) -> Bool {
         Self.evaluateOutcome(
             outcome,
-            minRatio: Self.effectiveMinRatio(for: operation, minRatio: minRatio, trivialMinRatio: trivialMinRatio)
+            minRatio: Self.effectiveMinRatio(
+                for: operation,
+                comparisonKind: outcome.comparisonKind,
+                minRatio: minRatio,
+                trivialMinRatio: trivialMinRatio,
+                scalingMinRatio: scalingMinRatio
+            )
         )
     }
 
@@ -142,16 +313,65 @@ public enum SIMDBenchParity: Sendable {
             && outcome.ratio < warnRatio
     }
 
-    struct ParityResult {
-        let passed: Bool
-        let maxInitULP: UInt64
-        let maxAccRelDiff: Double
+    package static func initialStatus(
+        for outcome: SIMDBenchmarkOutcome,
+        operation: SIMDOperation,
+        policy: SIMDBenchDeferredRetryPolicy
+    ) -> SIMDBenchEntryStatus {
+        guard outcome.parityPassed else { return .parityFailed }
+        let trivialMin = policy.trivialMinRatio ?? policy.minRatio
+        let opMin = Self.effectiveMinRatio(
+            for: operation,
+            comparisonKind: outcome.comparisonKind,
+            minRatio: policy.minRatio,
+            trivialMinRatio: trivialMin,
+            scalingMinRatio: policy.scalingMinRatio
+        )
+        if !Self.evaluateOutcome(outcome, minRatio: opMin) {
+            return policy.maxPasses > 0
+                && SIMDBenchDeferredRetry.shouldRetry(outcome, operation: operation, policy: policy)
+                ? .retryQueued : .failed
+        }
+        let isWarn =
+            policy.warnRatio.map { warnRatio in
+                Self.isLowHeadroom(outcome, operation: operation, minRatio: opMin, warnRatio: warnRatio)
+            } == true
+        return isWarn ? .warned : .passed
+    }
+
+    package static func finalStatus(
+        for outcome: SIMDBenchmarkOutcome,
+        operation: SIMDOperation,
+        policy: SIMDBenchDeferredRetryPolicy
+    ) -> SIMDBenchEntryStatus {
+        guard outcome.parityPassed else { return .parityFailed }
+        let trivialMin = policy.trivialMinRatio ?? policy.minRatio
+        let opMin = Self.effectiveMinRatio(
+            for: operation,
+            comparisonKind: outcome.comparisonKind,
+            minRatio: policy.minRatio,
+            trivialMinRatio: trivialMin,
+            scalingMinRatio: policy.scalingMinRatio
+        )
+        guard Self.evaluateOutcome(outcome, minRatio: opMin) else { return .failed }
+        let isWarn =
+            policy.warnRatio.map { warnRatio in
+                Self.isLowHeadroom(outcome, operation: operation, minRatio: opMin, warnRatio: warnRatio)
+            } == true
+        return isWarn ? .warned : .passed
+    }
+
+    package struct ParityResult {
+        package let passed: Bool
+        package let maxInitULP: UInt64
+        package let maxAccRelDiff: Double
     }
 
     @inline(never)
     static func buildOutcome(
         label: String,
-        baseline: SIMDBaselineKind,
+        baseline: SIMDPerformanceBaseline,
+        comparisonKind: SIMDBenchComparisonKind = .externalBaseline,
         iterations: Int,
         parity: ParityResult,
         timings: (swiftSeconds: Double, baselineSeconds: Double),
@@ -163,6 +383,7 @@ public enum SIMDBenchParity: Sendable {
         return SIMDBenchmarkOutcome(
             label: label,
             baseline: baseline,
+            comparisonKind: comparisonKind,
             iters: iterations,
             swiftMOps: swiftMOps,
             baselineMOps: baseMOps,

@@ -53,11 +53,13 @@ enum MPFRAuditMain {
             let status = card.passed ? "PASS" : "FAIL"
             if !card.passed { allPassed = false }
             let pct = String(format: "%6.2f%%", card.exactRoundedPercent)
+            let oracleTag = Self.padRight(card.qualityBaseline.displayTag, to: 5)
             print(
-                "[\(status)] \(Self.padRight(card.operationName, to: 10))"
+                "[\(status)] \(Self.padRight(card.operationName, to: 26))"
+                    + " | \(oracleTag)"
                     + " | evals: \(Self.padLeft("\(card.totalEvaluations)", to: 7))"
-                    + " | maxULP: \(Self.padLeft("\(card.observedMaxULP)", to: 3))"
-                    + " (<= \(Self.padLeft("\(card.contractMaxULP)", to: 2)))"
+                    + " | maxULP: \(Self.padLeft("\(card.observedMaxULP)", to: 4))"
+                    + " (<= \(Self.padLeft("\(card.contractMaxULP)", to: 4)))"
                     + " | 0-ULP: \(pct) | wErr: \(card.crossWidthMismatchCount)"
                     + " | spErr: \(card.specialValueMismatchCount) | worst: \(card.worstInputDescription)"
             )

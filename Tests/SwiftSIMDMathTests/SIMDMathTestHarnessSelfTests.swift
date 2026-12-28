@@ -194,18 +194,23 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(SIMDExactReferenceOracles.smoothstep(0.5, edge0: 0.0, edge1: 1.0) == 0.5)
 
         for op in SIMDOperation.allCases {
+            let meta = op.specMetadata
+            let quality = SIMDBaseline.quality(meta.qualityBaseline)
+            let performance = SIMDBaseline.performance(meta.resolvedPerformanceBaseline)
+            #expect(quality.isSupported() && performance.isSupported())
+            #expect(meta.maxULP <= meta.qualityBaseline.maxAllowedContractULP)
             switch op {
             case .unary(let u):
-                #expect(!u.spec.criticalAnchors.isEmpty && u.spec.maxULP <= 8)
+                #expect(!u.spec.criticalAnchors.isEmpty)
 
             case .binary(let b):
-                #expect(!b.spec.criticalAnchors.isEmpty && b.spec.maxULP <= 8)
+                #expect(!b.spec.criticalAnchors.isEmpty)
 
             case .ternary(let t):
-                #expect(!t.spec.criticalAnchors.isEmpty && t.spec.maxULP <= 8)
+                #expect(!t.spec.criticalAnchors.isEmpty)
 
             case .dualUnary(let d):
-                #expect(!d.spec.criticalAnchors.isEmpty && d.spec.maxULP <= 8)
+                #expect(!d.spec.criticalAnchors.isEmpty)
             }
         }
     }

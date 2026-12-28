@@ -388,6 +388,7 @@ public enum MPFRAuditExecutor: Sendable {
             await Self.auditCategoryOperations(SIMDUnaryOperation.allCases) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
+                    qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRUnaryEvaluators(
@@ -403,6 +404,7 @@ public enum MPFRAuditExecutor: Sendable {
             await Self.auditCategoryOperations(SIMDBinaryOperation.allCases) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
+                    qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRBinaryEvaluators(
@@ -418,6 +420,7 @@ public enum MPFRAuditExecutor: Sendable {
             await Self.auditCategoryOperations(SIMDTernaryOperation.allCases) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
+                    qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRTernaryEvaluators(
@@ -433,6 +436,7 @@ public enum MPFRAuditExecutor: Sendable {
             await Self.auditCategoryOperations(SIMDDualUnaryOperation.allCases) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
+                    qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRDualUnaryEvaluators(
@@ -448,6 +452,7 @@ public enum MPFRAuditExecutor: Sendable {
 
     package static func auditWithEvaluators<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
         operationName: String,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
         items: [Input.Scalar],
         profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
         evaluators: MPFRAuditEvaluators<Input, Output>,
@@ -455,6 +460,7 @@ public enum MPFRAuditExecutor: Sendable {
     ) async -> MPFRAuditOperationScorecard {
         await Self.runChunked(
             operationName: operationName,
+            qualityBaseline: qualityBaseline,
             contractMaxULP: profile.maxULP,
             arity: Input.arity,
             items: items,
@@ -464,11 +470,14 @@ public enum MPFRAuditExecutor: Sendable {
         }
     }
 
-    package static func invalidProfileScorecard(operationName: String, contractMaxULP: UInt64)
-        -> MPFRAuditOperationScorecard
-    {
+    package static func invalidProfileScorecard(
+        operationName: String,
+        qualityBaseline: SIMDQualityBaseline = .mpfr,
+        contractMaxULP: UInt64
+    ) -> MPFRAuditOperationScorecard {
         MPFRAuditOperationScorecard(
             operationName: operationName,
+            qualityBaseline: qualityBaseline,
             contractMaxULP: contractMaxULP,
             totalEvaluations: 0,
             observedMaxULP: 0,
@@ -590,6 +599,7 @@ extension MPFRAuditExecutor {
 
     private static func auditOperation<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
         operationName: String,
+        qualityBaseline: SIMDQualityBaseline,
         profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
         samplesPerOp: Int,
         evaluators: MPFRAuditEvaluators<Input, Output>
@@ -597,10 +607,15 @@ extension MPFRAuditExecutor {
         let anchors = profile.goldenAnchors
         let samples = profile.sampleGenerator(samplesPerOp)
         guard !anchors.isEmpty, samples.count >= samplesPerOp else {
-            return Self.invalidProfileScorecard(operationName: operationName, contractMaxULP: profile.maxULP)
+            return Self.invalidProfileScorecard(
+                operationName: operationName,
+                qualityBaseline: qualityBaseline,
+                contractMaxULP: profile.maxULP
+            )
         }
         return await Self.auditWithEvaluators(
             operationName: operationName,
+            qualityBaseline: qualityBaseline,
             items: anchors + samples,
             profile: profile,
             evaluators: evaluators
@@ -609,6 +624,7 @@ extension MPFRAuditExecutor {
 
     private static func runChunked<Element: Sendable>(
         operationName: String,
+        qualityBaseline: SIMDQualityBaseline,
         contractMaxULP: UInt64,
         arity: Int,
         items: [Element],
@@ -617,14 +633,24 @@ extension MPFRAuditExecutor {
     ) async -> MPFRAuditOperationScorecard {
         guard !items.isEmpty else {
             return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: contractMaxULP, chunkResults: [], arity: arity)
+                operationName: operationName,
+                qualityBaseline: qualityBaseline,
+                contractMaxULP: contractMaxULP,
+                chunkResults: [],
+                arity: arity
+            )
         }
         let requestedChunkSize = chunkSize ?? Self.adaptiveChunkSize(for: items.count)
         let alignedSize = Swift.max(8, (requestedChunkSize / 8) * 8)
         if items.count <= alignedSize {
             let result = auditChunk(items[...])
             return Self.buildScorecard(
-                operationName: operationName, contractMaxULP: contractMaxULP, chunkResults: [result], arity: arity)
+                operationName: operationName,
+                qualityBaseline: qualityBaseline,
+                contractMaxULP: contractMaxULP,
+                chunkResults: [result],
+                arity: arity
+            )
         }
         var chunks: [ArraySlice<Element>] = []
         chunks.reserveCapacity((items.count + alignedSize - 1) / alignedSize)
@@ -645,11 +671,17 @@ extension MPFRAuditExecutor {
             return ordered.compactMap { $0 }
         }
         return Self.buildScorecard(
-            operationName: operationName, contractMaxULP: contractMaxULP, chunkResults: results, arity: arity)
+            operationName: operationName,
+            qualityBaseline: qualityBaseline,
+            contractMaxULP: contractMaxULP,
+            chunkResults: results,
+            arity: arity
+        )
     }
 
     private static func buildScorecard(
         operationName: String,
+        qualityBaseline: SIMDQualityBaseline,
         contractMaxULP: UInt64,
         chunkResults: [ChunkResult],
         arity: Int
@@ -689,6 +721,7 @@ extension MPFRAuditExecutor {
 
         return MPFRAuditOperationScorecard(
             operationName: operationName,
+            qualityBaseline: qualityBaseline,
             contractMaxULP: contractMaxULP,
             totalEvaluations: totalEvaluations,
             observedMaxULP: maxULP,
