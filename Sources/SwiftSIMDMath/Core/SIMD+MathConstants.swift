@@ -125,9 +125,9 @@ enum MathConstants {
     /// `0.5 * ln(2 * pi)` (53-bit nearest-rounded).
     @inlinable @inline(__always) static var halfLn2Pi: Double { 9.18938533204672742e-01 }
     /// `0.5 * ln(2 * pi)` high 53 bits.
-    @inlinable @inline(__always) static var halfLn2PiHi: Double { 0x1.d67f1c864beb4p-1 }
-    /// `0.5 * ln(2 * pi)` low 53 bits.
-    @inlinable @inline(__always) static var halfLn2PiLo: Double { 0x1.65b5a1b7ff5dfp-55 }
+    @inlinable @inline(__always) static var halfLn2PiHi: Double { 0x1.d67f1c864beb5p-1 }
+    /// `0.5 * ln(2 * pi)` low 53 bits (negative signed tail).
+    @inlinable @inline(__always) static var halfLn2PiLo: Double { -0x1.65b5a1b7ff5dfp-55 }
     /// `0.5 * log2(2 * pi)` high 53 bits.
     @inlinable @inline(__always) static var halfLog2TwoPiHi: Double { 0x1.536439a4c6efcp+0 }
     /// `0.5 * log2(2 * pi)` low 53 bits.
