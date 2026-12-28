@@ -4,20 +4,20 @@ package import _SIMDTesting
 
 // MARK: - Generic Arity Input & Output Abstractions
 
-package struct MPFRSIMDQuarters<V2> {
+package struct SIMDAuditQuarters<V2> {
     package let ll: V2
     package let lh: V2
     package let hl: V2
     package let hh: V2
 }
 
-package struct MPFRRawBits {
+package struct SIMDAuditRawBits {
     package let b0: UInt64
     package let b1: UInt64
     package let b2: UInt64
 }
 
-package protocol MPFRAuditInputKind: Sendable {
+package protocol SIMDAuditInputKind: Sendable {
     associatedtype Scalar: Sendable
     associatedtype V2
     associatedtype V4
@@ -27,15 +27,15 @@ package protocol MPFRAuditInputKind: Sendable {
     static func load8(_ items: ArraySlice<Scalar>, at base: Int) -> V8
     static func lane(_ v8: V8, at index: Int) -> Scalar
     static func halves(_ v8: V8) -> (V4, V4)
-    static func quarters(_ v8: V8) -> MPFRSIMDQuarters<V2>
+    static func quarters(_ v8: V8) -> SIMDAuditQuarters<V2>
     static func regimeKey(_ input: Scalar) -> Int
-    static func rawBits(_ input: Scalar) -> MPFRRawBits
+    static func rawBits(_ input: Scalar) -> SIMDAuditRawBits
     static func bitPatterns(_ input: Scalar) -> [UInt64]
     static func describe(_ input: Scalar) -> String
     static func isNegative(_ input: Scalar) -> Bool
 }
 
-package protocol MPFRAuditOutputKind: Sendable {
+package protocol SIMDAuditOutputKind: Sendable {
     associatedtype Scalar: Sendable
     associatedtype Expected: Sendable
     associatedtype V2
@@ -43,7 +43,7 @@ package protocol MPFRAuditOutputKind: Sendable {
     associatedtype V8
 
     static func lane(_ v8: V8, at index: Int) -> Scalar
-    static func pack2(_ q: MPFRSIMDQuarters<V2>) -> V8
+    static func pack2(_ q: SIMDAuditQuarters<V2>) -> V8
     static func pack4(_ lo: V4, _ hi: V4) -> V8
     static func bitIdentical(_ lhs: Scalar, _ rhs: Scalar) -> Bool
     static func countLaneMismatches(_ lhs: V8, _ rhs: V8, lanes: Int) -> Int
@@ -53,7 +53,7 @@ package protocol MPFRAuditOutputKind: Sendable {
     static func absError(actual: Scalar, expected: Scalar) -> Double
 }
 
-package struct MPFRAuditEvaluators<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>: Sendable {
+package struct SIMDAuditEvaluators<Input: SIMDAuditInputKind, Output: SIMDAuditOutputKind>: Sendable {
     package let eval1: @Sendable (Input.Scalar) -> Output.Scalar
     package let eval2: @Sendable (Input.V2) -> Output.V2
     package let eval4: @Sendable (Input.V4) -> Output.V4
@@ -72,10 +72,10 @@ package struct MPFRAuditEvaluators<Input: MPFRAuditInputKind, Output: MPFRAuditO
     }
 }
 
-package typealias MPFRUnaryEvaluators = MPFRAuditEvaluators<UnaryAuditInput, SingleAuditOutput>
-package typealias MPFRBinaryEvaluators = MPFRAuditEvaluators<BinaryAuditInput, SingleAuditOutput>
-package typealias MPFRTernaryEvaluators = MPFRAuditEvaluators<TernaryAuditInput, SingleAuditOutput>
-package typealias MPFRDualUnaryEvaluators = MPFRAuditEvaluators<UnaryAuditInput, DualAuditOutput>
+package typealias SIMDUnaryAuditEvaluators = SIMDAuditEvaluators<UnaryAuditInput, SingleAuditOutput>
+package typealias SIMDBinaryAuditEvaluators = SIMDAuditEvaluators<BinaryAuditInput, SingleAuditOutput>
+package typealias SIMDTernaryAuditEvaluators = SIMDAuditEvaluators<TernaryAuditInput, SingleAuditOutput>
+package typealias SIMDDualUnaryAuditEvaluators = SIMDAuditEvaluators<UnaryAuditInput, DualAuditOutput>
 
 // MARK: - Concrete Input Kinds (Unary, Binary, Ternary)
 
@@ -104,7 +104,7 @@ private func loadLaneSIMD8<Element>(
     )
 }
 
-package enum UnaryAuditInput: MPFRAuditInputKind {
+package enum UnaryAuditInput: SIMDAuditInputKind {
     package typealias Scalar = Double
     package typealias V2 = SIMD2<Double>
     package typealias V4 = SIMD4<Double>
@@ -126,19 +126,19 @@ package enum UnaryAuditInput: MPFRAuditInputKind {
     }
 
     @inline(__always)
-    package static func quarters(_ v8: SIMD8<Double>) -> MPFRSIMDQuarters<SIMD2<Double>> {
-        MPFRSIMDQuarters(
+    package static func quarters(_ v8: SIMD8<Double>) -> SIMDAuditQuarters<SIMD2<Double>> {
+        SIMDAuditQuarters(
             ll: v8.lowHalf.lowHalf, lh: v8.lowHalf.highHalf, hl: v8.highHalf.lowHalf, hh: v8.highHalf.highHalf)
     }
 
     @inline(__always)
     package static func regimeKey(_ input: Double) -> Int {
-        MPFRRegimeWorstTracker.unaryRegimeKey(input.bitPattern)
+        SIMDAuditRegimeWorstTracker.unaryRegimeKey(input.bitPattern)
     }
 
     @inline(__always)
-    package static func rawBits(_ input: Double) -> MPFRRawBits {
-        MPFRRawBits(b0: input.bitPattern, b1: 0, b2: 0)
+    package static func rawBits(_ input: Double) -> SIMDAuditRawBits {
+        SIMDAuditRawBits(b0: input.bitPattern, b1: 0, b2: 0)
     }
 
     @inline(__always)
@@ -153,7 +153,7 @@ package enum UnaryAuditInput: MPFRAuditInputKind {
     package static func isNegative(_ input: Double) -> Bool { input < 0.0 }
 }
 
-package enum BinaryAuditInput: MPFRAuditInputKind {
+package enum BinaryAuditInput: SIMDAuditInputKind {
     package typealias Scalar = (Double, Double)
     package typealias V2 = (SIMD2<Double>, SIMD2<Double>)
     package typealias V4 = (SIMD4<Double>, SIMD4<Double>)
@@ -175,8 +175,8 @@ package enum BinaryAuditInput: MPFRAuditInputKind {
     }
 
     @inline(__always)
-    package static func quarters(_ v8: V8) -> MPFRSIMDQuarters<V2> {
-        MPFRSIMDQuarters(
+    package static func quarters(_ v8: V8) -> SIMDAuditQuarters<V2> {
+        SIMDAuditQuarters(
             ll: (v8.0.lowHalf.lowHalf, v8.1.lowHalf.lowHalf),
             lh: (v8.0.lowHalf.highHalf, v8.1.lowHalf.highHalf),
             hl: (v8.0.highHalf.lowHalf, v8.1.highHalf.lowHalf),
@@ -186,12 +186,12 @@ package enum BinaryAuditInput: MPFRAuditInputKind {
 
     @inline(__always)
     package static func regimeKey(_ input: Scalar) -> Int {
-        MPFRRegimeWorstTracker.binaryRegimeKey(input.0.bitPattern, input.1.bitPattern)
+        SIMDAuditRegimeWorstTracker.binaryRegimeKey(input.0.bitPattern, input.1.bitPattern)
     }
 
     @inline(__always)
-    package static func rawBits(_ input: Scalar) -> MPFRRawBits {
-        MPFRRawBits(b0: input.0.bitPattern, b1: input.1.bitPattern, b2: 0)
+    package static func rawBits(_ input: Scalar) -> SIMDAuditRawBits {
+        SIMDAuditRawBits(b0: input.0.bitPattern, b1: input.1.bitPattern, b2: 0)
     }
 
     @inline(__always)
@@ -206,7 +206,7 @@ package enum BinaryAuditInput: MPFRAuditInputKind {
     package static func isNegative(_: Scalar) -> Bool { false }
 }
 
-package enum TernaryAuditInput: MPFRAuditInputKind {
+package enum TernaryAuditInput: SIMDAuditInputKind {
     package typealias Scalar = (Double, Double, Double)
     package typealias V2 = (SIMD2<Double>, SIMD2<Double>, SIMD2<Double>)
     package typealias V4 = (SIMD4<Double>, SIMD4<Double>, SIMD4<Double>)
@@ -232,8 +232,8 @@ package enum TernaryAuditInput: MPFRAuditInputKind {
     }
 
     @inline(__always)
-    package static func quarters(_ v8: V8) -> MPFRSIMDQuarters<V2> {
-        MPFRSIMDQuarters(
+    package static func quarters(_ v8: V8) -> SIMDAuditQuarters<V2> {
+        SIMDAuditQuarters(
             ll: (v8.0.lowHalf.lowHalf, v8.1.lowHalf.lowHalf, v8.2.lowHalf.lowHalf),
             lh: (v8.0.lowHalf.highHalf, v8.1.lowHalf.highHalf, v8.2.lowHalf.highHalf),
             hl: (v8.0.highHalf.lowHalf, v8.1.highHalf.lowHalf, v8.2.highHalf.lowHalf),
@@ -243,12 +243,12 @@ package enum TernaryAuditInput: MPFRAuditInputKind {
 
     @inline(__always)
     package static func regimeKey(_ input: Scalar) -> Int {
-        MPFRRegimeWorstTracker.ternaryRegimeKey(input.0.bitPattern, input.1.bitPattern, input.2.bitPattern)
+        SIMDAuditRegimeWorstTracker.ternaryRegimeKey(input.0.bitPattern, input.1.bitPattern, input.2.bitPattern)
     }
 
     @inline(__always)
-    package static func rawBits(_ input: Scalar) -> MPFRRawBits {
-        MPFRRawBits(b0: input.0.bitPattern, b1: input.1.bitPattern, b2: input.2.bitPattern)
+    package static func rawBits(_ input: Scalar) -> SIMDAuditRawBits {
+        SIMDAuditRawBits(b0: input.0.bitPattern, b1: input.1.bitPattern, b2: input.2.bitPattern)
     }
 
     @inline(__always)
@@ -265,7 +265,7 @@ package enum TernaryAuditInput: MPFRAuditInputKind {
 
 // MARK: - Concrete Output Kinds (Single & Dual)
 
-package enum SingleAuditOutput: MPFRAuditOutputKind {
+package enum SingleAuditOutput: SIMDAuditOutputKind {
     package typealias Scalar = Double
     package typealias Expected = ExpectedIEEE754Result
     package typealias V2 = SIMD2<Double>
@@ -276,7 +276,7 @@ package enum SingleAuditOutput: MPFRAuditOutputKind {
     package static func lane(_ v8: SIMD8<Double>, at index: Int) -> Double { v8[index] }
 
     @inline(__always)
-    package static func pack2(_ q: MPFRSIMDQuarters<SIMD2<Double>>) -> SIMD8<Double> {
+    package static func pack2(_ q: SIMDAuditQuarters<SIMD2<Double>>) -> SIMD8<Double> {
         SIMD8(lowHalf: SIMD4(lowHalf: q.ll, highHalf: q.lh), highHalf: SIMD4(lowHalf: q.hl, highHalf: q.hh))
     }
 
@@ -320,7 +320,7 @@ package enum SingleAuditOutput: MPFRAuditOutputKind {
     }
 }
 
-package enum DualAuditOutput: MPFRAuditOutputKind {
+package enum DualAuditOutput: SIMDAuditOutputKind {
     package typealias Scalar = (first: Double, second: Double)
     package typealias Expected = DualExpectedResult
     package typealias V2 = (first: SIMD2<Double>, second: SIMD2<Double>)
@@ -333,12 +333,12 @@ package enum DualAuditOutput: MPFRAuditOutputKind {
     }
 
     @inline(__always)
-    package static func pack2(_ q: MPFRSIMDQuarters<V2>) -> V8 {
+    package static func pack2(_ q: SIMDAuditQuarters<V2>) -> V8 {
         (
             first: SingleAuditOutput.pack2(
-                MPFRSIMDQuarters(ll: q.ll.first, lh: q.lh.first, hl: q.hl.first, hh: q.hh.first)),
+                SIMDAuditQuarters(ll: q.ll.first, lh: q.lh.first, hl: q.hl.first, hh: q.hh.first)),
             second: SingleAuditOutput.pack2(
-                MPFRSIMDQuarters(ll: q.ll.second, lh: q.lh.second, hl: q.hl.second, hh: q.hh.second))
+                SIMDAuditQuarters(ll: q.ll.second, lh: q.lh.second, hl: q.hl.second, hh: q.hh.second))
         )
     }
 
@@ -389,24 +389,24 @@ package enum DualAuditOutput: MPFRAuditOutputKind {
     }
 }
 
-// MARK: - Parallel Multi-Width SIMD2 / SIMD4 / SIMD8 MPFR Audit Executor
+// MARK: - Parallel Multi-Width SIMD2 / SIMD4 / SIMD8 Accuracy Audit Executor
 
-public enum MPFRAuditExecutor: Sendable {
-    /// Runs parallel MPFR certification across every operation in `category` (zero `default:` branches).
+public enum SIMDAuditExecutor: Sendable {
+    /// Runs parallel accuracy certification across every operation in `category` (zero `default:` branches).
     public static func auditCategory(
         _ category: SIMDOperationCategory,
         samplesPerOp: Int
-    ) async -> [MPFRAuditOperationScorecard] {
+    ) async -> [SIMDAuditOperationScorecard] {
         switch category {
         case .unary:
             await Self.auditCategoryOperations(SIMDUnaryOperation.allCases) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
-                    profile: op.mpfrAuditProfile,
+                    profile: op.auditProfile,
                     ieee754Cases: op.spec.ieee754Spec.classMatrixCases,
                     samplesPerOp: samplesPerOp,
-                    evaluators: MPFRUnaryEvaluators(
+                    evaluators: SIMDUnaryAuditEvaluators(
                         eval1: { op.evaluate($0) },
                         eval2: { op.evaluate($0) },
                         eval4: { op.evaluate($0) },
@@ -420,10 +420,10 @@ public enum MPFRAuditExecutor: Sendable {
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
-                    profile: op.mpfrAuditProfile,
+                    profile: op.auditProfile,
                     ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.a, $0.0.b), $0.1) },
                     samplesPerOp: samplesPerOp,
-                    evaluators: MPFRBinaryEvaluators(
+                    evaluators: SIMDBinaryAuditEvaluators(
                         eval1: { op.evaluate($0.0, $0.1) },
                         eval2: { op.evaluate($0.0, $0.1) },
                         eval4: { op.evaluate($0.0, $0.1) },
@@ -437,10 +437,10 @@ public enum MPFRAuditExecutor: Sendable {
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
-                    profile: op.mpfrAuditProfile,
+                    profile: op.auditProfile,
                     ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.x, $0.0.lower, $0.0.upper), $0.1) },
                     samplesPerOp: samplesPerOp,
-                    evaluators: MPFRTernaryEvaluators(
+                    evaluators: SIMDTernaryAuditEvaluators(
                         eval1: { op.evaluate($0.0, $0.1, $0.2) },
                         eval2: { op.evaluate($0.0, $0.1, $0.2) },
                         eval4: { op.evaluate($0.0, $0.1, $0.2) },
@@ -454,10 +454,10 @@ public enum MPFRAuditExecutor: Sendable {
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
-                    profile: op.mpfrAuditProfile,
+                    profile: op.auditProfile,
                     ieee754Cases: op.spec.ieee754Spec.classMatrixCases,
                     samplesPerOp: samplesPerOp,
-                    evaluators: MPFRDualUnaryEvaluators(
+                    evaluators: SIMDDualUnaryAuditEvaluators(
                         eval1: { op.evaluate($0) },
                         eval2: { op.evaluate($0) },
                         eval4: { op.evaluate($0) },
@@ -468,14 +468,14 @@ public enum MPFRAuditExecutor: Sendable {
         }
     }
 
-    package static func auditWithEvaluators<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+    package static func auditWithEvaluators<Input: SIMDAuditInputKind, Output: SIMDAuditOutputKind>(
         operationName: String,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         items: [Input.Scalar],
-        profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
-        evaluators: MPFRAuditEvaluators<Input, Output>,
+        profile: SIMDAuditProfile<Input.Scalar, Output.Scalar>,
+        evaluators: SIMDAuditEvaluators<Input, Output>,
         chunkSize: Int? = nil
-    ) async -> MPFRAuditOperationScorecard {
+    ) async -> SIMDAuditOperationScorecard {
         await Self.runChunked(
             operationName: operationName,
             qualityBaseline: qualityBaseline,
@@ -492,8 +492,8 @@ public enum MPFRAuditExecutor: Sendable {
         operationName: String,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         contractMaxULP: UInt64
-    ) -> MPFRAuditOperationScorecard {
-        MPFRAuditOperationScorecard(
+    ) -> SIMDAuditOperationScorecard {
+        SIMDAuditOperationScorecard(
             operationName: operationName,
             qualityBaseline: qualityBaseline,
             contractMaxULP: contractMaxULP,
@@ -511,7 +511,7 @@ public enum MPFRAuditExecutor: Sendable {
 
 // MARK: - Generic Parallel Chunking, Scorecard Reduction & Chunk Audit Loop
 
-extension MPFRAuditExecutor {
+extension SIMDAuditExecutor {
     private struct ChunkResult: Sendable {
         let evaluations: Int
         let exactZeroULPCount: Int
@@ -520,7 +520,7 @@ extension MPFRAuditExecutor {
         let observedMaxULP: UInt64
         let worstInputDescription: String
         let worstInputBitPatterns: [UInt64]
-        let regimeTracker: MPFRRegimeWorstTracker
+        let regimeTracker: SIMDAuditRegimeWorstTracker
     }
 
     private struct ChunkAccumulator {
@@ -531,10 +531,10 @@ extension MPFRAuditExecutor {
         var worstDesc = "-"
         var worstBits: [UInt64] = []
         var hasSpecialWorst = false
-        var regimeTracker: MPFRRegimeWorstTracker
+        var regimeTracker: SIMDAuditRegimeWorstTracker
 
         init(arity: Int) {
-            self.regimeTracker = MPFRRegimeWorstTracker(arity: arity)
+            self.regimeTracker = SIMDAuditRegimeWorstTracker(arity: arity)
         }
 
         @inline(__always)
@@ -559,7 +559,7 @@ extension MPFRAuditExecutor {
         mutating func recordULP(
             _ ulp: UInt64,
             regimeKey: Int,
-            rawBits: MPFRRawBits,
+            rawBits: SIMDAuditRawBits,
             description: @autoclosure () -> String,
             bits: @autoclosure () -> [UInt64]
         ) {
@@ -605,9 +605,9 @@ extension MPFRAuditExecutor {
 
     private static func auditCategoryOperations<Op>(
         _ operations: [Op],
-        run: (Op) async -> MPFRAuditOperationScorecard
-    ) async -> [MPFRAuditOperationScorecard] {
-        var cards: [MPFRAuditOperationScorecard] = []
+        run: (Op) async -> SIMDAuditOperationScorecard
+    ) async -> [SIMDAuditOperationScorecard] {
+        var cards: [SIMDAuditOperationScorecard] = []
         cards.reserveCapacity(operations.count)
         for op in operations {
             cards.append(await run(op))
@@ -615,7 +615,7 @@ extension MPFRAuditExecutor {
         return cards
     }
 
-    package static func verifyIEEE754SpecOracle<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+    package static func verifyIEEE754SpecOracle<Input: SIMDAuditInputKind, Output: SIMDAuditOutputKind>(
         input _: Input.Type = Input.self,
         output _: Output.Type = Output.self,
         cases: [(Input.Scalar, Output.Expected)],
@@ -637,14 +637,14 @@ extension MPFRAuditExecutor {
         return (mismatches, firstFailure, bits)
     }
 
-    private static func auditOperation<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+    private static func auditOperation<Input: SIMDAuditInputKind, Output: SIMDAuditOutputKind>(
         operationName: String,
         qualityBaseline: SIMDQualityBaseline,
-        profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
+        profile: SIMDAuditProfile<Input.Scalar, Output.Scalar>,
         ieee754Cases: [(Input.Scalar, Output.Expected)],
         samplesPerOp: Int,
-        evaluators: MPFRAuditEvaluators<Input, Output>
-    ) async -> MPFRAuditOperationScorecard {
+        evaluators: SIMDAuditEvaluators<Input, Output>
+    ) async -> SIMDAuditOperationScorecard {
         let anchors = profile.goldenAnchors
         let samples = profile.sampleGenerator(samplesPerOp)
         guard !anchors.isEmpty, samples.count >= samplesPerOp else {
@@ -665,7 +665,7 @@ extension MPFRAuditExecutor {
             evaluators: evaluators
         )
         guard specCheck.mismatches > 0 else { return card }
-        return MPFRAuditOperationScorecard(
+        return SIMDAuditOperationScorecard(
             operationName: card.operationName,
             qualityBaseline: card.qualityBaseline,
             contractMaxULP: card.contractMaxULP,
@@ -688,7 +688,7 @@ extension MPFRAuditExecutor {
         items: [Element],
         chunkSize: Int? = nil,
         auditChunk: @escaping @Sendable (ArraySlice<Element>) -> ChunkResult
-    ) async -> MPFRAuditOperationScorecard {
+    ) async -> SIMDAuditOperationScorecard {
         guard !items.isEmpty else {
             return Self.buildScorecard(
                 operationName: operationName,
@@ -743,7 +743,7 @@ extension MPFRAuditExecutor {
         contractMaxULP: UInt64,
         chunkResults: [ChunkResult],
         arity: Int
-    ) -> MPFRAuditOperationScorecard {
+    ) -> SIMDAuditOperationScorecard {
         var totalEvaluations = 0
         var exactCount = 0
         var crossWidthErrors = 0
@@ -752,7 +752,7 @@ extension MPFRAuditExecutor {
         var worstDesc = "-"
         var worstBits: [UInt64] = []
         var hasSpecialWorst = false
-        var mergedTracker = MPFRRegimeWorstTracker(arity: arity)
+        var mergedTracker = SIMDAuditRegimeWorstTracker(arity: arity)
 
         for result in chunkResults {
             totalEvaluations += result.evaluations
@@ -777,7 +777,7 @@ extension MPFRAuditExecutor {
             maxULP = Swift.max(maxULP, result.observedMaxULP)
         }
 
-        return MPFRAuditOperationScorecard(
+        return SIMDAuditOperationScorecard(
             operationName: operationName,
             qualityBaseline: qualityBaseline,
             contractMaxULP: contractMaxULP,
@@ -792,10 +792,10 @@ extension MPFRAuditExecutor {
         )
     }
 
-    private static func auditChunk<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+    private static func auditChunk<Input: SIMDAuditInputKind, Output: SIMDAuditOutputKind>(
         _ chunk: ArraySlice<Input.Scalar>,
-        profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
-        evaluators: MPFRAuditEvaluators<Input, Output>
+        profile: SIMDAuditProfile<Input.Scalar, Output.Scalar>,
+        evaluators: SIMDAuditEvaluators<Input, Output>
     ) -> ChunkResult {
         var acc = ChunkAccumulator(arity: Input.arity)
         for base in stride(from: chunk.startIndex, to: chunk.endIndex, by: 8) {
@@ -842,11 +842,11 @@ extension MPFRAuditExecutor {
     }
 
     @inline(__always)
-    private static func countCrossWidthErrors<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+    private static func countCrossWidthErrors<Input: SIMDAuditInputKind, Output: SIMDAuditOutputKind>(
         v8: Input.V8,
         out8: Output.V8,
         lanes: Int,
-        evaluators: MPFRAuditEvaluators<Input, Output>
+        evaluators: SIMDAuditEvaluators<Input, Output>
     ) -> Int {
         var errors = 0
         for width in SIMDEvaluationWidth.allCases {
@@ -862,7 +862,7 @@ extension MPFRAuditExecutor {
             case .vector(.lanes2):
                 let q = Input.quarters(v8)
                 let r2 = Output.pack2(
-                    MPFRSIMDQuarters(
+                    SIMDAuditQuarters(
                         ll: evaluators.eval2(q.ll),
                         lh: evaluators.eval2(q.lh),
                         hl: evaluators.eval2(q.hl),

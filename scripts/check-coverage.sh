@@ -48,7 +48,7 @@ fi
 echo "Running kernel coverage gate (IEEE-754 + MPFR golden + invariant tests)..."
 swift test ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${COV_ARGS[@]+"${COV_ARGS[@]}"} \
     --enable-code-coverage \
-    --filter "SIMDMathIEEE754Tests|SIMDMathMPFRGoldenTests|SIMDMathInvariantTests"
+    --filter "SIMDMathIEEE754Tests|SIMDMathGoldenTests|SIMDMathInvariantTests"
 
 CODECOV_JSON="$(swift test ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${COV_ARGS[@]+"${COV_ARGS[@]}"} --show-codecov-path)"
 if [ ! -f "$CODECOV_JSON" ]; then

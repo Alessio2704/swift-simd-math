@@ -1,19 +1,19 @@
 import Foundation
-import MPFRAuditCore
+import SIMDAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
 
-@Suite("MPFRGoldenCorpusEmitter: Completeness, Single-File Layout & Formatting")
-struct MPFRGoldenCorpusEmitterTests {
+@Suite("SIMDAuditGoldenCorpusEmitter: Completeness, Single-File Layout & Formatting")
+struct SIMDAuditGoldenCorpusEmitterTests {
     @Test("All operation categories are emitted 1-to-1 into a single file with zero drops or duplicates")
     func verifyAllCategoriesEmittedCompletely() async {
-        var scorecardsByName: [String: MPFRAuditOperationScorecard] = [:]
+        var scorecardsByName: [String: SIMDAuditOperationScorecard] = [:]
         for category in SIMDOperationCategory.allCases {
-            let cards = await MPFRAuditExecutor.auditCategory(category, samplesPerOp: 128)
+            let cards = await SIMDAuditExecutor.auditCategory(category, samplesPerOp: 128)
             for card in cards { scorecardsByName[card.operationName] = card }
         }
 
-        let contents = MPFRGoldenCorpusEmitter.renderGoldenFile(scorecardsByOperationName: scorecardsByName)
+        let contents = SIMDAuditGoldenCorpusEmitter.renderGoldenFile(scorecardsByOperationName: scorecardsByName)
         #expect(contents.hasPrefix("// swiftlint:disable file_length\n"))
 
         let codeLines = contents.split(separator: "\n").filter { line in
@@ -47,39 +47,41 @@ struct MPFRGoldenCorpusEmitterTests {
 
     @Test("Hex formatting and bit-pattern deduplication preserve signed zeros and 64-bit alignment")
     func verifyHexFormattingAndSignedZeroDeduplication() {
-        #expect(MPFRGoldenCorpusEmitter.swiftHex(0x0000_0000_0000_0000) == "0x0000_0000_0000_0000")
-        #expect(MPFRGoldenCorpusEmitter.swiftHex(0x0000_0000_0000_0001) == "0x0000_0000_0000_0001")
-        #expect(MPFRGoldenCorpusEmitter.swiftHex(0x8000_0000_0000_0000) == "0x8000_0000_0000_0000")
-        #expect(MPFRGoldenCorpusEmitter.swiftHex(0x3FF0_0000_0000_0000) == "0x3FF0_0000_0000_0000")
+        #expect(SIMDAuditGoldenCorpusEmitter.swiftHex(0x0000_0000_0000_0000) == "0x0000_0000_0000_0000")
+        #expect(SIMDAuditGoldenCorpusEmitter.swiftHex(0x0000_0000_0000_0001) == "0x0000_0000_0000_0001")
+        #expect(SIMDAuditGoldenCorpusEmitter.swiftHex(0x8000_0000_0000_0000) == "0x8000_0000_0000_0000")
+        #expect(SIMDAuditGoldenCorpusEmitter.swiftHex(0x3FF0_0000_0000_0000) == "0x3FF0_0000_0000_0000")
 
-        let deduped = MPFRGoldenCorpusEmitter.deduplicateDoubles([0.0, -0.0, 0.0, 1.0, -0.0, 1.0])
+        let deduped = SIMDAuditGoldenCorpusEmitter.deduplicateDoubles([0.0, -0.0, 0.0, 1.0, -0.0, 1.0])
         #expect(deduped.map(\.bitPattern) == [(0.0).bitPattern, (-0.0).bitPattern, (1.0).bitPattern])
     }
 
     @Test("Disk round-trip emitGoldenCorpus writes single golden file and cleans legacy slices")
     func verifyDiskEmissionRoundTrip() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mpfr-audit-emitter-test-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("simd-audit-emitter-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let staleFile = tempDir.appendingPathComponent("SIMDMPFRGoldenVectors+StaleLegacy.swift")
         try "// stale\n".write(to: staleFile, atomically: true, encoding: .utf8)
 
-        try MPFRGoldenCorpusEmitter.emitGoldenCorpus(to: tempDir.path, scorecardsByOperationName: [:])
+        try SIMDAuditGoldenCorpusEmitter.emitGoldenCorpus(to: tempDir.path, scorecardsByOperationName: [:])
 
         let written = try FileManager.default.contentsOfDirectory(atPath: tempDir.path).sorted()
-        #expect(written == [MPFRGoldenCorpusEmitter.goldenFileName])
+        #expect(written == [SIMDAuditGoldenCorpusEmitter.goldenFileName])
         let content = try String(
-            contentsOf: tempDir.appendingPathComponent(MPFRGoldenCorpusEmitter.goldenFileName),
+            contentsOf: tempDir.appendingPathComponent(SIMDAuditGoldenCorpusEmitter.goldenFileName),
             encoding: .utf8
         )
         #expect(!content.isEmpty)
     }
 
-    @Test("MPFRRegimeWorstTracker captures top-K distinct regimes, upgrades within regime, and prunes below threshold")
+    @Test(
+        "SIMDAuditRegimeWorstTracker captures top-K distinct regimes, upgrades within regime, and prunes below threshold"
+    )
     func verifyRegimeWorstTrackerDistinctRegimesAndThreshold() {
-        var tracker = MPFRRegimeWorstTracker(capacity: 4, arity: 1)
+        var tracker = SIMDAuditRegimeWorstTracker(capacity: 4, arity: 1)
         let inputs: [(Double, UInt64)] = [
             (0.0625, 1),  // exp -4
             (0.078125, 2),  // same regime bucket as 0.0625 -> should upgrade to ULP 2
@@ -92,7 +94,7 @@ struct MPFRGoldenCorpusEmitterTests {
         ]
         for (val, ulp) in inputs {
             let bits = val.bitPattern
-            tracker.record(ulp: ulp, regimeKey: MPFRRegimeWorstTracker.unaryRegimeKey(bits), b0: bits)
+            tracker.record(ulp: ulp, regimeKey: SIMDAuditRegimeWorstTracker.unaryRegimeKey(bits), b0: bits)
         }
         #expect(tracker.entries.count == 4)
         #expect(tracker.minThreshold == 3)
@@ -112,21 +114,21 @@ struct MPFRGoldenCorpusEmitterTests {
         #expect(passingExp.passed && passingSin.passed)
 
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mpfr-audit-certified-pass-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("simd-audit-certified-pass-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let emitted = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+        let emitted = try SIMDAuditGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
             to: tempDir.path,
             scorecards: [passingExp, passingSin]
         )
         #expect(emitted)
 
-        let goldenURL = tempDir.appendingPathComponent(MPFRGoldenCorpusEmitter.goldenFileName)
+        let goldenURL = tempDir.appendingPathComponent(SIMDAuditGoldenCorpusEmitter.goldenFileName)
         #expect(FileManager.default.fileExists(atPath: goldenURL.path))
         let content = try String(contentsOf: goldenURL, encoding: .utf8)
         #expect(content.contains("label: \"worst-0\""))
-        #expect(content.contains(MPFRGoldenCorpusEmitter.swiftHex((2.0).bitPattern)))
+        #expect(content.contains(SIMDAuditGoldenCorpusEmitter.swiftHex((2.0).bitPattern)))
     }
 
     @Test("emitGoldenCorpusIfCertified refuses to emit when any scorecard fails or scorecards are empty")
@@ -137,11 +139,11 @@ struct MPFRGoldenCorpusEmitterTests {
 
         // 1. Empty directory stays empty when a scorecard fails.
         let emptyDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mpfr-audit-certified-fail-empty-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("simd-audit-certified-fail-empty-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: emptyDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: emptyDir) }
 
-        let emittedOnFail = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+        let emittedOnFail = try SIMDAuditGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
             to: emptyDir.path,
             scorecards: [passingCard, failingCard]
         )
@@ -150,18 +152,18 @@ struct MPFRGoldenCorpusEmitterTests {
 
         // 2. Existing golden file and legacy slices remain untouched when a scorecard fails.
         let populatedDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mpfr-audit-certified-fail-pop-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("simd-audit-certified-fail-pop-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: populatedDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: populatedDir) }
 
-        let existingGoldenURL = populatedDir.appendingPathComponent(MPFRGoldenCorpusEmitter.goldenFileName)
+        let existingGoldenURL = populatedDir.appendingPathComponent(SIMDAuditGoldenCorpusEmitter.goldenFileName)
         let existingSliceURL = populatedDir.appendingPathComponent("SIMDMPFRGoldenVectors+Legacy.swift")
         let sentinelContent = "// existing certified corpus\n"
         let sliceContent = "// legacy slice\n"
         try sentinelContent.write(to: existingGoldenURL, atomically: true, encoding: .utf8)
         try sliceContent.write(to: existingSliceURL, atomically: true, encoding: .utf8)
 
-        let emittedOverExisting = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+        let emittedOverExisting = try SIMDAuditGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
             to: populatedDir.path,
             scorecards: [passingCard, failingCard]
         )
@@ -170,7 +172,7 @@ struct MPFRGoldenCorpusEmitterTests {
         #expect(try String(contentsOf: existingSliceURL, encoding: .utf8) == sliceContent)
 
         // 3. Empty scorecards list refuses to emit.
-        let emittedOnEmpty = try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
+        let emittedOnEmpty = try SIMDAuditGoldenCorpusEmitter.emitGoldenCorpusIfCertified(
             to: emptyDir.path,
             scorecards: []
         )
@@ -182,8 +184,8 @@ struct MPFRGoldenCorpusEmitterTests {
         operationName: String,
         ulpDrift: Int,
         maxULP: UInt64
-    ) async -> MPFRAuditOperationScorecard {
-        let profile = MPFRUnaryAuditProfile(
+    ) async -> SIMDAuditOperationScorecard {
+        let profile = SIMDUnaryAuditProfile(
             maxULP: maxULP,
             referenceEvaluator: { $0 },
             sampleGenerator: { _ in [] },
@@ -195,11 +197,11 @@ struct MPFRGoldenCorpusEmitterTests {
             for _ in 0..<ulpDrift { out = out.nextUp }
             return out
         }
-        return await MPFRAuditExecutor.auditWithEvaluators(
+        return await SIMDAuditExecutor.auditWithEvaluators(
             operationName: operationName,
             items: [1.0, 2.0, 4.0],
             profile: profile,
-            evaluators: MPFRUnaryEvaluators(
+            evaluators: SIMDUnaryAuditEvaluators(
                 eval1: perturb,
                 eval2: { vec in SIMD2(perturb(vec[0]), perturb(vec[1])) },
                 eval4: { vec in SIMD4((0..<4).map { perturb(vec[$0]) }) },

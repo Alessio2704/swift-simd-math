@@ -1,6 +1,6 @@
 import CMPFRBridge
 import Foundation
-import MPFRAuditCore
+import SIMDAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
 import _SIMDTesting
@@ -247,16 +247,16 @@ struct CMPFRBridgeConcurrencyTests {
             for op in SIMDOperation.allCases {
                 switch op {
                 case .unary(let u):
-                    bits.append(u.mpfrAuditProfile.referenceEvaluator(x).bitPattern)
+                    bits.append(u.auditProfile.referenceEvaluator(x).bitPattern)
 
                 case .binary(let b):
-                    bits.append(b.mpfrAuditProfile.referenceEvaluator((x, y)).bitPattern)
+                    bits.append(b.auditProfile.referenceEvaluator((x, y)).bitPattern)
 
                 case .ternary(let t):
-                    bits.append(t.mpfrAuditProfile.referenceEvaluator((x, y, z)).bitPattern)
+                    bits.append(t.auditProfile.referenceEvaluator((x, y, z)).bitPattern)
 
                 case .dualUnary(let d):
-                    let pair = d.mpfrAuditProfile.referenceEvaluator(x)
+                    let pair = d.auditProfile.referenceEvaluator(x)
                     bits.append(pair.first.bitPattern)
                     bits.append(pair.second.bitPattern)
                 }
@@ -266,22 +266,22 @@ struct CMPFRBridgeConcurrencyTests {
             switch op {
             case .unary(let u):
                 for anchor in u.spec.criticalAnchors {
-                    bits.append(u.mpfrAuditProfile.referenceEvaluator(anchor).bitPattern)
+                    bits.append(u.auditProfile.referenceEvaluator(anchor).bitPattern)
                 }
 
             case .binary(let b):
                 for (a, c) in b.spec.criticalAnchors {
-                    bits.append(b.mpfrAuditProfile.referenceEvaluator((a, c)).bitPattern)
+                    bits.append(b.auditProfile.referenceEvaluator((a, c)).bitPattern)
                 }
 
             case .ternary(let t):
                 for (a, lo, hi) in t.spec.criticalAnchors {
-                    bits.append(t.mpfrAuditProfile.referenceEvaluator((a, lo, hi)).bitPattern)
+                    bits.append(t.auditProfile.referenceEvaluator((a, lo, hi)).bitPattern)
                 }
 
             case .dualUnary(let d):
                 for anchor in d.spec.criticalAnchors {
-                    let pair = d.mpfrAuditProfile.referenceEvaluator(anchor)
+                    let pair = d.auditProfile.referenceEvaluator(anchor)
                     bits.append(pair.first.bitPattern)
                     bits.append(pair.second.bitPattern)
                 }

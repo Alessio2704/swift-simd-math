@@ -1,7 +1,7 @@
 import CMPFRBridge
 import Dispatch
 import Foundation
-import MPFRAuditCore
+import SIMDAuditCore
 import SwiftSIMDMathTestSupport
 
 #if canImport(Darwin)
@@ -12,10 +12,10 @@ import SwiftSIMDMathTestSupport
     import ucrt
 #endif
 
-// MARK: - Standalone GNU MPFR Mathematical Certification Entrypoint
+// MARK: - Standalone Multi-Baseline Mathematical Certification Entrypoint
 
 @main
-enum MPFRAuditMain {
+enum SIMDAuditMain {
     static func main() async throws {
         let args = CommandLine.arguments
         let isQuick = args.contains("--quick")
@@ -34,19 +34,19 @@ enum MPFRAuditMain {
         let totalOperationCount = SIMDOperationCategory.totalOperationCount
         let startNs = DispatchTime.now().uptimeNanoseconds
         let modeLabel = isExhaustive ? "exhaustive" : (isDeep ? "deep" : (isQuick ? "quick" : "full"))
-        print("=== SwiftSIMDMath GNU MPFR \(mpfrVersion) IEEE-754 Binary64 Certification ===")
+        print("=== SwiftSIMDMath Accuracy Certification (GNU MPFR \(mpfrVersion)) ===")
         print("Mode: \(modeLabel) | Samples/op: \(samplesPerOp) | Operations: \(totalOperationCount)")
 
         // Parallel certification across every SIMDOperationCategory
         var allPassed = true
-        var orderedCards: [MPFRAuditOperationScorecard] = []
+        var orderedCards: [SIMDAuditOperationScorecard] = []
         orderedCards.reserveCapacity(totalOperationCount)
         for category in SIMDOperationCategory.allCases {
-            let categoryCards = await MPFRAuditExecutor.auditCategory(category, samplesPerOp: samplesPerOp)
+            let categoryCards = await SIMDAuditExecutor.auditCategory(category, samplesPerOp: samplesPerOp)
             orderedCards.append(contentsOf: categoryCards)
         }
 
-        print("\n--- SwiftSIMDMath \(orderedCards.count)-Operation GNU MPFR ULP Certification Scorecard ---")
+        print("\n--- SwiftSIMDMath \(orderedCards.count)-Operation Accuracy Certification Scorecard ---")
         var totalEvaluations = 0
         for card in orderedCards {
             totalEvaluations += card.totalEvaluations
@@ -66,8 +66,8 @@ enum MPFRAuditMain {
         }
 
         if let outDir = emitGoldenDir {
-            if try MPFRGoldenCorpusEmitter.emitGoldenCorpusIfCertified(to: outDir, scorecards: orderedCards) {
-                print("\nEmitted MPFR-certified golden vectors to \(outDir)")
+            if try SIMDAuditGoldenCorpusEmitter.emitGoldenCorpusIfCertified(to: outDir, scorecards: orderedCards) {
+                print("\nEmitted certified golden vectors to \(outDir)")
             } else {
                 print("\nSkipped emitting golden vectors to \(outDir) because certification failed.")
             }
@@ -76,7 +76,7 @@ enum MPFRAuditMain {
         let elapsedSec = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1.0e9
         let summaryState = allPassed ? "ALL CERTIFIED PASS" : "CERTIFICATION FAILED"
         print(
-            "\nSummary: \(summaryState) | Total MPFR evaluations: \(totalEvaluations)"
+            "\nSummary: \(summaryState) | Total evaluations: \(totalEvaluations)"
                 + " across \(orderedCards.count) ops"
                 + " in \(String(format: "%.2f", elapsedSec)) s"
         )

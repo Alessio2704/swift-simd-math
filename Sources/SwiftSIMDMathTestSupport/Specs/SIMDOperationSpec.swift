@@ -36,7 +36,7 @@ public enum SIMDTargetPlatform: String, Sendable, CaseIterable, Hashable {
     }
 }
 
-/// Authoritative accuracy reference baseline used by `Tools/MPFRAudit` for a cataloged operation.
+/// Authoritative accuracy reference baseline used by `Tools/SIMDAudit` for a cataloged operation.
 public enum SIMDQualityBaseline: String, Sendable, CaseIterable, Equatable {
     /// Raw GNU MPFR (`mpfr.h`, 256-bit rounding).
     case mpfr

@@ -2,9 +2,9 @@ import Foundation
 package import SwiftSIMDMathTestSupport
 import _SIMDTesting
 
-// MARK: - Domain-Aware Stratified IEEE-754 Samplers for MPFR Audits
+// MARK: - Domain-Aware Stratified IEEE-754 Samplers for Accuracy Audits
 
-package enum MPFRDomainSamplers: Sendable {
+package enum SIMDAuditDomainSamplers: Sendable {
     package static func stratifiedExponents(
         seed: UInt64,
         count: Int,
@@ -155,7 +155,7 @@ package enum MPFRDomainSamplers: Sendable {
 
 // MARK: - Spec-Derived Audit Sample Generators
 
-extension MPFRDomainSamplers {
+extension SIMDAuditDomainSamplers {
     package static func unarySamples(for spec: SIMDUnarySpec, count: Int, seed: UInt64) -> [Double] {
         var samples = spec.domain.sampleAudit(
             count: count,

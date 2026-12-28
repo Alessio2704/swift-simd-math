@@ -40,7 +40,7 @@ public enum SIMDIEEE754: Sendable {
         return (false, Self.ulpDistance(actual, expected))
     }
 
-    /// Verifies an actual `Double` against an exact MPFR-certified IEEE-754 Binary64 reference bit pattern.
+    /// Verifies an actual `Double` against an exact certified IEEE-754 Binary64 reference bit pattern.
     public static func matchesReference(_ actual: Double, expectedBits: UInt64, maxULP: UInt64) -> Bool {
         let check = Self.matchesSpecialOrFinite(actual: actual, expected: Double(bitPattern: expectedBits))
         return !check.isSpecialMismatch && check.ulp <= maxULP

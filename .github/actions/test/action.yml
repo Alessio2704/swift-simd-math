@@ -1,5 +1,5 @@
 name: "Test & Benchmark SwiftSIMDMath"
-description: "Runs SwiftSIMDMathTests, Tools/MPFRAudit, and Tools/SIMDBench"
+description: "Runs SwiftSIMDMathTests, Tools/SIMDAudit, and Tools/SIMDBench"
 
 runs:
   using: "composite"

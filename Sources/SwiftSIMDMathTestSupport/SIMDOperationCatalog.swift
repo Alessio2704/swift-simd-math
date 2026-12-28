@@ -7,7 +7,7 @@ public import _SIMDTesting
 ///
 /// Adding a new category (for example, `quaternary`) triggers compile-time exhaustive `switch`
 /// errors across `SwiftSIMDMathTestSupport`, `SwiftSIMDMathTests` (API coverage, Layers 1–5,
-/// and benchmarks), and `Tools/MPFRAudit` (audit executor and golden corpus emitter).
+/// and benchmarks), and `Tools/SIMDAudit` (audit executor and golden corpus emitter).
 public enum SIMDOperationCategory: String, CaseIterable, Sendable {
     case unary
     case binary
@@ -124,7 +124,7 @@ public struct DualOutput: Sendable {
 
 /// Exhaustive catalog of every unary operation exported by `SIMDMath`.
 /// Adding a case forces compile-time updates across grounding, adversarial, golden-vector,
-/// benchmark, and MPFR certification suites (zero `default:` branches anywhere).
+/// benchmark, and accuracy certification suites (zero `default:` branches anywhere).
 public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
     case exp
     case exp2

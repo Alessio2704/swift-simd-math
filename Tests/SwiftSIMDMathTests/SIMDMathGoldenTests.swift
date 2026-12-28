@@ -2,18 +2,18 @@ import SwiftSIMDMathTestSupport
 import Testing
 import _SIMDTesting
 
-@Suite("SIMDMath Layer 5: GNU MPFR-Certified Exact Bit-Pattern Golden Corpus")
-struct SIMDMathMPFRGoldenTests {
+@Suite("SIMDMath Layer 5: Certified Exact Bit-Pattern Golden Corpus")
+struct SIMDMathGoldenTests {
     @Test(
-        "MPFR-certified exact bit-pattern golden vectors across all widths and packed batches",
+        "Certified exact bit-pattern golden vectors across all widths and packed batches",
         arguments: SIMDOperation.allCases
     )
-    func verifyMPFRGoldenVectors(op: SIMDOperation) {
+    func verifyGoldenVectors(op: SIMDOperation) {
         switch op {
         case .unary(let u):
             Self.verifyGoldenVectors(
                 name: u.rawValue,
-                vectors: u.mpfrGoldenVectors,
+                vectors: u.goldenVectors,
                 input: { $0.input },
                 evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
@@ -24,7 +24,7 @@ struct SIMDMathMPFRGoldenTests {
         case .binary(let b):
             Self.verifyGoldenVectors(
                 name: b.rawValue,
-                vectors: b.mpfrGoldenVectors,
+                vectors: b.goldenVectors,
                 input: { BinaryInput(a: $0.firstInput, b: $0.secondInput) },
                 evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
@@ -35,7 +35,7 @@ struct SIMDMathMPFRGoldenTests {
         case .ternary(let t):
             Self.verifyGoldenVectors(
                 name: t.rawValue,
-                vectors: t.mpfrGoldenVectors,
+                vectors: t.goldenVectors,
                 input: { TernaryInput(x: $0.firstInput, lower: $0.secondInput, upper: $0.thirdInput) },
                 evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
@@ -46,7 +46,7 @@ struct SIMDMathMPFRGoldenTests {
         case .dualUnary(let d):
             Self.verifyGoldenVectors(
                 name: d.rawValue,
-                vectors: d.mpfrGoldenVectors,
+                vectors: d.goldenVectors,
                 input: { $0.input },
                 evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
@@ -64,10 +64,10 @@ struct SIMDMathMPFRGoldenTests {
     )
     func verifyGoldenCorpusSyncWithContracts(op: SIMDOperation) {
         let regenHint =
-            "Re-run `swift run -c release --package-path Tools/MPFRAudit MPFRAudit --exhaustive --emit-golden Tests/SwiftSIMDMathTests`"
+            "Re-run `swift run -c release --package-path Tools/SIMDAudit SIMDAudit --exhaustive --emit-golden Tests/SwiftSIMDMathTests`"
         switch op {
         case .unary(let u):
-            let vectors = u.mpfrGoldenVectors
+            let vectors = u.goldenVectors
             #expect(
                 vectors.allSatisfy { $0.maxULP == u.spec.maxULP },
                 "\(u) golden maxULP drifted from contractMaxULP (\(u.spec.maxULP)). \(regenHint)"
@@ -80,7 +80,7 @@ struct SIMDMathMPFRGoldenTests {
             )
 
         case .binary(let b):
-            let vectors = b.mpfrGoldenVectors
+            let vectors = b.goldenVectors
             #expect(
                 vectors.allSatisfy { $0.maxULP == b.spec.maxULP },
                 "\(b) golden maxULP drifted from contractMaxULP (\(b.spec.maxULP)). \(regenHint)"
@@ -95,7 +95,7 @@ struct SIMDMathMPFRGoldenTests {
             )
 
         case .ternary(let t):
-            let vectors = t.mpfrGoldenVectors
+            let vectors = t.goldenVectors
             #expect(
                 vectors.allSatisfy { $0.maxULP == t.spec.maxULP },
                 "\(t) golden maxULP drifted from contractMaxULP (\(t.spec.maxULP)). \(regenHint)"
@@ -114,7 +114,7 @@ struct SIMDMathMPFRGoldenTests {
             )
 
         case .dualUnary(let d):
-            let vectors = d.mpfrGoldenVectors
+            let vectors = d.goldenVectors
             #expect(
                 vectors.allSatisfy { $0.maxULP == d.spec.maxULP },
                 "\(d) golden maxULP drifted from contractMaxULP (\(d.spec.maxULP)). \(regenHint)"
@@ -129,7 +129,7 @@ struct SIMDMathMPFRGoldenTests {
     }
 
     @Test(
-        "Every operation category declares non-empty Layer 5 MPFR golden vectors",
+        "Every operation category declares non-empty Layer 5 golden vectors",
         arguments: SIMDOperationCategory.allCases)
     func verifyCategoryGoldenCoverage(category: SIMDOperationCategory) {
         let verifiedOps = Self.validatedGoldenOperations(for: category)
@@ -138,17 +138,17 @@ struct SIMDMathMPFRGoldenTests {
 
     private static func validatedGoldenOperations(for category: SIMDOperationCategory) -> [String] {
         switch category {
-        case .unary: SIMDUnaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
-        case .binary: SIMDBinaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
-        case .ternary: SIMDTernaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
-        case .dualUnary: SIMDDualUnaryOperation.allCases.filter { !$0.mpfrGoldenVectors.isEmpty }.map(\.rawValue)
+        case .unary: SIMDUnaryOperation.allCases.filter { !$0.goldenVectors.isEmpty }.map(\.rawValue)
+        case .binary: SIMDBinaryOperation.allCases.filter { !$0.goldenVectors.isEmpty }.map(\.rawValue)
+        case .ternary: SIMDTernaryOperation.allCases.filter { !$0.goldenVectors.isEmpty }.map(\.rawValue)
+        case .dualUnary: SIMDDualUnaryOperation.allCases.filter { !$0.goldenVectors.isEmpty }.map(\.rawValue)
         }
     }
 }
 
 // MARK: - Arity-Generic Golden Corpus Verification Helper
 
-extension SIMDMathMPFRGoldenTests {
+extension SIMDMathGoldenTests {
     private static func verifyGoldenVectors<Input, Output, Vector>(
         name: String,
         vectors: [Vector],
@@ -156,7 +156,7 @@ extension SIMDMathMPFRGoldenTests {
         evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Output],
         matches: (Vector, Output) -> Bool
     ) {
-        #expect(!vectors.isEmpty, "Operation \(name) must declare MPFR-certified golden vectors")
+        #expect(!vectors.isEmpty, "Operation \(name) must declare certified golden vectors")
 
         for vector in vectors {
             let x = input(vector)

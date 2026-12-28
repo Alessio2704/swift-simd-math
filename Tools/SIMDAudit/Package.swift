@@ -13,7 +13,7 @@ let baseSwiftSettings: [SwiftSetting] = [
 #endif
 
 let package = Package(
-    name: "mpfr-audit",
+    name: "simd-audit",
     platforms: [
         .macOS(.v13)
     ],
@@ -48,7 +48,7 @@ let package = Package(
             ]
         ),
         .target(
-            name: "MPFRAuditCore",
+            name: "SIMDAuditCore",
             dependencies: [
                 "CMPFRBridge",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
@@ -58,19 +58,19 @@ let package = Package(
             swiftSettings: swiftSettings
         ),
         .executableTarget(
-            name: "MPFRAudit",
+            name: "SIMDAudit",
             dependencies: [
                 "CMPFRBridge",
-                "MPFRAuditCore",
+                "SIMDAuditCore",
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
             ],
             swiftSettings: swiftSettings
         ),
         .testTarget(
-            name: "MPFRAuditTests",
+            name: "SIMDAuditTests",
             dependencies: [
                 "CMPFRBridge",
-                "MPFRAuditCore",
+                "SIMDAuditCore",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
                 .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")

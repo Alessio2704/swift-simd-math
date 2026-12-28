@@ -66,7 +66,7 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
     build_package_with_index "$tool_dir" "$tool_scratch" "$tool_index_store"
 
     OLD_PATH="$PATH"
-    if [ "$IS_WINDOWS" -eq 1 ] && [ "$tool_name" = "MPFRAudit" ]; then
+    if [ "$IS_WINDOWS" -eq 1 ] && [ "$tool_name" = "SIMDAudit" ]; then
         export PATH="$WIN_DEPS_BIN:$PATH"
     fi
 
@@ -78,15 +78,15 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
     fi
 
     case "$tool_name" in
-        MPFRAudit)
+        SIMDAudit)
             if [ -n "${CI:-}" ]; then
-                echo "Running GNU MPFR exhaustive certification check across all cataloged SIMD operations..."
+                echo "Running exhaustive accuracy certification check across all cataloged SIMD operations..."
                 swift run ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} \
-                    -c release --skip-build --package-path "$native_tool_dir" MPFRAudit --exhaustive
+                    -c release --skip-build --package-path "$native_tool_dir" SIMDAudit --exhaustive
             else
-                echo "Running GNU MPFR quick certification check across all cataloged SIMD operations..."
+                echo "Running quick accuracy certification check across all cataloged SIMD operations..."
                 swift run ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${tool_scratch_args[@]+"${tool_scratch_args[@]}"} \
-                    -c release --skip-build --package-path "$native_tool_dir" MPFRAudit --quick
+                    -c release --skip-build --package-path "$native_tool_dir" SIMDAudit --quick
             fi
             ;;
         SIMDBench)

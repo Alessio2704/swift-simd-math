@@ -48,7 +48,7 @@ public struct DeterministicSplitMix64: Sendable {
     }
 }
 
-/// Shared ULP neighborhood generators for both `SwiftSIMDMathTests` and `Tools/MPFRAudit`.
+/// Shared ULP neighborhood generators for both `SwiftSIMDMathTests` and `Tools/SIMDAudit`.
 public enum SIMDDomainSamplers: Sendable {
     public static func denseULPWindow(around center: Double, radius: Int = 16) -> [Double] {
         guard center.isFinite else { return [center] }

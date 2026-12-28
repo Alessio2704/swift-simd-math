@@ -18,7 +18,7 @@ let package = Package(
         .library(name: "SwiftSIMDMath", targets: ["SwiftSIMDMath"]),
         // Zero-dependency SIMD width, IEEE-754 Binary64, and ULP neighborhood testing utilities.
         .library(name: "_SIMDTesting", targets: ["_SIMDTesting"]),
-        // Internal testing/certification support consumed by Tools/MPFRAudit; not part of the public API.
+        // Internal testing/certification support consumed by Tools/SIMDAudit; not part of the public API.
         .library(name: "_SwiftSIMDMathTestSupport", targets: ["SwiftSIMDMathTestSupport"])
     ],
     targets: [

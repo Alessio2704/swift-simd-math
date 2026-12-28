@@ -13,7 +13,7 @@ ARM64-first, zero-dependency, pure-Swift vectorized double-precision (`SIMD2<Dou
   - **Ternary (3):** `clamp`, `mix`, `smoothstep` *(with `clamp` following IEEE-754-2019 NaN-propagating semantics)*
   - **Dual-Unary (2):** `sincos`, `sincospi`
 - **Strict IEEE-754 semantics** across signed zeros, subnormals, infinities, quiet/signaling NaNs, and bit-identical lane behavior across `SIMD2`, `SIMD4`, and `SIMD8`.
-- **Standalone GNU MPFR certification tool** (`Tools/MPFRAudit`) kept in an isolated Swift package so consumers never need `mpfr`/`gmp` installed.
+- **Standalone GNU MPFR certification tool** (`Tools/SIMDAudit`) kept in an isolated Swift package so consumers never need `mpfr`/`gmp` installed.
 
 ## Usage
 
@@ -37,11 +37,11 @@ let (s, c) = SIMDMath.sincos(x)
 
 ## Accuracy & Benchmarks
 
-- **GNU MPFR Exhaustive Audit (`MPFRAudit --exhaustive`):** `ALL CERTIFIED PASS` across **437,783,027** evaluations (43 ops, **all 43 operations `<= 2 ULP`**) in `118.70 s`. Every 8-lane sample batch evaluates and cross-checks **all three vector widths (`SIMD2<Double>`, `SIMD4<Double>`, `SIMD8<Double>`)**, passing with `wErr: 0` (bit-exact cross-width identity) and `spErr: 0` (IEEE-754 special-value errors).
+- **GNU MPFR Exhaustive Audit (`SIMDAudit --exhaustive`):** `ALL CERTIFIED PASS` across **437,783,027** evaluations (43 ops, **all 43 operations `<= 2 ULP`**) in `118.70 s`. Every 8-lane sample batch evaluates and cross-checks **all three vector widths (`SIMD2<Double>`, `SIMD4<Double>`, `SIMD8<Double>`)**, passing with `wErr: 0` (bit-exact cross-width identity) and `spErr: 0` (IEEE-754 special-value errors).
 - **macOS ARM64 Throughput vs Apple `<simd/simd.h>` (`129/129` across `SIMD2`, `SIMD4`, `SIMD8`):** **1.45x** geometric mean speedup in coherent sweeps (`min 0.95x`, `max 4.34x`) and **1.42x** in divergent multi-regime workloads (`min 0.95x`, `max 4.54x`), passing the universal default gate on all 43 operations.
 - **Linux ARM64 Throughput vs Header-Inlined SLEEF `3.9.0` (`sleefinline_advsimd.h`, `-O3`) / NEON (`126/126` across `SIMD2`, `SIMD4`, `SIMD8` on AWS Graviton 4 `c8g.4xlarge`):** **2.11x** geometric mean speedup in coherent sweeps (**2.58x** across the 33 algorithmic operations; `min 0.77x`, `max 8.54x`) and **1.91x** in divergent multi-regime workloads (**2.28x** across the 33 algorithmic operations; `min 0.78x`, `max 8.22x`), passing the universal default gate on all 42 operations. *(Measured on the 42-op suite prior to `rsqrt`; Linux `rsqrt` rows pending re-benchmark.)*
 - **Linux `x86_64` Throughput vs Header-Inlined 128-bit SLEEF `3.9.0` (`sleefinline_avx2128.h` `d2`, `-O3 -mavx2 -mfma`) / 128-bit AVX2 (secondary target; `126/126` across `SIMD2`, `SIMD4`, `SIMD8` on AWS Intel Xeon `c7i.4xlarge`, `-target-cpu haswell`):** **2.38x** geometric mean speedup in coherent sweeps (**2.63x** across the 33 algorithmic operations; `min 1.00x`, `max 12.83x`) and **2.15x** in divergent multi-regime workloads (**2.32x** across the 33 algorithmic operations; `min 0.99x`, `max 12.43x`). Note that coherent mode enforces the strict default `0.90x` gate across all platforms (including Linux `x86_64`), while `./scripts/check-test.sh` and GitHub Actions CI set the Linux/Windows `x86_64` `--divergent` throughput floor to `0.50x` (`--min-ratio 0.50`) because divergent `x86_64` cold/subnormal regimes are not targeted for `x86_64`-specific tuning and vary sharply across Intel vs. AMD Zen generations. *(Measured on the 42-op suite prior to `rsqrt`; Linux `rsqrt` rows pending re-benchmark.)*
-- **Windows ARM64 & `x86_64` Support:** Verified natively on Windows 11 ARM64 (`Swift 6.4.4`, `MPFRAudit --exhaustive` `ALL CERTIFIED PASS` across all **437,783,027** evaluations; `SIMDBench` `129/129` vs header-inlined SLEEF `3.9.0` / NEON with **2.25x** geomean coherent and **2.01x** geomean divergent on a Windows 11 ARM64 VM on Apple Silicon) and wired into GitHub Actions CI across both `windows-11-arm` and `windows-latest` (`x86_64`).
+- **Windows ARM64 & `x86_64` Support:** Verified natively on Windows 11 ARM64 (`Swift 6.4.4`, `SIMDAudit --exhaustive` `ALL CERTIFIED PASS` across all **437,783,027** evaluations; `SIMDBench` `129/129` vs header-inlined SLEEF `3.9.0` / NEON with **2.25x** geomean coherent and **2.01x** geomean divergent on a Windows 11 ARM64 VM on Apple Silicon) and wired into GitHub Actions CI across both `windows-11-arm` and `windows-latest` (`x86_64`).
 
 ### Reproducibility Environment
 
@@ -238,29 +238,29 @@ Consuming `SwiftSIMDMath` via SwiftPM requires **zero** setup or system librarie
 
 This configures `git config core.hooksPath .githooks` and installs any missing developer tools (`pkg-config`, `gmp`, `mpfr`, plus header-inlined `SLEEF 3.9.0` at `/usr/local/include/sleefinline_advsimd.h` on Linux ARM64 or `/usr/local/include/sleefinline_avx2128.h` on Linux `x86_64`, and `swiftlint` / `periphery` on macOS). On Windows (Git Bash inside a Visual Studio Developer environment), `./scripts/setup.sh` installs prebuilt MSYS2 Clang-UCRT `gmp`/`mpfr` and builds header-inlined `SLEEF 3.9.0` (`sleefinline_advsimd.h` on ARM64 or `sleefinline_avx2128.h` on `x86_64`) into `C:\swift-simd-math-deps` (overridable via `SWIFT_SIMD_MATH_DEPS_DIR`). Both the git hooks and GitHub Actions CI delegate to `./scripts/check-build.sh` and `./scripts/check-test.sh`.
 
-### Optional GNU MPFR Certification Tool (`Tools/MPFRAudit`)
+### Optional GNU MPFR Certification Tool (`Tools/SIMDAudit`)
 
 After running `./scripts/setup.sh` (or installing `gmp`, `mpfr`, and `pkg-config` manually):
 
 ```bash
 # Run MPFR tool unit tests
-swift test -c release --package-path Tools/MPFRAudit
+swift test -c release --package-path Tools/SIMDAudit
 
 # Quick certification (10,000 samples/op, ~0.5 s — also run by pre-push hook)
-swift run -c release --package-path Tools/MPFRAudit MPFRAudit --quick
+swift run -c release --package-path Tools/SIMDAudit SIMDAudit --quick
 
 # Full certification (100,000 samples/op, ~4.7 s)
-swift run -c release --package-path Tools/MPFRAudit MPFRAudit
+swift run -c release --package-path Tools/SIMDAudit SIMDAudit
 
 # Deep certification (1,000,000 samples/op = 43M+ evals, ~50 s)
-swift run -c release --package-path Tools/MPFRAudit MPFRAudit --deep
+swift run -c release --package-path Tools/SIMDAudit SIMDAudit --deep
 
 # Exhaustive certification (10,000,000 samples/op = 437M+ evals, ~1.8 min — also run by CI) + regenerate golden corpus
-swift run -c release --package-path Tools/MPFRAudit MPFRAudit \
+swift run -c release --package-path Tools/SIMDAudit SIMDAudit \
   --exhaustive --emit-golden Tests/SwiftSIMDMathTests
 
 # Custom sample budget
-swift run -c release --package-path Tools/MPFRAudit MPFRAudit --samples 500000
+swift run -c release --package-path Tools/SIMDAudit SIMDAudit --samples 500000
 ```
 
 Every 8-lane sample batch evaluates and cross-checks `SIMD2<Double>`, `SIMD4<Double>`, and `SIMD8<Double>` for bit-exact parity (`wErr: 0`). Passing `--emit-golden Tests/SwiftSIMDMathTests` writes every operation's curated `goldenAnchors` plus up to 8 distinct-regime worst-ULP inputs discovered during the sweep as exact 64-bit IEEE-754 hex bit patterns, automatically partitioning generated files to stay within strict lint limits and cleaning stale slices.

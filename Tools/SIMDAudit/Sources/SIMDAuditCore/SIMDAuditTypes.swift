@@ -1,6 +1,6 @@
 public import SwiftSIMDMathTestSupport
 
-public struct MPFRAuditOperationScorecard: Sendable {
+public struct SIMDAuditOperationScorecard: Sendable {
     public let operationName: String
     public let qualityBaseline: SIMDQualityBaseline
     public let contractMaxULP: UInt64
@@ -59,11 +59,11 @@ func formatHexBits(_ bits: UInt64) -> String {
     return "0x" + padded
 }
 
-// MARK: - Lock-Free Top-K Distinct-Regime Worst-ULP Tracker for Multi-Million MPFR Sweeps
+// MARK: - Lock-Free Top-K Distinct-Regime Worst-ULP Tracker for Multi-Million Accuracy Sweeps
 
 /// Tracks up to `capacity` distinct IEEE-754 exponent/sign regimes with the highest observed ULP error.
 /// Uses a fast `minThreshold` guard so >99% of low-ULP samples exit in a single branch with zero allocations.
-package struct MPFRRegimeWorstTracker: Sendable {
+package struct SIMDAuditRegimeWorstTracker: Sendable {
     package struct Entry: Sendable {
         let regimeKey: Int
         let ulp: UInt64

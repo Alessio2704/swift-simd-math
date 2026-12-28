@@ -1,6 +1,6 @@
-// MARK: - MPFR-Certified Exact Bit-Pattern Golden Vector Types
+// MARK: - Certified Exact Bit-Pattern Golden Vector Types
 
-/// A single unary mathematical test vector certified against GNU MPFR (exact IEEE-754 Binary64 bit patterns).
+/// A single unary mathematical test vector certified against the configured accuracy oracle (exact IEEE-754 Binary64 bit patterns).
 public struct UnaryGoldenVector: Sendable {
     public let inputBits: UInt64
     public let expectedBits: UInt64
@@ -18,7 +18,7 @@ public struct UnaryGoldenVector: Sendable {
     public var expected: Double { Double(bitPattern: expectedBits) }
 }
 
-/// A single binary mathematical test vector certified against GNU MPFR (exact IEEE-754 Binary64 bit patterns).
+/// A single binary mathematical test vector certified against the configured accuracy oracle (exact IEEE-754 Binary64 bit patterns).
 public struct BinaryGoldenVector: Sendable {
     public let firstInputBits: UInt64
     public let secondInputBits: UInt64
@@ -76,7 +76,7 @@ public struct TernaryGoldenVector: Sendable {
     public var expected: Double { Double(bitPattern: expectedBits) }
 }
 
-/// A single dual-output unary test vector certified against GNU MPFR.
+/// A single dual-output unary test vector certified against the configured accuracy oracle.
 public struct DualUnaryGoldenVector: Sendable {
     public let inputBits: UInt64
     public let expectedFirstBits: UInt64

@@ -66,7 +66,7 @@ discover_tool_packages() {
 require_tool_deps() {
     local tool_name="$1"
     case "$tool_name" in
-        MPFRAudit)
+        SIMDAudit)
             if [ "$IS_WINDOWS" -eq 1 ]; then
                 if ! has_win_gmp_mpfr; then
                     echo "error: GMP and MPFR are required in $WIN_DEPS_ROOT (run ./scripts/setup.sh)" >&2
@@ -120,7 +120,7 @@ build_package_with_index() {
             tool_name="$(basename "$pkg_dir")"
         fi
         case "$tool_name" in
-            MPFRAudit)
+            SIMDAudit)
                 extra_build_args+=(
                     -Xcc "-I$(to_native_path "$WIN_DEPS_INCLUDE")"
                     -Xlinker "/LIBPATH:$(to_native_path "$WIN_DEPS_LIB")"
