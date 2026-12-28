@@ -12,27 +12,32 @@ extension SIMDDualUnaryOperation {
 // MARK: - Dual-Unary Specs
 
 extension SIMDDualUnaryOperation {
-    private static let sincosSpec = SIMDDualUnarySpec(
-        maxULP: 2,
-        domain: .allFinite,
-        codomain: (first: .closed(-1.0...1.0), second: .closed(-1.0...1.0)),
-        coldPathContract: SIMDUnaryOperation.sin.spec.coldPathContract,
-        boundaryAnchors: SIMDUnaryOperation.sin.spec.boundaryAnchors,
-        ieee754Spec: DualUnaryIEEE754Spec(
-            combining: SIMDUnaryOperation.sin.spec.ieee754Spec,
-            second: SIMDUnaryOperation.cos.spec.ieee754Spec
+    private static let sincosSpec: SIMDDualUnarySpec = {
+        let sinSpec = SIMDUnaryOperation.sin.spec
+        return SIMDDualUnarySpec(
+            maxULP: sinSpec.maxULP,
+            domain: sinSpec.domain,
+            codomain: (first: sinSpec.codomain, second: SIMDUnaryOperation.cos.spec.codomain),
+            coldPathContract: sinSpec.coldPathContract,
+            ieee754Spec: DualUnaryIEEE754Spec(
+                combining: sinSpec.ieee754Spec,
+                second: SIMDUnaryOperation.cos.spec.ieee754Spec
+            )
         )
-    )
+    }()
 
-    private static let sincospiSpec = SIMDDualUnarySpec(
-        maxULP: 2,
-        domain: .allFinite,
-        codomain: (first: .closed(-1.0...1.0), second: .closed(-1.0...1.0)),
-        coldPathContract: .branchless,
-        boundaryAnchors: SIMDSharedSpecAnchors.piTrigAnchors,
-        ieee754Spec: DualUnaryIEEE754Spec(
-            combining: SIMDUnaryOperation.sinpi.spec.ieee754Spec,
-            second: SIMDUnaryOperation.cospi.spec.ieee754Spec
+    private static let sincospiSpec: SIMDDualUnarySpec = {
+        let sinpiSpec = SIMDUnaryOperation.sinpi.spec
+        return SIMDDualUnarySpec(
+            maxULP: sinpiSpec.maxULP,
+            domain: sinpiSpec.domain,
+            codomain: (first: sinpiSpec.codomain, second: SIMDUnaryOperation.cospi.spec.codomain),
+            kernelCutoffs: sinpiSpec.kernelCutoffs,
+            coldPathContract: sinpiSpec.coldPathContract,
+            ieee754Spec: DualUnaryIEEE754Spec(
+                combining: sinpiSpec.ieee754Spec,
+                second: SIMDUnaryOperation.cospi.spec.ieee754Spec
+            )
         )
-    )
+    }()
 }

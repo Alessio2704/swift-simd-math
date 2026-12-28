@@ -61,9 +61,9 @@ enum TanPiRationalPoly {
 
 /// Domain-reduction constants for pi-scaled trigonometric functions (`sinpi`, `cospi`, `tanpi`, `sincospi`).
 @usableFromInline
-enum PiTrigConstants {
+package enum PiTrigConstants {
     /// Quarter-period boundary (`0.25`) separating even and odd octants in `tanpi` / `sincospi`.
-    @inlinable @inline(__always) static var quarterPeriod: Double { 0.25 }
+    @inlinable @inline(__always) package static var quarterPeriod: SIMDThreshold { SIMDThreshold(0.25) }
 }
 
 extension SIMDMath {
@@ -135,7 +135,7 @@ extension SIMDMath {
     public static func tanpi(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let k = x.rounded(.toNearestOrAwayFromZero)
         let r = x - k
-        let isOdd = Self.abs(r) .> SIMD2<Double>(repeating: PiTrigConstants.quarterPeriod)
+        let isOdd = Self.abs(r) .> PiTrigConstants.quarterPeriod.splat
         let signMask = SIMD2<UInt64>(repeating: IEEE754.signMask)
         let rBits = unsafeBitCast(r, to: SIMD2<UInt64>.self)
         let halfSigned = unsafeBitCast(

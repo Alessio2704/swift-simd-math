@@ -50,7 +50,7 @@ enum SinhTaylorPoly {
 
 /// Degree-13 odd Minimax coefficients for `asinh(x)` on `|x| < 0.125`.
 ///
-/// Used by `asinhModerate` for tiny `|x|` where `ln(x + sqrt(1 + x^2))` would suffer cancellation:
+/// Used by `asinhFinite` for tiny `|x|` where `ln(x + sqrt(1 + x^2))` would suffer cancellation:
 ///
 ///     asinh(x) = x + x^3 * (c3 + c5*t + c7*t^2 + c9*t^3 + c11*t^4 + c13*t^5),   t = x^2
 @usableFromInline
@@ -87,27 +87,21 @@ enum TanhTinyPoly {
 }
 
 @usableFromInline
-enum HyperbolicConstants {
-    /// Bit pattern of `708.0` (`0x4086_2000_0000_0000`) — `sinh`/`cosh` fast-path upper bound.
-    @inlinable @inline(__always) static var sinhCoshFastBoundBits: UInt64 { 0x4086_2000_0000_0000 }
+package enum HyperbolicConstants {
     /// Large-argument regime start (`708.0`) where `sinh(x) ≈ cosh(x) ≈ exp(x)/2` uses split scaling.
-    @inlinable @inline(__always) static var sinhCoshFastBound: Double { 708.0 }
+    @inlinable @inline(__always) package static var sinhCoshFastBound: SIMDThreshold { SIMDThreshold(708.0) }
     /// Overflow bound (`711.0 > ln(2 * DBL_MAX)`) where `sinh`/`cosh` saturate to `Infinity`.
-    @inlinable @inline(__always) static var sinhCoshOverflowLimit: Double { 711.0 }
+    @inlinable @inline(__always) package static var sinhCoshOverflowLimit: SIMDThreshold { SIMDThreshold(711.0) }
     /// Half-exponent bias (`1022 = exponentBias - 1`) forming `2^(±k - 1)` in `sinhPositiveFast`.
     @inlinable @inline(__always) static var halfExpBias: Int64 { 1022 }
-    /// Bit pattern of `20.0` (`0x4034_0000_0000_0000`) — `tanh(|x|) == 1.0` saturation threshold.
-    @inlinable @inline(__always) static var tanhSaturationLimitBits: UInt64 { 0x4034_0000_0000_0000 }
-    /// Safe clamp value (`20.0`) paired with `tanhSaturationLimitBits`.
-    @inlinable @inline(__always) static var tanhMaxClamp: Double { 20.0 }
+    /// Safe clamp value (`20.0`) where `tanh(|x|)` saturates to `1.0`.
+    @inlinable @inline(__always) package static var tanhMaxClamp: SIMDThreshold { SIMDThreshold(20.0) }
     /// Small-argument threshold (`0.125`) below which `tanh` blends branchless degree-15 Taylor `TanhTinyPoly`.
-    @inlinable @inline(__always) static var tanhPolyBound: Double { 0.125 }
-    /// Bit pattern of `2^28` (`0x41B0_0000_0000_0000`) — `asinh` asymptotic `ln(2x)` threshold.
-    @inlinable @inline(__always) static var asinhFastBoundBits: UInt64 { 0x41B0_0000_0000_0000 }
+    @inlinable @inline(__always) package static var tanhPolyBound: SIMDThreshold { SIMDThreshold(0.125) }
     /// Tiny-argument threshold (`0.125`) below which `asinh` uses `AsinhPoly`.
-    @inlinable @inline(__always) static var asinhPolyBound: Double { 0.125 }
+    @inlinable @inline(__always) package static var asinhPolyBound: SIMDThreshold { SIMDThreshold(0.125) }
     /// Asymptotic threshold `2^28` (`0x1.0p28`) where `asinh`/`acosh` simplify to `ln(2 * |x|)`.
-    @inlinable @inline(__always) static var invHypFastBound: Double { 0x1.0p28 }
+    @inlinable @inline(__always) package static var invHypFastBound: SIMDThreshold { SIMDThreshold(0x1.0p28) }
 }
 
 extension SIMDMath {
@@ -119,7 +113,7 @@ extension SIMDMath {
     public static func sinh(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let absBits = bits & IEEE754.absMask
-        if _slowPath(any(absBits .>= SIMD2<UInt64>(repeating: HyperbolicConstants.sinhCoshFastBoundBits))) {
+        if _slowPath(any(absBits .>= HyperbolicConstants.sinhCoshFastBound.bitsSplat)) {
             return sinhCold(x)
         }
         let signBit = bits & IEEE754.signMask
@@ -148,7 +142,7 @@ extension SIMDMath {
     public static func cosh(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let table = Self.expTablePointer.pointer
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
-        if _slowPath(any(absBits .>= SIMD2<UInt64>(repeating: HyperbolicConstants.sinhCoshFastBoundBits))) {
+        if _slowPath(any(absBits .>= HyperbolicConstants.sinhCoshFastBound.bitsSplat)) {
             return coshCold(x)
         }
         let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
@@ -179,9 +173,9 @@ extension SIMDMath {
         let signBit = bits & IEEE754.signMask
         let absBits = bits & IEEE754.absMask
         let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
-        let isLarge = absBits .>= SIMD2<UInt64>(repeating: HyperbolicConstants.tanhSaturationLimitBits)
+        let isLarge = absBits .>= HyperbolicConstants.tanhMaxClamp.bitsSplat
         let safeAx = ax.replacing(
-            with: SIMD2<Double>(repeating: HyperbolicConstants.tanhMaxClamp),
+            with: HyperbolicConstants.tanhMaxClamp.splat,
             where: isLarge
         )
         let q = expm1Fast(safeAx + safeAx, table: table)
@@ -200,7 +194,7 @@ extension SIMDMath {
             .addingProduct(ax2, SIMD2<Double>(repeating: TanhTinyPoly.c13))
             .addingProduct(ax4, SIMD2<Double>(repeating: TanhTinyPoly.c15))
         let tinyPoly = ax.addingProduct(ax * ax2, tp01.addingProduct(ax4, tp23.addingProduct(ax4, tp45)))
-        let isTiny = ax .< SIMD2<Double>(repeating: HyperbolicConstants.tanhPolyBound)
+        let isTiny = ax .< HyperbolicConstants.tanhPolyBound.splat
         let rawWithTiny = raw.replacing(with: tinyPoly, where: isTiny)
         let mag = rawWithTiny.replacing(with: SIMD2<Double>(repeating: 1.0), where: isLarge)
         let signed = unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
@@ -271,9 +265,9 @@ extension SIMDMath {
         let signBit = bits & IEEE754.signMask
         let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
         let isNaN = x .!= x
-        let isOverflow = ax .> SIMD2<Double>(repeating: HyperbolicConstants.sinhCoshOverflowLimit)
+        let isOverflow = ax .> HyperbolicConstants.sinhCoshOverflowLimit.splat
         let isLarge =
-            (ax .>= SIMD2<Double>(repeating: HyperbolicConstants.sinhCoshFastBound)) .& .!isOverflow .& .!isNaN
+            (ax .>= HyperbolicConstants.sinhCoshFastBound.splat) .& .!isOverflow .& .!isNaN
         let skipSmall = isNaN .| isOverflow .| isLarge
         var mag = SIMD2<Double>.zero
         if !all(skipSmall) {
@@ -281,7 +275,7 @@ extension SIMDMath {
         }
         if any(isLarge) {
             let safeLarge = ax.replacing(
-                with: SIMD2<Double>(repeating: HyperbolicConstants.sinhCoshFastBound),
+                with: HyperbolicConstants.sinhCoshFastBound.splat,
                 where: .!isLarge
             )
             mag = mag.replacing(with: halfExpLarge(safeLarge), where: isLarge)
@@ -297,16 +291,16 @@ extension SIMDMath {
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
         let isNaN = x .!= x
-        let isOverflow = ax .> SIMD2<Double>(repeating: HyperbolicConstants.sinhCoshOverflowLimit)
+        let isOverflow = ax .> HyperbolicConstants.sinhCoshOverflowLimit.splat
         let isLarge =
-            (ax .>= SIMD2<Double>(repeating: HyperbolicConstants.sinhCoshFastBound)) .& .!isOverflow .& .!isNaN
+            (ax .>= HyperbolicConstants.sinhCoshFastBound.splat) .& .!isOverflow .& .!isNaN
         let safeSmall = ax.replacing(with: 0.0, where: isNaN .| isOverflow .| isLarge)
 
         let e = expFast(safeSmall, table: Self.expTablePointer.pointer)
         var mag = SIMD2<Double>(repeating: 0.5) * (e + SIMD2<Double>(repeating: 1.0) / e)
         if any(isLarge) {
             let safeLarge = ax.replacing(
-                with: SIMD2<Double>(repeating: HyperbolicConstants.sinhCoshFastBound),
+                with: HyperbolicConstants.sinhCoshFastBound.splat,
                 where: .!isLarge
             )
             mag = mag.replacing(with: halfExpLarge(safeLarge), where: isLarge)
@@ -333,13 +327,12 @@ extension SIMDMath {
     public static func asinh(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let absBits = bits & IEEE754.absMask
-        // Threshold |x| >= 2^28 (0x41B0_0000_0000_0000) or Inf/NaN -> cold path
-        if _slowPath(any(absBits .>= SIMD2<UInt64>(repeating: HyperbolicConstants.asinhFastBoundBits))) {
+        // Inf or NaN -> cold path; all finite |x| (including |x| >= 2^28) run inline via a single mantissaLog.
+        if _slowPath(any(absBits .>= SIMD2<UInt64>(repeating: IEEE754.infBits))) {
             return asinhCold(x)
         }
         let signBit = bits & IEEE754.signMask
-        let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
-        let mag = asinhModerate(ax)
+        let mag = asinhFinite(absBits: absBits)
         return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
     }
 
@@ -352,13 +345,25 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func asinhModerate(_ ax: SIMD2<Double>) -> SIMD2<Double> {
-        let isTiny = ax .< SIMD2<Double>(repeating: HyperbolicConstants.asinhPolyBound)
+    static func asinhFinite(absBits: SIMD2<UInt64>) -> SIMD2<Double> {
+        let ax = unsafeBitCast(absBits, to: SIMD2<Double>.self)
         let one = SIMD2<Double>(repeating: 1.0)
-        let a2 = ax * ax
-        var mag = log1pFast(ax + a2 / (one + (one + a2).squareRoot()))
+        let isHuge = absBits .>= HyperbolicConstants.invHypFastBound.bitsSplat
+        let safeAx = ax.replacing(with: one, where: isHuge)
+        let a2 = safeAx * safeAx
+        let arg = safeAx + a2 / (one + (one + a2).squareRoot())
+        let (uMid, cMid) = twoSum(one, arg)
+
+        let u = uMid.replacing(with: ax, where: isHuge)
+        let c = cMid.replacing(with: 0.0, where: isHuge)
+        let expBias = SIMD2<Int64>(repeating: Int64(IEEE754.exponentBias))
+            .replacing(with: SIMD2<Int64>(repeating: Int64(IEEE754.exponentBias - 1)), where: isHuge)
+        let (lnM, expInt) = mantissaLog(u, expBias: expBias)
+        var mag = combineNaturalLog(lnM: lnM + c / u, expInt: expInt)
+
+        let isTiny = safeAx .< HyperbolicConstants.asinhPolyBound.splat
         if any(isTiny) {
-            let safeT = ax.replacing(with: 0.0, where: .!isTiny)
+            let safeT = safeAx.replacing(with: 0.0, where: .!isTiny)
             let t = safeT * safeT
             let t2 = t * t
             let p01 = SIMD2<Double>(repeating: AsinhPoly.c3)
@@ -386,11 +391,11 @@ extension SIMDMath {
     public static func acosh(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let valid =
             (x .>= SIMD2<Double>(repeating: 1.0))
-            .& (x .< SIMD2<Double>(repeating: HyperbolicConstants.invHypFastBound))
+            .& (x .< SIMD2<Double>(repeating: .infinity))
         if _slowPath(any(.!valid)) {
             return acoshCold(x)
         }
-        return acoshCore(x)
+        return acoshFinite(x)
     }
 
     /// Evaluates IEEE-754 `acosh(x)` on `SIMD4<Double>` (`<= 2 ULP`).
@@ -402,9 +407,11 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
-    static func acoshCore(_ x: SIMD2<Double>) -> SIMD2<Double> {
+    static func acoshFinite(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let one = SIMD2<Double>(repeating: 1.0)
-        let t = x - one
+        let isHuge = x .>= HyperbolicConstants.invHypFastBound.splat
+        let safeX = x.replacing(with: one, where: isHuge)
+        let t = safeX - one
         let t2 = t + t
         let (tSq, tSqErr) = twoProd(t, t)
         let (rad, radErr) = twoSum(t2, tSq)
@@ -414,7 +421,15 @@ extension SIMDMath {
         let sqErr = (rad.addingProduct(-sq, sq) + radLo) / sqDen
         let (arg, argBaseErr) = fastTwoSum(sq, t)
         let argErr = argBaseErr + sqErr
-        return log1pFast(arg) + argErr / (one + arg)
+
+        let (uMid, cMid) = twoSum(one, arg)
+        let u = uMid.replacing(with: x, where: isHuge)
+        let c = cMid.replacing(with: 0.0, where: isHuge)
+        let err = argErr.replacing(with: 0.0, where: isHuge)
+        let expBias = SIMD2<Int64>(repeating: Int64(IEEE754.exponentBias))
+            .replacing(with: SIMD2<Int64>(repeating: Int64(IEEE754.exponentBias - 1)), where: isHuge)
+        let (lnM, expInt) = mantissaLog(u, expBias: expBias)
+        return combineNaturalLog(lnM: lnM + (c + err) / u, expInt: expInt)
     }
 
     /// Evaluates IEEE-754 `acosh(x)` on `SIMD8<Double>` (`<= 2 ULP`).
@@ -454,27 +469,19 @@ extension SIMDMath {
         SIMD8<Double>(lowHalf: atanh(x.lowHalf), highHalf: atanh(x.highHalf))
     }
 
-    // MARK: - Cold Paths (Large Arguments >= 2^28, Domain Boundaries, Inf, NaN)
+    // MARK: - Cold Paths (Domain Boundaries, Inf, NaN)
 
     @usableFromInline
     @inline(never)
     static func asinhCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let signBit = bits & IEEE754.signMask
-        let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
+        let absBits = bits & IEEE754.absMask
         let isNaN = x .!= x
-        let isInf = ax .== SIMD2<Double>(repeating: .infinity)
-        let isHuge = (ax .>= SIMD2<Double>(repeating: HyperbolicConstants.invHypFastBound)) .& .!isInf .& .!isNaN
-        let safeSmall = ax.replacing(with: 0.0, where: isNaN .| isInf .| isHuge)
+        let isInf = absBits .== SIMD2<UInt64>(repeating: IEEE754.infBits)
+        let safeAbsBits = absBits.replacing(with: IEEE754.oneBits, where: isNaN .| isInf)
 
-        let one = SIMD2<Double>(repeating: 1.0)
-        var mag = asinhModerate(safeSmall)
-        if any(isHuge) {
-            let safeHuge = ax.replacing(with: one, where: .!isHuge)
-            let (lnM, expInt) = mantissaLog(safeHuge)
-            let hugeVal = combineNaturalLog(lnM: lnM, expInt: expInt + one)
-            mag = mag.replacing(with: hugeVal, where: isHuge)
-        }
+        var mag = asinhFinite(absBits: safeAbsBits)
         mag = mag.replacing(with: SIMD2<Double>(repeating: .infinity), where: isInf)
         let signed = unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
         return signed.replacing(with: x + x, where: isNaN)
@@ -487,16 +494,9 @@ extension SIMDMath {
         let isNaN = x .!= x
         let isDomainErr = x .< one
         let isInf = x .== SIMD2<Double>(repeating: .infinity)
-        let isHuge = (x .>= SIMD2<Double>(repeating: HyperbolicConstants.invHypFastBound)) .& .!isInf .& .!isNaN
-        let safeMid = x.replacing(with: one, where: isNaN .| isDomainErr .| isInf .| isHuge)
+        let safeFinite = x.replacing(with: one, where: isNaN .| isDomainErr .| isInf)
 
-        var result = acoshCore(safeMid)
-        if any(isHuge) {
-            let safeHuge = x.replacing(with: one, where: .!isHuge)
-            let (lnM, expInt) = mantissaLog(safeHuge)
-            let hugeVal = combineNaturalLog(lnM: lnM, expInt: expInt + one)
-            result = result.replacing(with: hugeVal, where: isHuge)
-        }
+        var result = acoshFinite(safeFinite)
         result = result.replacing(with: SIMD2<Double>(repeating: .nan), where: isDomainErr)
         result = result.replacing(with: SIMD2<Double>(repeating: .infinity), where: isInf)
         return result.replacing(with: x + x, where: isNaN)

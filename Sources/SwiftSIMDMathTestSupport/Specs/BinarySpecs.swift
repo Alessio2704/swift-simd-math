@@ -1,3 +1,4 @@
+import Foundation
 import SwiftSIMDMath
 import _SIMDTesting
 
@@ -21,53 +22,63 @@ extension SIMDBinaryOperation {
 extension SIMDBinaryOperation {
     private static let powSpec = SIMDBinarySpec(
         maxULP: 2,
+        domains: (.powerOperand, .powerOperand),
         codomain: .unbounded,
         coldPathContract: .finiteRegimes(cold: [
-            .init("powColdBase(x <= 0 or subnormal)", anchors: [(-2.0, -3.0)]) { x, _ in
-                x <= 0.0 || x < Double.leastNormalMagnitude
-            },
-            .init("powColdScale(|y*log2(x)| >= 1021)", anchors: [(2.0, 1023.0), (2.0, -1074.0)]) { x, y in
-                x > 0.0 && Swift.abs(y * SIMDMath.log2(x)) >= 1021.0
-            }
+            SIMDRegime(
+                "powColdBase(x <= 0 or subnormal)",
+                sample: { rng in
+                    if (rng.nextUInt64() & 1) == 0 {
+                        let base = -(0.05 + rng.nextUnitDouble() * 49.0)
+                        let k = Int(rng.nextUInt64() % 9) - 4
+                        return (base, Double(k == 0 ? 1 : k))
+                    }
+                    let sub = rng.nextFiniteDouble(exponent: -1023 - Int(rng.nextUInt64() % 50))
+                    return (sub, 0.1 + rng.nextUnitDouble() * 0.4)
+                },
+                matches: { x, _ in x <= 0.0 || x < Double.leastNormalMagnitude }
+            ),
+            SIMDRegime(
+                "powColdScale(|y*log2(x)| >= 1021)",
+                cutoffs: [[], [.symmetric(PowConstants.exp2FastBound)]],
+                sample: { rng in
+                    let base = 0.05 + rng.nextUnitDouble() * 0.4
+                    let span = -(PowConstants.exp2UnderflowLimit.value + PowConstants.exp2FastBound.value)
+                    let target = PowConstants.exp2FastBound.value + rng.nextUnitDouble() * span
+                    return (base, target / (-Foundation.log2(base)))
+                },
+                matches: { x, y in
+                    x > 0.0 && Swift.abs(y * SIMDMath.log2(x)) >= PowConstants.exp2FastBound.value
+                }
+            )
         ]),
-        boundaryAnchors: [
-            (1.0.nextUp, 1.0e18),
-            (1.0, SIMDIEEE754.canonicalSignalingNaN),
-            (SIMDIEEE754.canonicalSignalingNaN, 0.0),
-            (1.0, Double(bitPattern: 0x7FF8_0000_0000_0042))
-        ],
-        ieee754Spec: BinaryIEEE754Spec(classMatrixCases: Self.powClassMatrix())
+        ieee754Spec: BinaryIEEE754Spec(
+            domains: (.powerOperand, .powerOperand),
+            expectation: Self.powExpectation
+        )
     )
 
     private static let atan2Spec = SIMDBinarySpec(
         maxULP: 2,
+        domains: (.allFinite, .allFinite),
         codomain: .closed((-Double.pi)...Double.pi),
+        kernelCutoffs: (
+            [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)],
+            [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)]
+        ),
         coldPathContract: .nonFiniteOrOverflowOnly,
-        boundaryAnchors: [
-            (0.0, -0.0), (-0.0, -0.0),
-            (-4.0 * Double.leastNonzeroMagnitude, 2.0 * Double.leastNonzeroMagnitude),
-            (1.0, 1.0), (-1.0, -1.0), (1.0e-300, 1.0e300),
-            (Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude)
-        ],
-        ieee754Spec: BinaryIEEE754Spec(classExpectation: Self.atan2ClassExpectation)
+        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.atan2Expectation)
     )
 
     private static let hypotSpec = SIMDBinarySpec(
         maxULP: 1,
+        domains: (.allFinite, .allFinite),
         codomain: .nonNegative,
         coldPathContract: .finiteRegimes(cold: [
-            .init(
-                "hypotColdSmall(max < 2^-450)",
-                anchors: [(Double.leastNonzeroMagnitude, Double.leastNonzeroMagnitude)]
-            ) { x, y in
-                Swift.max(Swift.abs(x), Swift.abs(y)) < 0x1.0p-450
-            },
-            .init("hypotColdLarge(max >= 2^500)", anchors: [(0x1.0p500, 0x1.0p500), (1.0e308, 1.0e308)]) { x, y in
-                Swift.max(Swift.abs(x), Swift.abs(y)) >= 0x1.0p500
-            }
+            .maxAbsBelow(RootHypotConstants.hypotMinSafe, name: "hypotColdSmall(max < 2^-450)"),
+            .maxAbsAtLeast(RootHypotConstants.hypotMaxSafe, name: "hypotColdLarge(max >= 2^500)")
         ]),
-        boundaryAnchors: [(3.0, 4.0), (0x1.0p-450, 0x1.0p-450), (.infinity, .nan)],
-        ieee754Spec: BinaryIEEE754Spec(classExpectation: Self.hypotClassExpectation)
+        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.hypotExpectation)
     )
 
     private static let minSpec = SIMDBinarySpec(
@@ -75,12 +86,9 @@ extension SIMDBinaryOperation {
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
         performanceBaselineFamily: .hardwareIntrinsic,
+        domains: (.allFinite, .allFinite),
         codomain: .unbounded,
         coldPathContract: .branchless,
-        boundaryAnchors: [
-            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
-            (SIMDIEEE754.canonicalSignalingNaN, 3.0)
-        ],
         ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
     )
 
@@ -89,12 +97,9 @@ extension SIMDBinaryOperation {
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
         performanceBaselineFamily: .hardwareIntrinsic,
+        domains: (.allFinite, .allFinite),
         codomain: .unbounded,
         coldPathContract: .branchless,
-        boundaryAnchors: [
-            (-5.0, 0.0), (-0.0, 0.0), (0.0, -0.0), (.nan, 3.0), (3.0, .nan),
-            (SIMDIEEE754.canonicalSignalingNaN, 3.0)
-        ],
         ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum)
     )
 
@@ -103,124 +108,66 @@ extension SIMDBinaryOperation {
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
         performanceBaselineFamily: .hardwareIntrinsic,
+        domains: (.allFinite, .allFinite),
         codomain: .discreteSet([0.0, 1.0]),
         coldPathContract: .branchless,
-        boundaryAnchors: [(1.0.nextDown, 1.0), (1.0, 1.0), (1.0.nextUp, 1.0), (-0.0, 0.0), (.nan, 0.0)],
-        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.step)
+        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), oracle: SIMDExactReferenceOracles.step)
     )
 }
 
-// MARK: - Binary IEEE-754 Special-Value Matrices
+// MARK: - Binary IEEE-754 Special-Value Expectations
 
 extension SIMDBinaryOperation {
     private static func minMaxIEEE754Spec(oracle: (Double, Double) -> Double) -> BinaryIEEE754Spec {
-        BinaryIEEE754Spec { aCls, bCls in
-            let ref = oracle(aCls.representative, bCls.representative)
+        BinaryIEEE754Spec(domains: (.allFinite, .allFinite)) { a, b in
+            let ref = oracle(a, b)
             #if !arch(arm64)
                 // LLVM's x86_64 lowering of `llvm.minimum`/`llvm.maximum` can pass through unquieted `sNaN`.
-                if ref.isNaN, aCls == .signalingNaN || bCls == .signalingNaN { return .anyNaN }
+                if ref.isNaN, a.isSignalingNaN || b.isSignalingNaN { return .anyNaN }
             #endif
             return ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)
         }
     }
-    /// Refined 19-class partition covering every distinct cell of IEEE-754-2019 §9.2.1 `pow(x, y)` (19x19 = 361 pairs).
-    private enum PowIEEE754Class: String, CaseIterable, Sendable {
-        case negativeInfinity
-        case negativeLarge
-        case negativeOddInteger
-        case negativeEvenInteger
-        case negativeOne
-        case negativeFraction
-        case negativeSubnormal
-        case negativeZero
-        case positiveZero
-        case positiveSubnormal
-        case positiveFraction
-        case positiveOne
-        case positiveEvenInteger
-        case positiveOddInteger
-        case positiveNonIntegerGtOne
-        case positiveLarge
-        case positiveInfinity
-        case quietNaN
-        case signalingNaN
 
-        var representative: Double {
-            switch self {
-            case .negativeInfinity: -.infinity
-            case .negativeLarge: -1e200
-            case .negativeOddInteger: -3.0
-            case .negativeEvenInteger: -2.0
-            case .negativeOne: -1.0
-            case .negativeFraction: -0.5
-            case .negativeSubnormal: -Double(bitPattern: 0x0000_0000_0000_0010)
-            case .negativeZero: -0.0
-            case .positiveZero: 0.0
-            case .positiveSubnormal: Double(bitPattern: 0x0000_0000_0000_0010)
-            case .positiveFraction: 0.5
-            case .positiveOne: 1.0
-            case .positiveEvenInteger: 2.0
-            case .positiveOddInteger: 3.0
-            case .positiveNonIntegerGtOne: 2.5
-            case .positiveLarge: 1e200
-            case .positiveInfinity: .infinity
-            case .quietNaN: Double(bitPattern: 0x7FF8_0000_0000_0042)
-            case .signalingNaN: SIMDIEEE754.canonicalSignalingNaN
-            }
-        }
+    private static func isOddInteger(_ v: Double) -> Bool {
+        guard v.isFinite else { return false }
+        let half = v * 0.5
+        return v == v.rounded(.down) && half != half.rounded(.down)
     }
 
-    private static func powClassMatrix() -> [(BinaryInput, ExpectedIEEE754Result)] {
-        PowIEEE754Class.allCases.flatMap { xCls in
-            PowIEEE754Class.allCases.map { yCls in
-                let input = BinaryInput(a: xCls.representative, b: yCls.representative)
-                return (input, Self.powClassExpectation(xCls, yCls))
-            }
-        }
+    private static func isInteger(_ v: Double) -> Bool {
+        v.isFinite && v == v.rounded(.down)
     }
 
-    private static func powClassExpectation(_ xCls: PowIEEE754Class, _ yCls: PowIEEE754Class) -> ExpectedIEEE754Result {
-        if xCls == .signalingNaN || yCls == .signalingNaN { return .nan }
-        if yCls == .negativeZero || yCls == .positiveZero { return .exact(1.0) }
-        if xCls == .positiveOne { return .exact(1.0) }
-        if xCls == .quietNaN || yCls == .quietNaN { return .nan }
-        if xCls == .negativeOne, yCls == .negativeInfinity || yCls == .positiveInfinity { return .exact(1.0) }
-        if let special = Self.powInfinityOrZeroExpectation(xCls, yCls) { return special }
-        let x = xCls.representative
-        let yIsOddInt =
-            yCls == .negativeOddInteger || yCls == .positiveOddInteger
-            || yCls == .negativeOne || yCls == .positiveOne
-        let yIsInt =
-            yIsOddInt || yCls == .negativeEvenInteger || yCls == .positiveEvenInteger
-            || yCls == .negativeLarge || yCls == .positiveLarge
+    private static func powExpectation(_ x: Double, _ y: Double) -> ExpectedIEEE754Result {
+        if x.isSignalingNaN || y.isSignalingNaN { return .nan }
+        if y == 0.0 || x == 1.0 { return .exact(1.0) }
+        if x.isNaN || y.isNaN { return .nan }
+        if x == -1.0, y.isInfinite { return .exact(1.0) }
+        if let special = Self.powInfinityOrZeroExpectation(x, y) { return special }
+        let yIsInt = Self.isInteger(y)
+        let yIsOddInt = Self.isOddInteger(y)
         if x < 0.0, !yIsInt { return .nan }
-        return Self.powExtremeMagnitudeExpectation(xCls: xCls, yCls: yCls, isNegSign: x < 0.0 && yIsOddInt)
+        return Self.powExtremeMagnitudeExpectation(x, y, isNegSign: x < 0.0 && yIsOddInt)
     }
 
-    private static func powInfinityOrZeroExpectation(
-        _ xCls: PowIEEE754Class,
-        _ yCls: PowIEEE754Class
-    ) -> ExpectedIEEE754Result? {
-        let x = xCls.representative
-        let y = yCls.representative
-        let yIsOddInt =
-            yCls == .negativeOddInteger || yCls == .positiveOddInteger
-            || yCls == .negativeOne || yCls == .positiveOne
-        if yCls == .positiveInfinity {
+    private static func powInfinityOrZeroExpectation(_ x: Double, _ y: Double) -> ExpectedIEEE754Result? {
+        let yIsOddInt = Self.isOddInteger(y)
+        if y == .infinity {
             if Swift.abs(x) == 1.0 { return .exact(1.0) }
             return Swift.abs(x) > 1.0 ? .positiveInfinity : .positiveZero
         }
-        if yCls == .negativeInfinity {
+        if y == -.infinity {
             if Swift.abs(x) == 1.0 { return .exact(1.0) }
             return Swift.abs(x) < 1.0 ? .positiveInfinity : .positiveZero
         }
-        if xCls == .positiveZero || xCls == .negativeZero {
-            let negSign = xCls == .negativeZero && yIsOddInt
+        if x == 0.0 {
+            let negSign = x.sign == .minus && yIsOddInt
             if y < 0.0 { return negSign ? .negativeInfinity : .positiveInfinity }
             return negSign ? .negativeZero : .positiveZero
         }
-        if xCls == .positiveInfinity || xCls == .negativeInfinity {
-            let negSign = xCls == .negativeInfinity && yIsOddInt
+        if x.isInfinite {
+            let negSign = x < 0.0 && yIsOddInt
             if y < 0.0 { return negSign ? .negativeZero : .positiveZero }
             return negSign ? .negativeInfinity : .positiveInfinity
         }
@@ -228,36 +175,33 @@ extension SIMDBinaryOperation {
     }
 
     private static func powExtremeMagnitudeExpectation(
-        xCls: PowIEEE754Class,
-        yCls: PowIEEE754Class,
+        _ x: Double,
+        _ y: Double,
         isNegSign: Bool
     ) -> ExpectedIEEE754Result {
-        let ax = Swift.abs(xCls.representative)
-        let y = yCls.representative
+        let ax = Swift.abs(x)
         let zero: ExpectedIEEE754Result = isNegSign ? .negativeZero : .positiveZero
         let inf: ExpectedIEEE754Result = isNegSign ? .negativeInfinity : .positiveInfinity
-        if yCls == .positiveLarge {
+        if y >= 1.0e100 {
             if ax == 1.0 { return .exact(1.0) }
             return ax > 1.0 ? inf : zero
         }
-        if yCls == .negativeLarge {
+        if y <= -1.0e100 {
             if ax == 1.0 { return .exact(1.0) }
             return ax < 1.0 ? inf : zero
         }
-        if xCls == .negativeLarge || xCls == .positiveLarge {
+        if ax >= 1.0e100 {
             if y > 1.0 { return inf }
             if y < -1.0 { return zero }
         }
-        if xCls == .negativeSubnormal || xCls == .positiveSubnormal {
+        if x.isSubnormal {
             if y > 1.0 { return zero }
             if y <= -1.0 { return inf }
         }
         return .anyFinite
     }
 
-    private static func atan2ClassExpectation(_ yCls: IEEE754Class, _ xCls: IEEE754Class) -> ExpectedIEEE754Result {
-        let y = yCls.representative
-        let x = xCls.representative
+    private static func atan2Expectation(_ y: Double, _ x: Double) -> ExpectedIEEE754Result {
         if y.isNaN || x.isNaN { return .nan }
         if y == 0.0 {
             if x.sign == .minus {
@@ -282,9 +226,7 @@ extension SIMDBinaryOperation {
         return .anyFinite
     }
 
-    private static func hypotClassExpectation(_ aCls: IEEE754Class, _ bCls: IEEE754Class) -> ExpectedIEEE754Result {
-        let a = aCls.representative
-        let b = bCls.representative
+    private static func hypotExpectation(_ a: Double, _ b: Double) -> ExpectedIEEE754Result {
         if a.isSignalingNaN || b.isSignalingNaN { return .nan }
         if a.isInfinite || b.isInfinite { return .positiveInfinity }
         if a.isNaN || b.isNaN { return .nan }

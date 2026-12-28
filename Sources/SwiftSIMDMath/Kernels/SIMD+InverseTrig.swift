@@ -75,11 +75,11 @@ enum AsinPoly {
 /// using `IEEE754.scaleUp512` / `scaleDown512`, and maps `(xSign, swap, useShift)` onto
 /// multiples of `pi / 4` (`0..4`).
 @usableFromInline
-enum InverseTrigConstants {
+package enum InverseTrigConstants {
     /// Upper safe `atan2` magnitude threshold (`2^1022`) before scaling down by `2^-512`.
-    @inlinable @inline(__always) static var atan2ScaleDownBound: Double { 0x1.0p1022 }
+    @inlinable @inline(__always) package static var atan2ScaleDownBound: SIMDThreshold { SIMDThreshold(0x1.0p1022) }
     /// Lower safe `atan2` magnitude threshold (`2^-1021`) before scaling up by `2^512`.
-    @inlinable @inline(__always) static var atan2ScaleUpBound: Double { 0x1.0p-1021 }
+    @inlinable @inline(__always) package static var atan2ScaleUpBound: SIMDThreshold { SIMDThreshold(0x1.0p-1021) }
     /// `3 * pi / 4` limit for `atan2(-inf, -inf)` and `atan2(+inf, -inf)`.
     @inlinable @inline(__always) static var threeQuarterPi: Double { 3.0 * Double.pi * 0.25 }
     /// Octant multiplier (`4.0`, i.e., `pi = 4 * pi/4`) when `x < 0` without `swap`/`shift`.
@@ -167,8 +167,8 @@ extension SIMDMath {
         let swap = yAbs .> xAbs
         let rawHi = Self.max(xAbs, yAbs)
         let rawLo = Self.min(xAbs, yAbs)
-        let isLarge = rawHi .>= SIMD2<Double>(repeating: InverseTrigConstants.atan2ScaleDownBound)
-        let isSmall = rawHi .< SIMD2<Double>(repeating: InverseTrigConstants.atan2ScaleUpBound)
+        let isLarge = rawHi .>= InverseTrigConstants.atan2ScaleDownBound.splat
+        let isSmall = rawHi .< InverseTrigConstants.atan2ScaleUpBound.splat
         let scale = SIMD2<Double>(repeating: 1.0)
             .replacing(with: SIMD2<Double>(repeating: IEEE754.scaleUp512), where: isSmall)
             .replacing(with: SIMD2<Double>(repeating: IEEE754.scaleDown512), where: isLarge)

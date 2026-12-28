@@ -31,7 +31,7 @@ enum LogMinimaxPoly {
 /// (`~0.7051`, chosen so `2^52`-shifted exponent extraction aligns buckets cleanly) and indexing
 /// the 128-entry Gal LUT with bits `45..51` (`(uOff >> 45) & 127`).
 @usableFromInline
-enum LogConstants {
+package enum LogConstants {
     /// Gal-table centering offset (`0x3FE6_9009_0000_0000`) aligning `z` around `1.0`.
     @inlinable @inline(__always) static var galOffsetBits: UInt64 { 0x3FE6_9009_0000_0000 }
     /// Right-shift (`45 = 52 - 7`) extracting the 7-bit Gal table index.
@@ -39,7 +39,7 @@ enum LogConstants {
     /// 7-bit table index mask (`127`) for the 128-entry Gal `log` LUT.
     @inlinable @inline(__always) static var galIndexMask: UInt64 { 127 }
     /// Threshold `2^1020` (`0x1.0p1020`) above which `log1p(x)` delegates to `log(x)`.
-    @inlinable @inline(__always) static var log1pFastBound: Double { 0x1.0p1020 }
+    @inlinable @inline(__always) package static var log1pFastBound: SIMDThreshold { SIMDThreshold(0x1.0p1020) }
 }
 
 extension SIMDMath {
@@ -387,7 +387,7 @@ extension SIMDMath {
         let isLess = x .< SIMD2<Double>(repeating: -1.0)
         let isPosInf = x .== SIMD2<Double>(repeating: .infinity)
         let isNaN = x .!= x
-        let isHuge = x .> SIMD2<Double>(repeating: LogConstants.log1pFastBound)
+        let isHuge = x .> LogConstants.log1pFastBound.splat
 
         let safeX = x.replacing(with: 0.0, where: isNegOne .| isLess .| isPosInf .| isNaN .| isHuge)
         var result = log1pFast(safeX)

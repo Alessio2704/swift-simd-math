@@ -1,6 +1,7 @@
 import MPFRAuditCore
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 @Suite("MPFRAuditExecutor: Fault Injection & Cross-Width Detection")
 struct MPFRAuditScoringAndFaultInjectionTests {
@@ -186,6 +187,23 @@ struct MPFRAuditScoringAndFaultInjectionTests {
         #expect(!makeCard("mpfr_too_high", baseline: .mpfr, contract: 3).passed)
         #expect(makeCard("boost_ok", baseline: .boostMPFR, contract: 256).passed)
         #expect(!makeCard("boost_too_high", baseline: .boostMPFR, contract: 257).passed)
+    }
+
+    @Test("Oracle vs IEEE754Spec verification catches bogus spec entries even when Swift matches the spec")
+    func verifyOracleChecksIEEE754Spec() {
+        let ok = MPFRAuditExecutor.verifyIEEE754SpecOracle(
+            input: UnaryAuditInput.self,
+            output: SingleAuditOutput.self,
+            cases: [(-0.0, ExpectedIEEE754Result.negativeInfinity), (0.0, ExpectedIEEE754Result.positiveInfinity)]
+        ) { x in 1.0 / x }
+        #expect(ok.mismatches == 0 && ok.firstFailure == nil)
+
+        let bad = MPFRAuditExecutor.verifyIEEE754SpecOracle(
+            input: UnaryAuditInput.self,
+            output: SingleAuditOutput.self,
+            cases: [(-0.0, ExpectedIEEE754Result.positiveInfinity)]
+        ) { x in 1.0 / x }
+        #expect(bad.mismatches == 1 && (bad.firstFailure?.contains("SPEC_DRIFT") ?? false))
     }
 }
 

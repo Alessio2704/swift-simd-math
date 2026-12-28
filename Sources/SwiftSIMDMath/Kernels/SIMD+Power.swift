@@ -33,9 +33,11 @@ enum PowLog2Poly {
 ///   into a single normal `binary64` exponent.
 /// - Cold `exp2SplitScale`: splits `2^k = 2^k1 * 2^k2` across `[-1080.0, 1030.0]`.
 @usableFromInline
-enum PowConstants {
-    /// Bit pattern of `1021.0` (`0x408F_E800_0000_0000`) — fast-path `|pHi|` threshold.
-    @inlinable @inline(__always) static var exp2FastBoundBits: UInt64 { 0x408F_E800_0000_0000 }
+package enum PowConstants {
+    /// Fast-path `|y * log2(x)|` threshold (`0x408F_E800_0000_0000 = 1021.0`) for `pow`.
+    @inlinable @inline(__always) package static var exp2FastBound: SIMDThreshold {
+        SIMDThreshold(bitPattern: 0x408F_E800_0000_0000)
+    }
     /// Half-bucket rounding bias (`1 << 43 = 0x0000_0800_0000_0000`) for 256-entry `log2` LUT.
     @inlinable @inline(__always) static var log2HalfBucketBias: UInt64 { 0x0000_0800_0000_0000 }
     /// Right-shift (`44 = 52 - 8`) extracting the 8-bit `log2` table index.
@@ -53,9 +55,9 @@ enum PowConstants {
     /// Exponent bit shift (`45 = 52 - 7`) packing `k` from `n` directly into `binary64` bits.
     @inlinable @inline(__always) static var exp2FastExpShift: UInt64 { 45 }
     /// Overflow clamp (`1030.0`) above `log2(DBL_MAX)` in `exp2SplitScale`.
-    @inlinable @inline(__always) static var exp2OverflowLimit: Double { 1030.0 }
+    @inlinable @inline(__always) package static var exp2OverflowLimit: SIMDThreshold { SIMDThreshold(1030.0) }
     /// Underflow clamp (`-1080.0`) below `log2(2^-1074)` in `exp2SplitScale`.
-    @inlinable @inline(__always) static var exp2UnderflowLimit: Double { -1080.0 }
+    @inlinable @inline(__always) package static var exp2UnderflowLimit: SIMDThreshold { SIMDThreshold(-1080.0) }
 }
 
 extension SIMDMath {
@@ -115,7 +117,7 @@ extension SIMDMath {
         let (log2Hi, log2Lo) = log2HiLoTable(bits: uX, logTable: tables.log)
         let (pHi, pErr) = twoProd(y, log2Hi)
         let absP = unsafeBitCast(pHi, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: IEEE754.absMask)
-        if _slowPath(any(absP .>= SIMD2<UInt64>(repeating: PowConstants.exp2FastBoundBits))) {
+        if _slowPath(any(absP .>= PowConstants.exp2FastBound.bitsSplat)) {
             let absYBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & SIMD2<UInt64>(repeating: IEEE754.absMask)
             if _slowPath(any(absYBits .>= SIMD2<UInt64>(repeating: IEEE754.infBits))) {
                 return powCold(x, y)
@@ -308,8 +310,8 @@ extension SIMDMath {
     @inline(__always)
     private static func exp2SplitScale(hi: SIMD2<Double>, lo: SIMD2<Double>) -> SIMD2<Double> {
         let isNaN = hi .!= hi
-        let isOverflow = hi .> SIMD2<Double>(repeating: PowConstants.exp2OverflowLimit)
-        let isUnderflow = hi .< SIMD2<Double>(repeating: PowConstants.exp2UnderflowLimit)
+        let isOverflow = hi .> PowConstants.exp2OverflowLimit.splat
+        let isUnderflow = hi .< PowConstants.exp2UnderflowLimit.splat
         let isSpecial = isNaN .| isOverflow .| isUnderflow
 
         let safeHi = hi.replacing(with: 0.0, where: isSpecial)

@@ -63,6 +63,40 @@ enum IEEE754 {
     @inlinable @inline(__always) static var oneMinusUlp: Double { 0x1.FFFF_FFFF_FFFF_Fp-1 }
 }
 
+/// Zero-overhead typed kernel threshold pairing a `binary64` cutoff with its exact IEEE-754 `UInt64`
+/// bit pattern so kernels and test specs share a single compile-time-enforced source of truth.
+@frozen
+@usableFromInline
+package struct SIMDThreshold: Sendable, Equatable {
+    @usableFromInline
+    package let value: Double
+
+    @inlinable @inline(__always)
+    package init(_ value: Double) {
+        self.value = value
+    }
+
+    @inlinable @inline(__always)
+    package init(bitPattern: UInt64) {
+        self.value = Double(bitPattern: bitPattern)
+    }
+
+    @inlinable @inline(__always)
+    package static var zero: Self { Self(0.0) }
+
+    @inlinable @inline(__always)
+    package var bits: UInt64 { value.bitPattern }
+
+    @inlinable @inline(__always)
+    package var splat: SIMD2<Double> { SIMD2<Double>(repeating: value) }
+
+    @inlinable @inline(__always)
+    package var bitsSplat: SIMD2<UInt64> { SIMD2<UInt64>(repeating: value.bitPattern) }
+
+    @inlinable @inline(__always)
+    package static prefix func - (rhs: Self) -> Self { Self(-rhs.value) }
+}
+
 /// Shared high-precision mathematical constants reused across `SwiftSIMDMath` kernels.
 @usableFromInline
 enum MathConstants {

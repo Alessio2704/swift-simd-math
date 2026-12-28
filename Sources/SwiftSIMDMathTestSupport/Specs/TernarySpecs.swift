@@ -19,18 +19,14 @@ extension SIMDTernaryOperation {
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
+        domains: (.allFinite, .allFinite, .allFinite),
         codomain: .unbounded,
         coldPathContract: .branchless,
-        boundaryAnchors: [
-            (-15.0, -10.0, 10.0), (0.0, -10.0, 10.0), (15.0, -10.0, 10.0),
-            (.nan, -1.0, 1.0), (0.0, .nan, 1.0), (0.0, -1.0, .nan)
-        ],
-        ieee754Spec: TernaryIEEE754Spec { xCls, loCls, hiCls in
-            let ref = SIMDExactReferenceOracles.clamp(
-                xCls.representative, min: loCls.representative, max: hiCls.representative)
+        ieee754Spec: TernaryIEEE754Spec(domains: (.allFinite, .allFinite, .allFinite)) { x, lo, hi in
+            let ref = SIMDExactReferenceOracles.clamp(x, min: lo, max: hi)
             #if !arch(arm64)
                 // LLVM's x86_64 lowering of `llvm.minimum`/`llvm.maximum` can pass through unquieted `sNaN`.
-                if ref.isNaN, xCls == .signalingNaN || loCls == .signalingNaN || hiCls == .signalingNaN {
+                if ref.isNaN, x.isSignalingNaN || lo.isSignalingNaN || hi.isSignalingNaN {
                     return .anyNaN
                 }
             #endif
@@ -42,19 +38,25 @@ extension SIMDTernaryOperation {
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
+        domains: (.allFinite, .allFinite, .probabilityClosed),
         codomain: .unbounded,
         coldPathContract: .branchless,
-        boundaryAnchors: [(1.0, 5.0, 0.0), (1.0, 5.0, 0.5), (1.0, 5.0, 1.0), (-10.0, 20.0, 0.25)],
-        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.mix)
+        ieee754Spec: TernaryIEEE754Spec(
+            domains: (.allFinite, .allFinite, .probabilityClosed),
+            oracle: SIMDExactReferenceOracles.mix
+        )
     )
 
     private static let smoothstepSpec = SIMDTernarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
+        domains: (.allFinite, .allFinite, .allFinite),
         codomain: .closed(0.0...1.0),
         coldPathContract: .branchless,
-        boundaryAnchors: [(-1.0, 0.0, 1.0), (0.25, 0.0, 1.0), (0.5, 0.0, 1.0), (2.0, 0.0, 1.0)],
-        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.smoothstep)
+        ieee754Spec: TernaryIEEE754Spec(
+            domains: (.allFinite, .allFinite, .allFinite),
+            oracle: SIMDExactReferenceOracles.smoothstep
+        )
     )
 }

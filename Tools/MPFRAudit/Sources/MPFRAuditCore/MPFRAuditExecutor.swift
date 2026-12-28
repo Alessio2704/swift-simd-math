@@ -1,6 +1,6 @@
 import Foundation
 public import SwiftSIMDMathTestSupport
-import _SIMDTesting
+package import _SIMDTesting
 
 // MARK: - Generic Arity Input & Output Abstractions
 
@@ -37,6 +37,7 @@ package protocol MPFRAuditInputKind: Sendable {
 
 package protocol MPFRAuditOutputKind: Sendable {
     associatedtype Scalar: Sendable
+    associatedtype Expected: Sendable
     associatedtype V2
     associatedtype V4
     associatedtype V8
@@ -47,6 +48,7 @@ package protocol MPFRAuditOutputKind: Sendable {
     static func bitIdentical(_ lhs: Scalar, _ rhs: Scalar) -> Bool
     static func countLaneMismatches(_ lhs: V8, _ rhs: V8, lanes: Int) -> Int
     static func compare(actual: Scalar, expected: Scalar) -> (isSpecialMismatch: Bool, ulp: UInt64)
+    static func matchesExpected(_ expected: Expected, actual: Scalar) -> Bool
     static func inNearZeroWindow(expected: Scalar, threshold: Double) -> Bool
     static func absError(actual: Scalar, expected: Scalar) -> Double
 }
@@ -265,6 +267,7 @@ package enum TernaryAuditInput: MPFRAuditInputKind {
 
 package enum SingleAuditOutput: MPFRAuditOutputKind {
     package typealias Scalar = Double
+    package typealias Expected = ExpectedIEEE754Result
     package typealias V2 = SIMD2<Double>
     package typealias V4 = SIMD4<Double>
     package typealias V8 = SIMD8<Double>
@@ -302,6 +305,11 @@ package enum SingleAuditOutput: MPFRAuditOutputKind {
     }
 
     @inline(__always)
+    package static func matchesExpected(_ expected: ExpectedIEEE754Result, actual: Double) -> Bool {
+        expected.matches(actual)
+    }
+
+    @inline(__always)
     package static func inNearZeroWindow(expected: Double, threshold: Double) -> Bool {
         expected.isFinite && Swift.abs(expected) < threshold
     }
@@ -314,6 +322,7 @@ package enum SingleAuditOutput: MPFRAuditOutputKind {
 
 package enum DualAuditOutput: MPFRAuditOutputKind {
     package typealias Scalar = (first: Double, second: Double)
+    package typealias Expected = DualExpectedResult
     package typealias V2 = (first: SIMD2<Double>, second: SIMD2<Double>)
     package typealias V4 = (first: SIMD4<Double>, second: SIMD4<Double>)
     package typealias V8 = (first: SIMD8<Double>, second: SIMD8<Double>)
@@ -361,6 +370,11 @@ package enum DualAuditOutput: MPFRAuditOutputKind {
     }
 
     @inline(__always)
+    package static func matchesExpected(_ expected: DualExpectedResult, actual: Scalar) -> Bool {
+        expected.first.matches(actual.first) && expected.second.matches(actual.second)
+    }
+
+    @inline(__always)
     package static func inNearZeroWindow(expected: Scalar, threshold: Double) -> Bool {
         SingleAuditOutput.inNearZeroWindow(expected: expected.first, threshold: threshold)
             || SingleAuditOutput.inNearZeroWindow(expected: expected.second, threshold: threshold)
@@ -390,6 +404,7 @@ public enum MPFRAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases,
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRUnaryEvaluators(
                         eval1: { op.evaluate($0) },
@@ -406,6 +421,7 @@ public enum MPFRAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.a, $0.0.b), $0.1) },
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRBinaryEvaluators(
                         eval1: { op.evaluate($0.0, $0.1) },
@@ -422,6 +438,7 @@ public enum MPFRAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.x, $0.0.lower, $0.0.upper), $0.1) },
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRTernaryEvaluators(
                         eval1: { op.evaluate($0.0, $0.1, $0.2) },
@@ -438,6 +455,7 @@ public enum MPFRAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.mpfrAuditProfile,
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases,
                     samplesPerOp: samplesPerOp,
                     evaluators: MPFRDualUnaryEvaluators(
                         eval1: { op.evaluate($0) },
@@ -597,10 +615,33 @@ extension MPFRAuditExecutor {
         return cards
     }
 
+    package static func verifyIEEE754SpecOracle<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
+        input _: Input.Type = Input.self,
+        output _: Output.Type = Output.self,
+        cases: [(Input.Scalar, Output.Expected)],
+        oracle: @Sendable (Input.Scalar) -> Output.Scalar
+    ) -> (mismatches: Int, firstFailure: String?, bits: [UInt64]) {
+        var mismatches = 0
+        var firstFailure: String?
+        var bits: [UInt64] = []
+        for (input, expected) in cases {
+            let ref = oracle(input)
+            if !Output.matchesExpected(expected, actual: ref) {
+                mismatches += 1
+                if firstFailure == nil {
+                    firstFailure = "SPEC_DRIFT \(Input.describe(input)) oracle=\(ref)"
+                    bits = Input.bitPatterns(input)
+                }
+            }
+        }
+        return (mismatches, firstFailure, bits)
+    }
+
     private static func auditOperation<Input: MPFRAuditInputKind, Output: MPFRAuditOutputKind>(
         operationName: String,
         qualityBaseline: SIMDQualityBaseline,
         profile: MPFRAuditProfile<Input.Scalar, Output.Scalar>,
+        ieee754Cases: [(Input.Scalar, Output.Expected)],
         samplesPerOp: Int,
         evaluators: MPFRAuditEvaluators<Input, Output>
     ) async -> MPFRAuditOperationScorecard {
@@ -613,12 +654,29 @@ extension MPFRAuditExecutor {
                 contractMaxULP: profile.maxULP
             )
         }
-        return await Self.auditWithEvaluators(
+        let specCheck = Self.verifyIEEE754SpecOracle(
+            input: Input.self, output: Output.self, cases: ieee754Cases, oracle: profile.referenceEvaluator
+        )
+        let card = await Self.auditWithEvaluators(
             operationName: operationName,
             qualityBaseline: qualityBaseline,
             items: anchors + samples,
             profile: profile,
             evaluators: evaluators
+        )
+        guard specCheck.mismatches > 0 else { return card }
+        return MPFRAuditOperationScorecard(
+            operationName: card.operationName,
+            qualityBaseline: card.qualityBaseline,
+            contractMaxULP: card.contractMaxULP,
+            totalEvaluations: card.totalEvaluations,
+            observedMaxULP: card.observedMaxULP,
+            exactZeroULPCount: card.exactZeroULPCount,
+            crossWidthMismatchCount: card.crossWidthMismatchCount,
+            specialValueMismatchCount: card.specialValueMismatchCount + specCheck.mismatches,
+            worstInputDescription: specCheck.firstFailure ?? card.worstInputDescription,
+            worstInputBitPatterns: specCheck.bits,
+            topWorstInputBitPatterns: card.topWorstInputBitPatterns
         )
     }
 

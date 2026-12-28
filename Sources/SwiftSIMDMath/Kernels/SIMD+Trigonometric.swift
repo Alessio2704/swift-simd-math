@@ -80,9 +80,11 @@ enum RCotPoly {
 /// use 3-term FMA Cody-Waite reduction (`x - q * halfPi1 - q * halfPi2 - q * halfPi3`); larger
 /// finite arguments fall back to 1,280-bit Payne-Hanek reduction (`PayneHanekConstants`).
 @usableFromInline
-enum TrigConstants {
-    /// Bit pattern upper bound (`0x419F_FFFF_FFFF_FFFF = 2^27 - 1 ULP`) for fast Cody-Waite reduction.
-    @inlinable @inline(__always) static var codyWaiteFastBoundBits: UInt64 { 0x419F_FFFF_FFFF_FFFF }
+package enum TrigConstants {
+    /// Exact threshold (`0x419F_FFFF_FFFF_FFFF = 2^27 - 1 ULP`) where fast Cody-Waite switches to Payne-Hanek.
+    @inlinable @inline(__always) package static var payneHanekThreshold: SIMDThreshold {
+        SIMDThreshold(bitPattern: 0x419F_FFFF_FFFF_FFFF)
+    }
     /// Left-shift (`62`) moving quadrant bit 1 (`q & 2`) into IEEE-754 sign bit 63.
     @inlinable @inline(__always) static var quadrantSignShift: Int64 { 62 }
 }
@@ -135,7 +137,7 @@ extension SIMDMath {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
         let overflow =
             (absBits &- SIMD2<UInt64>(repeating: 1))
-            .>= SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+            .>= TrigConstants.payneHanekThreshold.bitsSplat
         if _slowPath(any(overflow)) {
             return sincosCold(x)
         }
@@ -149,7 +151,7 @@ extension SIMDMath {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
         let overflow =
             (absBits &- SIMD2<UInt64>(repeating: 1))
-            .>= SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+            .>= TrigConstants.payneHanekThreshold.bitsSplat
         if _slowPath(any(overflow)) {
             return sinCold(x)
         }
@@ -163,7 +165,7 @@ extension SIMDMath {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
         let overflow =
             (absBits &- SIMD2<UInt64>(repeating: 1))
-            .>= SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+            .>= TrigConstants.payneHanekThreshold.bitsSplat
         if _slowPath(any(overflow)) {
             return cosCold(x)
         }
@@ -329,7 +331,7 @@ extension SIMDMath {
     ) -> (rHi: SIMD2<Double>, rLo: SIMD2<Double>, q: SIMD2<Double>) {
         let isFast =
             (absBits &- SIMD2<UInt64>(repeating: 1))
-            .< SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+            .< TrigConstants.payneHanekThreshold.bitsSplat
         let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
         var q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
         var rHi =
@@ -551,7 +553,7 @@ extension SIMDMath {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
         let overflow =
             (absBits &- SIMD2<UInt64>(repeating: 1))
-            .>= SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+            .>= TrigConstants.payneHanekThreshold.bitsSplat
         if _slowPath(any(overflow)) {
             return tanCold(x)
         }
@@ -629,7 +631,7 @@ extension SIMDMath {
     ) -> (rHi: SIMD2<Double>, rLo: SIMD2<Double>, q: SIMD2<Double>) {
         let isFast =
             (absBits &- SIMD2<UInt64>(repeating: 1))
-            .< SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+            .< TrigConstants.payneHanekThreshold.bitsSplat
         let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
         var q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
         let r1 = safeX.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiHi))

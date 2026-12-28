@@ -1,6 +1,8 @@
 import Foundation
+import SwiftSIMDMath
 import SwiftSIMDMathTestSupport
 import Testing
+import _SIMDTesting
 
 @Suite("SIMDMath Test Harness Self-Tests: Catalog Parser & Metadata")
 struct SIMDMathTestHarnessSelfTests {
@@ -147,7 +149,7 @@ struct SIMDMathTestHarnessSelfTests {
 
 @Suite("SIMDMath Invariant Harness Self-Tests: Codomain, Domains & Shared Contracts")
 struct SIMDMathInvariantHarnessSelfTests {
-    @Test("SIMDCodomain and SIMDUnaryDomain enforce exact boundaries and NaN rules")
+    @Test("SIMDCodomain and SIMDScalarDomain enforce exact boundaries, probes, and NaN rules")
     func verifyDomainAndCodomainBoundaries() {
         #expect(SIMDCodomain.unbounded.contains(-Double.greatestFiniteMagnitude))
         #expect(SIMDCodomain.unbounded.contains(.nan))
@@ -173,13 +175,69 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(-0.0))
         #expect(!SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(0.5))
 
-        #expect(SIMDUnaryDomain.positive.contains(1.0) && !SIMDUnaryDomain.positive.contains(0.0))
+        #expect(SIMDScalarDomain.positive.contains(1.0) && !SIMDScalarDomain.positive.contains(0.0))
+        #expect(SIMDScalarDomain.nonNegative.contains(0.0) && !SIMDScalarDomain.nonNegative.contains(-0.1))
         #expect(
-            SIMDUnaryDomain.greaterThanMinusOne.contains(-0.5) && !SIMDUnaryDomain.greaterThanMinusOne.contains(-1.0))
-        #expect(SIMDUnaryDomain.unitClosed.contains(-1.0) && SIMDUnaryDomain.unitClosed.contains(1.0))
-        #expect(!SIMDUnaryDomain.unitOpen.contains(1.0) && SIMDUnaryDomain.unitOpen.contains(1.0.nextDown))
-        #expect(SIMDUnaryDomain.atLeastOne.contains(1.0) && !SIMDUnaryDomain.atLeastOne.contains(1.0.nextDown))
-        #expect(SIMDUnaryDomain.nonPoleReal.contains(-0.5) && !SIMDUnaryDomain.nonPoleReal.contains(-1.0))
+            SIMDScalarDomain.greaterThanMinusOne.contains(-0.5)
+                && !SIMDScalarDomain.greaterThanMinusOne.contains(-1.0))
+        #expect(SIMDScalarDomain.unitClosed.contains(-1.0) && SIMDScalarDomain.unitClosed.contains(1.0))
+        #expect(!SIMDScalarDomain.unitOpen.contains(1.0) && SIMDScalarDomain.unitOpen.contains(1.0.nextDown))
+        #expect(SIMDScalarDomain.probabilityClosed.contains(0.0) && SIMDScalarDomain.probabilityClosed.contains(1.0))
+        #expect(
+            !SIMDScalarDomain.probabilityOpen.contains(0.0)
+                && SIMDScalarDomain.probabilityOpen.contains(0.5))
+        #expect(
+            SIMDScalarDomain.zeroToTwoOpen.contains(1.0) && !SIMDScalarDomain.zeroToTwoOpen.contains(2.0))
+        #expect(SIMDScalarDomain.atLeastOne.contains(1.0) && !SIMDScalarDomain.atLeastOne.contains(1.0.nextDown))
+        #expect(SIMDScalarDomain.nonPoleReal.contains(-0.5) && !SIMDScalarDomain.nonPoleReal.contains(-1.0))
+        #expect(
+            SIMDScalarDomain.nonHalfIntegerReal.contains(0.25)
+                && !SIMDScalarDomain.nonHalfIntegerReal.contains(0.5)
+                && !SIMDScalarDomain.nonHalfIntegerReal.contains(-1.5))
+
+        for domain in SIMDScalarDomain.allCases {
+            #expect(domain.contains(domain.defaultRepresentative), "\(domain) defaultRepresentative invalid")
+            #expect(!domain.derivedBoundaryAnchors.isEmpty, "\(domain) derivedBoundaryAnchors empty")
+            #expect(
+                domain.derivedBoundaryAnchors.allSatisfy { domain.contains($0) },
+                "\(domain) derivedBoundaryAnchors contains out-of-domain value")
+        }
+        #expect(SIMDThreshold(708.0).bits == 0x4086_2000_0000_0000)
+        #expect(SIMDThreshold(bitPattern: 0x419F_FFFF_FFFF_FFFF).value == Double(bitPattern: 0x419F_FFFF_FFFF_FFFF))
+        #expect((-SIMDThreshold(8.0)).value == -8.0)
+        #expect(SIMDThreshold(8.0).splat == SIMD2<Double>(repeating: 8.0))
+        #expect(SIMDThreshold(8.0).bitsSplat == SIMD2<UInt64>(repeating: Double(8.0).bitPattern))
+        #expect(
+            SIMDThresholdProbe.oneSided(SIMDThreshold(8.0)).probes == [Double(8.0).nextDown, 8.0, Double(8.0).nextUp])
+        #expect(
+            SIMDThresholdProbe.symmetric(SIMDThreshold(2.0)).probes
+                == [(-2.0).nextDown, -2.0, (-2.0).nextUp, Double(2.0).nextDown, 2.0, Double(2.0).nextUp])
+        #expect(SIMDScalarDomain.powerOperand.contains(-1.0e200))
+        #expect(SIMDScalarDomain.powerOperand.ieee754ExtraProbeValues.contains(-1.0))
+        #expect(SIMDScalarDomain.powerOperand.ieee754ExtraProbeValues.contains(2.0))
+        #expect([SIMDThresholdProbe]().derivedFocusRange == nil)
+        #expect([SIMDThresholdProbe.symmetric(SIMDThreshold(1.0e20))].derivedFocusRange == nil)
+        #expect([SIMDThresholdProbe.oneSided(SIMDThreshold(6.0))].derivedFocusRange == (-12.0)...12.0)
+        if let bounded = [SIMDThresholdProbe.oneSided(SIMDThreshold(-10.0)), .oneSided(SIMDThreshold(10.0))]
+            .derivedFocusRange
+        {
+            #expect(bounded.lowerBound < -10.0 && bounded.upperBound > 10.0)
+        } else {
+            Issue.record("Expected non-nil derivedFocusRange for bounded cutoffs")
+        }
+        var regimeRng = DeterministicSplitMix64(seed: 0x1234_5678)
+        let smallRegime = SIMDRegime.maxAbsBelow(SIMDThreshold(0x1.0p-450), name: "testSmall")
+        let largeRegime = SIMDRegime.maxAbsAtLeast(SIMDThreshold(0x1.0p500), name: "testLarge")
+        for _ in 0..<16 {
+            #expect(smallRegime.matches(smallRegime.sample(&regimeRng)))
+            #expect(largeRegime.matches(largeRegime.sample(&regimeRng)))
+        }
+        #expect(SIMDUnaryOperation.sin.spec.kernelCutoffs.isEmpty)
+        #expect(!SIMDUnaryOperation.sin.spec.allCutoffs.isEmpty)
+        #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.0.isEmpty)
+        #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.1.isEmpty)
+        #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.0.isEmpty)
+        #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.1.isEmpty)
     }
 
     @Test("Exact reference oracles and 43-op contracts are consistent")

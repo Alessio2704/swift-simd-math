@@ -40,7 +40,7 @@ enum ExpPoly {
 ///     exp2(x)  = 2^(n / 128) * 2^r,         |r| <= 1 / 256
 ///     exp10(x) = 2^(n / 128) * exp(r*ln10), |r| <= log10(2) / 256
 @usableFromInline
-enum ExpConstants {
+package enum ExpConstants {
     /// 7-bit table index mask (`127`) for the 128-entry `2^(j/128)` LUT.
     @inlinable @inline(__always) static var tableIndexMask: UInt64 { 127 }
     /// `128 / ln(2)` (`0x1.71547652b82fep+7`) range-reduction multiplier for 128-entry `exp`.
@@ -54,21 +54,21 @@ enum ExpConstants {
     /// Shift (`8`) extracting the upper split exponent `k1` from `nInt` (`k1Shift = (nInt >> 8) << 52`).
     @inlinable @inline(__always) static var splitHalfShift: Int64 { 8 }
     /// Underflow clamp (`-746.0 < ln(2^-1075)`) ensuring `exp(safeX)` flushes cleanly to `+0.0`.
-    @inlinable @inline(__always) static var expMinClamp: Double { -746.0 }
+    @inlinable @inline(__always) package static var expMinClamp: SIMDThreshold { SIMDThreshold(-746.0) }
     /// Overflow clamp (`710.0 > ln(DBL_MAX)`) ensuring `exp(safeX)` saturates cleanly to `+Infinity`.
-    @inlinable @inline(__always) static var expMaxClamp: Double { 710.0 }
+    @inlinable @inline(__always) package static var expMaxClamp: SIMDThreshold { SIMDThreshold(710.0) }
     /// Underflow clamp (`-1075.0`) for `exp2(x)` below smallest subnormal `2^-1074`.
-    @inlinable @inline(__always) static var exp2MinClamp: Double { -1075.0 }
+    @inlinable @inline(__always) package static var exp2MinClamp: SIMDThreshold { SIMDThreshold(-1075.0) }
     /// Overflow clamp (`1024.0`) for `exp2(x)` at `2^1024 = +Infinity`.
-    @inlinable @inline(__always) static var exp2MaxClamp: Double { 1024.0 }
+    @inlinable @inline(__always) package static var exp2MaxClamp: SIMDThreshold { SIMDThreshold(1024.0) }
     /// Magic rounding constant `1.5 * 2^45` (`0x1.8p+45`) rounding `x` to multiples of `1/128`.
     @inlinable @inline(__always) static var exp2MagicShift: Double { 0x1.8p+45 }
     /// Raw bit pattern of `1.5 * 2^45` (`0x42C8_0000_0000_0000`) subtracted to extract `nInt`.
     @inlinable @inline(__always) static var exp2MagicShiftBits: Int64 { 0x42C8_0000_0000_0000 }
     /// Underflow clamp (`-324.0 < log10(2^-1074)`) for `exp10(x)`.
-    @inlinable @inline(__always) static var exp10MinClamp: Double { -324.0 }
+    @inlinable @inline(__always) package static var exp10MinClamp: SIMDThreshold { SIMDThreshold(-324.0) }
     /// Overflow clamp (`309.0 > log10(DBL_MAX)`) for `exp10(x)`.
-    @inlinable @inline(__always) static var exp10MaxClamp: Double { 309.0 }
+    @inlinable @inline(__always) package static var exp10MaxClamp: SIMDThreshold { SIMDThreshold(309.0) }
     /// `128 / log10(2)` (`0x1.a934f0979a371p+8`) range-reduction multiplier for `exp10`.
     @inlinable @inline(__always) static var invLog10Of2Times128: Double { 0x1.a934f0979a371p+8 }
     /// `log10(2) / 128` high 53 bits (`0x1.34413509f79ffp-9`).
@@ -76,7 +76,7 @@ enum ExpConstants {
     /// `log10(2) / 128` low tail (`-0x1.9dc1da994fd21p-66`).
     @inlinable @inline(__always) static var log10Of2Over128Lo: Double { -0x1.9dc1da994fd21p-66 }
     /// Underflow clamp (`-40.0 < ln(2^-55)`) where `expm1(x)` saturates to `-1.0`.
-    @inlinable @inline(__always) static var expm1MinClamp: Double { -40.0 }
+    @inlinable @inline(__always) package static var expm1MinClamp: SIMDThreshold { SIMDThreshold(-40.0) }
 }
 
 extension SIMDMath {
@@ -88,8 +88,8 @@ extension SIMDMath {
     public static func exp(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let table = Self.expTablePointer.pointer
         let safeX = Self.min(
-            Self.max(x, SIMD2<Double>(repeating: ExpConstants.expMinClamp)),
-            SIMD2<Double>(repeating: ExpConstants.expMaxClamp)
+            Self.max(x, ExpConstants.expMinClamp.splat),
+            ExpConstants.expMaxClamp.splat
         )
         let magic = SIMD2<Double>(repeating: IEEE754.magicRound)
         let z = magic.addingProduct(safeX, SIMD2<Double>(repeating: ExpConstants.invLn2Times128))
@@ -205,8 +205,8 @@ extension SIMDMath {
     public static func exp2(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let table = Self.expTablePointer.pointer
         let safeX = Self.min(
-            Self.max(x, SIMD2<Double>(repeating: ExpConstants.exp2MinClamp)),
-            SIMD2<Double>(repeating: ExpConstants.exp2MaxClamp)
+            Self.max(x, ExpConstants.exp2MinClamp.splat),
+            ExpConstants.exp2MaxClamp.splat
         )
         let shift = SIMD2<Double>(repeating: ExpConstants.exp2MagicShift)
         let z = safeX + shift
@@ -253,8 +253,8 @@ extension SIMDMath {
     public static func exp10(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let table = Self.expTablePointer.pointer
         let safeX = Self.min(
-            Self.max(x, SIMD2<Double>(repeating: ExpConstants.exp10MinClamp)),
-            SIMD2<Double>(repeating: ExpConstants.exp10MaxClamp)
+            Self.max(x, ExpConstants.exp10MinClamp.splat),
+            ExpConstants.exp10MaxClamp.splat
         )
         let magic = SIMD2<Double>(repeating: IEEE754.magicRound)
         let z = magic.addingProduct(safeX, SIMD2<Double>(repeating: ExpConstants.invLog10Of2Times128))
@@ -303,8 +303,8 @@ extension SIMDMath {
     public static func expm1(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let table = Self.expTablePointer.pointer
         let safeX = Self.min(
-            Self.max(x, SIMD2<Double>(repeating: ExpConstants.expm1MinClamp)),
-            SIMD2<Double>(repeating: ExpConstants.expMaxClamp)
+            Self.max(x, ExpConstants.expm1MinClamp.splat),
+            ExpConstants.expMaxClamp.splat
         )
         let magic = SIMD2<Double>(repeating: IEEE754.magicRound)
         let z = magic.addingProduct(safeX, SIMD2<Double>(repeating: ExpConstants.invLn2Times128))

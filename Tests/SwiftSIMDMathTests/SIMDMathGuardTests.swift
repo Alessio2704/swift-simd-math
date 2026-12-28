@@ -216,6 +216,7 @@ struct SIMDMathCatalogCoverageTests {
         let sourcesDir = Self.swiftSIMDMathSourcesDirectory()
         let swiftFiles = Self.collectSwiftSourceFiles(in: sourcesDir)
         let discovery = try Self.discoverBranchedOperations(in: swiftFiles)
+        try Self.verifyNoForgedThresholdsInSpecs(sourcesDir: sourcesDir)
 
         for category in SIMDOperationCategory.allCases {
             switch category {
@@ -226,6 +227,13 @@ struct SIMDMathCatalogCoverageTests {
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
+                    let anchorBits = Set(op.spec.criticalAnchors.map(\.bitPattern))
+                    for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
+                        #expect(
+                            anchorBits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid cutoff probe \(probe)"
+                        )
+                    }
                 }
 
             case .binary:
@@ -235,6 +243,20 @@ struct SIMDMathCatalogCoverageTests {
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
+                    let aBits = Set(op.spec.criticalAnchors.map(\.0.bitPattern))
+                    let bBits = Set(op.spec.criticalAnchors.map(\.1.bitPattern))
+                    for probe in op.spec.allCutoffs.0.flatMap(\.probes) where op.spec.domains.0.contains(probe) {
+                        #expect(
+                            aBits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid axis-0 cutoff probe \(probe)"
+                        )
+                    }
+                    for probe in op.spec.allCutoffs.1.flatMap(\.probes) where op.spec.domains.1.contains(probe) {
+                        #expect(
+                            bBits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid axis-1 cutoff probe \(probe)"
+                        )
+                    }
                 }
 
             case .ternary:
@@ -244,6 +266,27 @@ struct SIMDMathCatalogCoverageTests {
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
+                    let v0Bits = Set(op.spec.criticalAnchors.map(\.0.bitPattern))
+                    let v1Bits = Set(op.spec.criticalAnchors.map(\.1.bitPattern))
+                    let v2Bits = Set(op.spec.criticalAnchors.map(\.2.bitPattern))
+                    for probe in op.spec.allCutoffs.0.flatMap(\.probes) where op.spec.domains.0.contains(probe) {
+                        #expect(
+                            v0Bits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid axis-0 cutoff probe \(probe)"
+                        )
+                    }
+                    for probe in op.spec.allCutoffs.1.flatMap(\.probes) where op.spec.domains.1.contains(probe) {
+                        #expect(
+                            v1Bits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid axis-1 cutoff probe \(probe)"
+                        )
+                    }
+                    for probe in op.spec.allCutoffs.2.flatMap(\.probes) where op.spec.domains.2.contains(probe) {
+                        #expect(
+                            v2Bits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid axis-2 cutoff probe \(probe)"
+                        )
+                    }
                 }
 
             case .dualUnary:
@@ -253,6 +296,13 @@ struct SIMDMathCatalogCoverageTests {
                         branchedOpsInSource: discovery.branchedOps,
                         coldHelperOpsInSource: discovery.coldHelperOps
                     )
+                    let anchorBits = Set(op.spec.criticalAnchors.map(\.bitPattern))
+                    for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
+                        #expect(
+                            anchorBits.contains(probe.bitPattern),
+                            "\(op.rawValue) criticalAnchors missing valid cutoff probe \(probe)"
+                        )
+                    }
                 }
             }
         }
@@ -288,12 +338,20 @@ struct SIMDMathCatalogCoverageTests {
                 #expect(!regime.name.isEmpty, "Operation '\(name)' regime must be named")
                 #expect(
                     !regime.anchors.isEmpty,
-                    "Operation '\(name)' regime '\(regime.name)' must declare at least one anchor"
+                    "Operation '\(name)' regime '\(regime.name)' must derive at least one anchor"
                 )
                 for anchor in regime.anchors {
                     #expect(
                         regime.matches(anchor),
-                        "Operation '\(name)' regime '\(regime.name)' anchor \(anchor) does not satisfy its own predicate"
+                        "Operation '\(name)' regime '\(regime.name)' anchor \(anchor) violates its own predicate"
+                    )
+                }
+                var rng = DeterministicSplitMix64(seed: 0x5EED_6464)
+                for _ in 0..<64 {
+                    let drawn = regime.sample(&rng)
+                    #expect(
+                        regime.matches(drawn),
+                        "Operation '\(name)' regime '\(regime.name)' sample \(drawn) violates its own predicate"
                     )
                 }
             }
@@ -302,18 +360,38 @@ struct SIMDMathCatalogCoverageTests {
 }
 
 extension SIMDMathCatalogCoverageTests {
+    private static func verifyNoForgedThresholdsInSpecs(sourcesDir: URL) throws {
+        let specsDir =
+            sourcesDir
+            .deletingLastPathComponent()
+            .appendingPathComponent("SwiftSIMDMathTestSupport")
+            .appendingPathComponent("Specs")
+        for specFile in Self.collectSwiftSourceFiles(in: specsDir) {
+            let source = try String(contentsOf: specFile, encoding: .utf8)
+            let stripped = try Self.stripComments(from: source)
+            #expect(
+                !stripped.contains("SIMDThreshold("),
+                "\(specFile.lastPathComponent) must reference kernel constants, not construct SIMDThreshold(...)"
+            )
+        }
+    }
+
     private static func discoverBranchedOperations(
         in files: [URL]
     ) throws -> (branchedOps: Set<String>, coldHelperOps: Set<String>) {
         let coldHelperRegex = try NSRegularExpression(pattern: #"static\s+func\s+([A-Za-z_][A-Za-z0-9_]*)Cold\s*\("#)
-        let publicFuncRegex = try NSRegularExpression(
-            pattern: #"(?:public\s+static|static\s+public|public)\s+func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\("#
+        let anyFuncRegex = try NSRegularExpression(
+            pattern:
+                #"(?:public|package|internal|private|fileprivate)?\s*(?:static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\("#
+        )
+        let branchRegex = try NSRegularExpression(
+            pattern: #"_slowPath|if\s+any\s*\(|if\s+!all\s*\(|if\s+all\s*\(|while\s+any\s*\("#
         )
         let callRegex = try NSRegularExpression(pattern: #"([A-Za-z_][A-Za-z0-9_]*)\s*\("#)
 
         var coldHelperOps: Set<String> = []
         var branchedOps: Set<String> = []
-        var calleesByOp: [String: Set<String>] = [:]
+        var calleesByFunc: [String: Set<String>] = [:]
 
         for file in files {
             let stripped = try Self.stripComments(from: String(contentsOf: file, encoding: .utf8))
@@ -326,31 +404,31 @@ extension SIMDMathCatalogCoverageTests {
                 branchedOps.insert(opName)
             }
 
-            for match in publicFuncRegex.matches(in: stripped, range: fullRange) {
-                let opName = nsText.substring(with: match.range(at: 1))
+            for match in anyFuncRegex.matches(in: stripped, range: fullRange) {
+                let funcName = nsText.substring(with: match.range(at: 1))
                 guard let body = Self.extractBraceBody(in: nsText, startingAfter: match.range.upperBound) else {
                     continue
                 }
-                if body.contains("_slowPath") || body.contains("if any(") || body.contains("if !all(") {
-                    branchedOps.insert(opName)
-                }
                 let nsBody = body as NSString
                 let bodyRange = NSRange(location: 0, length: nsBody.length)
-                var callees = calleesByOp[opName] ?? []
+                if branchRegex.firstMatch(in: body, range: bodyRange) != nil {
+                    branchedOps.insert(funcName)
+                }
+                var callees = calleesByFunc[funcName] ?? []
                 for callMatch in callRegex.matches(in: body, range: bodyRange) {
                     let callee = nsBody.substring(with: callMatch.range(at: 1))
-                    if callee != opName { callees.insert(callee) }
+                    if callee != funcName { callees.insert(callee) }
                 }
-                calleesByOp[opName] = callees
+                calleesByFunc[funcName] = callees
             }
         }
 
         var changed = true
         while changed {
             changed = false
-            for (opName, callees) in calleesByOp where !branchedOps.contains(opName) {
+            for (funcName, callees) in calleesByFunc where !branchedOps.contains(funcName) {
                 if !callees.isDisjoint(with: branchedOps) {
-                    branchedOps.insert(opName)
+                    branchedOps.insert(funcName)
                     changed = true
                 }
             }

@@ -143,14 +143,180 @@ struct SIMDBenchInputTableContractTests {
 }
 
 extension SIMDBenchInputTableContractTests {
+    @Test(
+        "Every multi-regime operation's divergent table hits every ordered regime pair across SIMD2, SIMD4, and SIMD8",
+        arguments: SIMDOperationCategory.allCases
+    )
+    func verifyExhaustivePairwiseRegimeMixing(category: SIMDOperationCategory) {
+        switch category {
+        case .unary:
+            for op in SIMDUnaryOperation.allCases {
+                let table = SIMDBenchInputTables.divergentUnaryTable(for: op)
+                Self.verifyPairs(op.rawValue, contract: op.spec.coldPathContract) { iPred, jPred in
+                    table.contains { vec in
+                        (iPred(vec[0]) && jPred(vec[1]))
+                    }
+                }
+            }
+
+        case .binary:
+            for op in SIMDBinaryOperation.allCases {
+                let tables = SIMDBenchInputTables.divergentBinaryTables(for: op)
+                Self.verifyPairs(op.rawValue, contract: op.spec.coldPathContract) { iPred, jPred in
+                    zip(tables.a, tables.b).contains { va, vb in
+                        iPred((va[0], vb[0])) && jPred((va[1], vb[1]))
+                    }
+                }
+            }
+
+        case .ternary:
+            for op in SIMDTernaryOperation.allCases {
+                let tables = SIMDBenchInputTables.divergentTernaryTables(for: op)
+                Self.verifyPairs(op.rawValue, contract: op.spec.coldPathContract) { iPred, jPred in
+                    tables.a.indices.contains { idx in
+                        iPred((tables.a[idx][0], tables.b[idx][0], tables.c[idx][0]))
+                            && jPred((tables.a[idx][1], tables.b[idx][1], tables.c[idx][1]))
+                    }
+                }
+            }
+
+        case .dualUnary:
+            for op in SIMDDualUnaryOperation.allCases {
+                let table = SIMDBenchInputTables.divergentDualUnaryTable(for: op)
+                Self.verifyPairs(op.rawValue, contract: op.spec.coldPathContract) { iPred, jPred in
+                    table.contains { vec in
+                        iPred(vec[0]) && jPred(vec[1])
+                    }
+                }
+            }
+        }
+    }
+
+    private static func verifyPairs<Input>(
+        _ opName: String,
+        contract: SIMDColdPathContract<Input>,
+        hasAdjacentPair: ((Input) -> Bool, (Input) -> Bool) -> Bool
+    ) {
+        guard case let .finiteRegimes(cold, fast) = contract, !cold.isEmpty || !fast.isEmpty else { return }
+        var predicates: [(name: String, matches: (Input) -> Bool)] = fast.map { r in
+            (r.name, { r.matches($0) })
+        }
+        if fast.isEmpty {
+            predicates.append(("fastComplement", { input in !cold.contains { $0.matches(input) } }))
+        }
+        for r in cold {
+            predicates.append((r.name, { r.matches($0) }))
+        }
+        for i in predicates {
+            for j in predicates {
+                #expect(
+                    hasAdjacentPair(i.matches, j.matches),
+                    "\(opName) divergent table missing ordered pair (\(i.name), \(j.name)) in lanes (0, 1)"
+                )
+            }
+        }
+    }
+
+    private static func isAllFinite(_ v: SIMD8<Double>) -> Bool {
+        (0..<8).allSatisfy { v[$0].isFinite }
+    }
+
+    @Test(
+        "Every coherent and divergent table produces strictly finite, accumulator-safe outputs",
+        arguments: SIMDOperationCategory.allCases
+    )
+    func verifyAccumulatorSafety(category: SIMDOperationCategory) {
+        switch category {
+        case .unary:
+            for op in SIMDUnaryOperation.allCases {
+                for (mode, table) in [
+                    ("coherent", SIMDBenchInputTables.coherentUnaryTable(for: op)),
+                    ("divergent", SIMDBenchInputTables.divergentUnaryTable(for: op))
+                ] {
+                    var acc = SIMD8<Double>.zero
+                    for vec in table {
+                        let out = op.evaluate(vec)
+                        #expect(
+                            Self.isAllFinite(out),
+                            "\(op) \(mode) produced non-finite output for \(vec) -> \(out)"
+                        )
+                        acc += out
+                    }
+                    #expect(Self.isAllFinite(acc), "\(op) \(mode) accumulator overflowed: \(acc)")
+                }
+            }
+
+        case .binary:
+            for op in SIMDBinaryOperation.allCases {
+                for (mode, tables) in [
+                    ("coherent", SIMDBenchInputTables.coherentBinaryTables(for: op)),
+                    ("divergent", SIMDBenchInputTables.divergentBinaryTables(for: op))
+                ] {
+                    var acc = SIMD8<Double>.zero
+                    for idx in tables.a.indices {
+                        let out = op.evaluate(tables.a[idx], tables.b[idx])
+                        #expect(
+                            Self.isAllFinite(out),
+                            "\(op) \(mode) produced non-finite output for (\(tables.a[idx]), \(tables.b[idx])) -> \(out)"
+                        )
+                        acc += out
+                    }
+                    #expect(Self.isAllFinite(acc), "\(op) \(mode) accumulator overflowed: \(acc)")
+                }
+            }
+
+        case .ternary:
+            for op in SIMDTernaryOperation.allCases {
+                for (mode, tables) in [
+                    ("coherent", SIMDBenchInputTables.coherentTernaryTables(for: op)),
+                    ("divergent", SIMDBenchInputTables.divergentTernaryTables(for: op))
+                ] {
+                    var acc = SIMD8<Double>.zero
+                    for idx in tables.a.indices {
+                        let out = op.evaluate(tables.a[idx], tables.b[idx], tables.c[idx])
+                        #expect(Self.isAllFinite(out), "\(op) \(mode) produced non-finite output")
+                        acc += out
+                    }
+                    #expect(Self.isAllFinite(acc), "\(op) \(mode) accumulator overflowed: \(acc)")
+                }
+            }
+
+        case .dualUnary:
+            for op in SIMDDualUnaryOperation.allCases {
+                for (mode, table) in [
+                    ("coherent", SIMDBenchInputTables.coherentDualUnaryTable(for: op)),
+                    ("divergent", SIMDBenchInputTables.divergentDualUnaryTable(for: op))
+                ] {
+                    var acc1 = SIMD8<Double>.zero
+                    var acc2 = SIMD8<Double>.zero
+                    for vec in table {
+                        let (out1, out2) = op.evaluate(vec)
+                        #expect(
+                            Self.isAllFinite(out1) && Self.isAllFinite(out2),
+                            "\(op) \(mode) produced non-finite output"
+                        )
+                        acc1 += out1
+                        acc2 += out2
+                    }
+                    #expect(
+                        Self.isAllFinite(acc1) && Self.isAllFinite(acc2),
+                        "\(op) \(mode) accumulator overflowed"
+                    )
+                }
+            }
+        }
+    }
+}
+
+extension SIMDBenchInputTableContractTests {
     private static let syntheticUnaryContract: SIMDColdPathContract<Double> = .finiteRegimes(
         cold: [
-            SIMDRegime("coldA", anchors: [-500.0]) { $0 < -100.0 },
-            SIMDRegime("coldB", anchors: [500.0]) { $0 > 100.0 }
+            SIMDRegime("coldA", sample: { _ in -500.0 }) { $0 < -100.0 },
+            SIMDRegime("coldB", sample: { _ in 500.0 }) { $0 > 100.0 }
         ],
         fast: [
-            SIMDRegime("fastA", anchors: [0.5]) { $0 >= 0.0 && $0 <= 1.0 },
-            SIMDRegime("fastB", anchors: [-2.0]) { $0 > -10.0 && $0 < 0.0 }
+            SIMDRegime("fastA", sample: { _ in 0.5 }) { $0 >= 0.0 && $0 <= 1.0 },
+            SIMDRegime("fastB", sample: { _ in -2.0 }) { $0 > -10.0 && $0 < 0.0 }
         ]
     )
 
@@ -237,7 +403,10 @@ extension SIMDBenchInputTableContractTests {
 
         let binaryContract: SIMDColdPathContract<BinaryInput> = .finiteRegimes(
             cold: [
-                SIMDRegime("negBaseLargeExp", anchors: [BinaryInput(a: -2.0, b: 20.0)]) { input in
+                SIMDRegime(
+                    "negBaseLargeExp",
+                    sample: { _ in BinaryInput(a: -2.0, b: 20.0) }
+                ) { input in
                     input.a < 0.0 && input.b > 10.0
                 }
             ]

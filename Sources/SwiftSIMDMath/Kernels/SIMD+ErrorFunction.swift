@@ -60,9 +60,9 @@ enum ErfTaylorPoly {
 ///   fold branchlessly via `erfc(-x) = off + fac * raw` where `fac = (-1)^sign * 2^-128` and
 ///   `off = 2.0` for `x < 0` (else `0.0`), giving `erfc(-x) = 2 - erfc(x)`.
 @usableFromInline
-enum ErfConstants {
+package enum ErfConstants {
     /// Saturation domain bound for `erf(x)` (`|x| >= 6.0` yields `±1.0` in `binary64`).
-    @inlinable @inline(__always) static var erfSaturationLimit: Double { 6.0 }
+    @inlinable @inline(__always) package static var erfSaturationLimit: SIMDThreshold { SIMDThreshold(6.0) }
     /// Uniform LUT grid scale (`128.0` nodes per unit).
     @inlinable @inline(__always) static var erfGridScale: Double { 128.0 }
     /// Uniform LUT grid spacing (`1.0 / 128.0`).
@@ -71,8 +71,10 @@ enum ErfConstants {
     @inlinable @inline(__always) static var erfIndexMask: UInt64 { 1023 }
     /// Fallback `erf` LUT index (`768`, corresponding to `r = 6.0`) for out-of-range lanes.
     @inlinable @inline(__always) static var erfClampIndex: UInt64 { 768 }
-    /// Bit pattern of `27.2421875` (`0x403B_3E00_0000_0000`) — `erfc` underflow clamp bound.
-    @inlinable @inline(__always) static var erfcUnderflowLimitBits: UInt64 { 0x403B_3E00_0000_0000 }
+    /// Underflow clamp bound (`0x403B_3E00_0000_0000 = 27.2421875`) where `erfc(x)` saturates to `0.0`.
+    @inlinable @inline(__always) package static var erfcUnderflowLimit: SIMDThreshold {
+        SIMDThreshold(bitPattern: 0x403B_3E00_0000_0000)
+    }
     /// Magic rounding constant `2^45` (`0x1.0p+45`) for `1/128`-grid `erfc` indexing.
     @inlinable @inline(__always) static var erfcMagicShift: Double { 0x1.0p+45 }
     /// Base bit pattern of `2^45` (`0x42C0_0000_0000_0000`) subtracted to extract the LUT index.
@@ -94,7 +96,7 @@ extension SIMDMath {
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let signBit = bits & IEEE754.signMask
         let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
-        let inRange = ax .< SIMD2<Double>(repeating: ErfConstants.erfSaturationLimit)
+        let inRange = ax .< ErfConstants.erfSaturationLimit.splat
         let safeAx = ax.replacing(with: 0.0, where: .!inRange)
         let scaled = (safeAx * SIMD2<Double>(repeating: ErfConstants.erfGridScale)).rounded(.down)
         let idx =
@@ -117,7 +119,7 @@ extension SIMDMath {
         let approx = erfR.addingProduct(scaleR, d.addingProduct(-d2, poly))
         let mag = approx.replacing(
             with: SIMD2<Double>(repeating: 1.0),
-            where: ax .>= SIMD2<Double>(repeating: ErfConstants.erfSaturationLimit)
+            where: ax .>= ErfConstants.erfSaturationLimit.splat
         )
         let signed = unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
         return signed.replacing(with: x + x, where: x .!= x)
@@ -144,7 +146,7 @@ extension SIMDMath {
         let table = Self.erfcTablePointer.pointer
         let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let absBits = bits & IEEE754.absMask
-        let maxABits = SIMD2<UInt64>(repeating: ErfConstants.erfcUnderflowLimitBits)
+        let maxABits = ErfConstants.erfcUnderflowLimit.bitsSplat
         let a = unsafeBitCast(absBits.replacing(with: maxABits, where: absBits .>= maxABits), to: SIMD2<Double>.self)
 
         let shift = SIMD2<Double>(repeating: ErfConstants.erfcMagicShift)

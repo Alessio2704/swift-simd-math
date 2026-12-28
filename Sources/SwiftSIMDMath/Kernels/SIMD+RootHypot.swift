@@ -35,7 +35,7 @@ enum CbrtPoly {
 /// - `hypot`: fast-path checks `(maxBits - 2^-450) >= (2^500 - 2^-450)` (`0x3B60_0000_0000_0000`),
 ///   and the cold path rescales extreme inputs by `2^±600`.
 @usableFromInline
-enum RootHypotConstants {
+package enum RootHypotConstants {
     /// `2^60` (`0x1.0p60`) — normalizes subnormals for `cbrt`.
     @inlinable @inline(__always) static var cbrtSubnormalScaleUp: Double { 0x1.0p60 }
     /// `2^-20` (`0x1.0p-20 = (2^60)^(-1/3)`) — undoes subnormal scaling after `cbrtFast`.
@@ -48,12 +48,18 @@ enum RootHypotConstants {
     @inlinable @inline(__always) static var cbrtRem2Scale: Double { 4.0 }
     /// Biased exponent offset (`682 = 1023 - 341`) reconstructing `2^(q - 341)` in `binary64`.
     @inlinable @inline(__always) static var cbrtBiasOffset: UInt64 { 682 }
-    /// Lower safe `hypot` magnitude bit pattern (`0x23D0_0000_0000_0000`, `2^-450`).
-    @inlinable @inline(__always) static var hypotMinSafeBits: UInt64 { 0x23D0_0000_0000_0000 }
-    /// Safe `hypot` bit-pattern span (`0x3B60_0000_0000_0000 = 0x5F30... - 0x23D0...`).
-    @inlinable @inline(__always) static var hypotSafeSpanBits: UInt64 { 0x3B60_0000_0000_0000 }
-    /// Upper safe `hypot` magnitude bit pattern (`0x5F30_0000_0000_0000`, `2^500`).
-    @inlinable @inline(__always) static var hypotMaxSafeBits: UInt64 { 0x5F30_0000_0000_0000 }
+    /// Lower safe `hypot` magnitude threshold (`0x23D0_0000_0000_0000`, `2^-450`).
+    @inlinable @inline(__always) package static var hypotMinSafe: SIMDThreshold {
+        SIMDThreshold(bitPattern: 0x23D0_0000_0000_0000)
+    }
+    /// Upper safe `hypot` magnitude threshold (`0x5F30_0000_0000_0000`, `2^500`).
+    @inlinable @inline(__always) package static var hypotMaxSafe: SIMDThreshold {
+        SIMDThreshold(bitPattern: 0x5F30_0000_0000_0000)
+    }
+    /// Safe `hypot` bit-pattern span (`hypotMaxSafe.bits - hypotMinSafe.bits`).
+    @inlinable @inline(__always) static var hypotSafeSpanBits: UInt64 {
+        hypotMaxSafe.bits &- hypotMinSafe.bits
+    }
     /// `2^-600` (`0x1.0p-600`) — scales down huge `hypot` inputs to prevent `x^2 + y^2` overflow.
     @inlinable @inline(__always) static var hypotScaleDown: Double { 0x1.0p-600 }
     /// `2^600` (`0x1.0p600`) — scales up tiny `hypot` inputs to prevent subnormal underflow.
@@ -130,7 +136,7 @@ extension SIMDMath {
         let maxBits = axBits.replacing(with: ayBits, where: swap)
         if _slowPath(
             any(
-                (maxBits &- SIMD2<UInt64>(repeating: RootHypotConstants.hypotMinSafeBits))
+                (maxBits &- RootHypotConstants.hypotMinSafe.bitsSplat)
                     .>= SIMD2<UInt64>(repeating: RootHypotConstants.hypotSafeSpanBits)
             )
         ) {
@@ -224,8 +230,8 @@ extension SIMDMath {
         let hi = unsafeBitCast(maxBits, to: SIMD2<Double>.self)
         let lo = unsafeBitCast(minBits, to: SIMD2<Double>.self)
 
-        let isLarge = maxBits .>= SIMD2<UInt64>(repeating: RootHypotConstants.hypotMaxSafeBits)
-        let isSmall = maxBits .< SIMD2<UInt64>(repeating: RootHypotConstants.hypotMinSafeBits)
+        let isLarge = maxBits .>= RootHypotConstants.hypotMaxSafe.bitsSplat
+        let isSmall = maxBits .< RootHypotConstants.hypotMinSafe.bitsSplat
         let scale = SIMD2<Double>(repeating: 1.0)
             .replacing(with: SIMD2<Double>(repeating: RootHypotConstants.hypotScaleDown), where: isLarge)
             .replacing(with: SIMD2<Double>(repeating: RootHypotConstants.hypotScaleUp), where: isSmall)

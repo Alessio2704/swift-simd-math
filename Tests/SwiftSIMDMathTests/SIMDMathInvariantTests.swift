@@ -1,3 +1,4 @@
+import Foundation
 import SwiftSIMDMathTestSupport
 import Testing
 import _SIMDTesting
@@ -12,8 +13,10 @@ struct SIMDMathInvariantTests {
     )
     func verifyUnaryInvariants(op: SIMDUnaryOperation) {
         let inv = op.invariantSpec
-        let samples = inv.sampleInputs()
-        #expect(!samples.isEmpty, "\(op) sampleInputs() must not be empty")
+        let samples = SIMDInvariantSampleFactory.unarySamples(
+            for: op.spec, seed: 0xA100_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
+        )
+        #expect(!samples.isEmpty, "\(op) unary samples must not be empty")
         Self.verifyUnaryCodomain(op, inputs: samples, codomain: op.spec.codomain)
 
         if let mono = inv.monotonicity {
@@ -40,8 +43,10 @@ struct SIMDMathInvariantTests {
         arguments: SIMDBinaryOperation.allCases)
     func verifyBinaryInvariants(op: SIMDBinaryOperation) {
         let inv = op.invariantSpec
-        let pairs = inv.samplePairs()
-        #expect(!pairs.isEmpty, "\(op) samplePairs() must not be empty")
+        let pairs = SIMDInvariantSampleFactory.binaryPairs(
+            for: op.spec, seed: 0xB200_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
+        )
+        #expect(!pairs.isEmpty, "\(op) binary pairs must not be empty")
 
         for base in stride(from: 0, to: pairs.count, by: 4) {
             let va = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].a })
@@ -69,8 +74,10 @@ struct SIMDMathInvariantTests {
     @Test("Ternary codomain, bounds, idempotence, and algebraic identities", arguments: SIMDTernaryOperation.allCases)
     func verifyTernaryInvariants(op: SIMDTernaryOperation) {
         let inv = op.invariantSpec
-        let triplets = inv.sampleTriplets()
-        #expect(!triplets.isEmpty, "\(op) sampleTriplets() must not be empty")
+        let triplets = SIMDInvariantSampleFactory.ternaryTriplets(
+            for: op.spec, seed: 0xC300_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
+        )
+        #expect(!triplets.isEmpty, "\(op) ternary triplets must not be empty")
 
         let count = triplets.count
         for base in stride(from: 0, to: count, by: 4) {
@@ -103,10 +110,11 @@ struct SIMDMathInvariantTests {
         arguments: SIMDDualUnaryOperation.allCases
     )
     func verifyDualUnaryInvariants(op: SIMDDualUnaryOperation) {
-        let inv = op.invariantSpec
         #expect(!op.spec.criticalAnchors.isEmpty, "\(op) criticalAnchors must not be empty")
-        var inputs = inv.sampleInputs()
-        #expect(!inputs.isEmpty, "\(op) sampleInputs() must not be empty")
+        var inputs = SIMDInvariantSampleFactory.dualUnarySamples(
+            for: op.spec, seed: 0xD400_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
+        )
+        #expect(!inputs.isEmpty, "\(op) dual-unary samples must not be empty")
         for anchor in op.spec.criticalAnchors {
             inputs.append(
                 contentsOf: SIMDDomainSamplers.anchorULPNeighborhood(
@@ -156,24 +164,43 @@ struct SIMDMathInvariantTests {
         switch category {
         case .unary:
             for op in SIMDUnaryOperation.allCases {
-                #expect(!op.invariantSpec.sampleInputs().isEmpty, "\(op) empty sampleInputs")
+                #expect(!SIMDInvariantSampleFactory.unarySamples(for: op.spec, seed: 1, count: 64).isEmpty)
             }
 
         case .binary:
             for op in SIMDBinaryOperation.allCases {
-                #expect(!op.invariantSpec.samplePairs().isEmpty, "\(op) empty samplePairs")
+                #expect(!SIMDInvariantSampleFactory.binaryPairs(for: op.spec, seed: 2, count: 64).isEmpty)
             }
 
         case .ternary:
             for op in SIMDTernaryOperation.allCases {
-                #expect(!op.invariantSpec.sampleTriplets().isEmpty, "\(op) empty sampleTriplets")
+                #expect(!SIMDInvariantSampleFactory.ternaryTriplets(for: op.spec, seed: 3, count: 64).isEmpty)
             }
 
         case .dualUnary:
             for op in SIMDDualUnaryOperation.allCases {
-                #expect(!op.invariantSpec.sampleInputs().isEmpty, "\(op) empty dual-unary sampleInputs")
+                #expect(!SIMDInvariantSampleFactory.dualUnarySamples(for: op.spec, seed: 4, count: 64).isEmpty)
             }
         }
+    }
+
+    @Test("Gamma Euler reflection formula and extreme asymptotic branches")
+    func verifyGammaReflectionAndAsymptotics() {
+        for x in [-9.0000027556, -12.25, -0.25] {
+            let lhs = SIMDUnaryOperation.lgamma.evaluate(x) + SIMDUnaryOperation.lgamma.evaluate(1.0 - x)
+            let sinMag = Swift.abs(SIMDUnaryOperation.sinpi.evaluate(x))
+            let rhs = Foundation.log(Double.pi / sinMag)
+            #expect(lhs.isFinite && rhs.isFinite)
+            #expect(Swift.abs(lhs - rhs) <= 1.0e-12 * Swift.max(1.0, Swift.abs(rhs)))
+        }
+        let subNeg = SIMDUnaryOperation.tgamma.evaluate(-172.5)
+        #expect(subNeg.isFinite && subNeg < 0.0 && subNeg.isSubnormal)
+
+        let hugeX = 1.0e200
+        let hugeLg = SIMDUnaryOperation.lgamma.evaluate(hugeX)
+        let asymp = hugeX * (Foundation.log(hugeX) - 1.0)
+        #expect(hugeLg.isFinite && hugeLg > 0.0)
+        #expect(Swift.abs(hugeLg - asymp) <= 1.0e-12 * Swift.abs(asymp))
     }
 }
 

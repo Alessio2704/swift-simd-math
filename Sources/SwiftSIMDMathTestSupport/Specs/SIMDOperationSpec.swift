@@ -1,3 +1,5 @@
+import Foundation
+package import SwiftSIMDMath
 public import _SIMDTesting
 
 // MARK: - Shared Domain, Codomain & Hardware Complexity Contracts
@@ -169,30 +171,6 @@ extension SIMDOperationSpecMetadata {
     }
 }
 
-/// Mathematical domain of a unary operation over finite `Double` inputs.
-public enum SIMDUnaryDomain: Sendable {
-    case allFinite
-    case positive
-    case greaterThanMinusOne
-    case unitClosed
-    case unitOpen
-    case atLeastOne
-    case nonPoleReal
-
-    public func contains(_ x: Double) -> Bool {
-        guard x.isFinite else { return false }
-        return switch self {
-        case .allFinite: true
-        case .positive: x > 0.0
-        case .greaterThanMinusOne: x > -1.0
-        case .unitClosed: x >= -1.0 && x <= 1.0
-        case .unitOpen: x > -1.0 && x < 1.0
-        case .atLeastOne: x >= 1.0
-        case .nonPoleReal: x > 0.0 || x != x.rounded(.down)
-        }
-    }
-}
-
 /// Mathematical codomain contract of an operation (accepts `NaN` for out-of-domain inputs).
 public enum SIMDCodomain: Sendable {
     case unbounded
@@ -229,21 +207,195 @@ public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
 
 // MARK: - Regime & Cold-Path Contracts
 
-/// Named runtime branch regime pairing a domain predicate (used by guard tests and divergent
-/// benchmark tables) with representative `anchors` that satisfy it and feed `criticalAnchors`.
+/// Named runtime branch regime pairing a domain predicate with a deterministic `sample` generator
+/// and optional axis-indexed `cutoffs` from which `anchors`, focus windows, audit samples, and
+/// divergent benchmark tables are automatically derived.
 public struct SIMDRegime<Input: Sendable>: Sendable {
     public let name: String
-    public let anchors: [Input]
+    public let cutoffs: [[SIMDThresholdProbe]]
+    public let sample: @Sendable (inout DeterministicSplitMix64) -> Input
     private let matcher: @Sendable (Input) -> Bool
 
-    public init(_ name: String, anchors: [Input], matches: @escaping @Sendable (Input) -> Bool) {
+    public init(
+        _ name: String,
+        cutoffs: [[SIMDThresholdProbe]] = [],
+        sample: @escaping @Sendable (inout DeterministicSplitMix64) -> Input,
+        matches: @escaping @Sendable (Input) -> Bool
+    ) {
         self.name = name
-        self.anchors = anchors
+        self.cutoffs = cutoffs
+        self.sample = sample
         self.matcher = matches
     }
 
     public func matches(_ input: Input) -> Bool {
         matcher(input)
+    }
+
+    /// Deterministically derives representative anchors from 6 seeded draws of `sample`.
+    public var anchors: [Input] {
+        var rng = DeterministicSplitMix64(seed: SIMDDomainAnchorUtilities.fnv1a64(name))
+        var derived: [Input] = []
+        derived.reserveCapacity(6)
+        for _ in 0..<6 {
+            derived.append(sample(&rng))
+        }
+        return derived
+    }
+}
+
+extension SIMDRegime where Input == Double {
+    package static func symmetricAbove(
+        _ cutoff: SIMDThreshold,
+        max: SIMDThreshold? = nil,
+        name: String
+    ) -> SIMDRegime<Double> {
+        let cut = cutoff.value
+        let maxVal = max?.value ?? Double.greatestFiniteMagnitude
+        return SIMDRegime(
+            name,
+            cutoffs: [[.symmetric(cutoff)]],
+            sample: { rng in
+                let sign: Double = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+                if maxVal <= cut { return sign * cut }
+                let logLo = Foundation.log(cut)
+                let logHi = Foundation.log(maxVal)
+                let mag = Foundation.exp(logLo + rng.nextUnitDouble() * (logHi - logLo))
+                return sign * Swift.max(cut, Swift.min(mag, maxVal))
+            },
+            matches: { Swift.abs($0) >= cut && $0.isFinite }
+        )
+    }
+
+    package static func above(
+        _ cutoff: SIMDThreshold,
+        max: SIMDThreshold? = nil,
+        name: String
+    ) -> SIMDRegime<Double> {
+        let cut = cutoff.value
+        let maxVal = max?.value ?? Double.greatestFiniteMagnitude
+        let probes: [SIMDThresholdProbe] =
+            if let max { [.oneSided(cutoff), .oneSided(max)] } else { [.oneSided(cutoff)] }
+        return SIMDRegime(
+            name,
+            cutoffs: [probes],
+            sample: { rng in
+                if maxVal <= cut { return cut }
+                let logLo = Foundation.log(Swift.max(cut, Double.leastNormalMagnitude))
+                let logHi = Foundation.log(maxVal)
+                let mag = Foundation.exp(logLo + rng.nextUnitDouble() * (logHi - logLo))
+                return Swift.max(cut, Swift.min(mag, maxVal))
+            },
+            matches: { $0 >= cut && $0.isFinite }
+        )
+    }
+
+    package static func below(
+        _ cutoff: SIMDThreshold,
+        min: SIMDThreshold? = nil,
+        closedHigh: Bool = false,
+        avoidNegativeIntegers: Bool = false,
+        name: String
+    ) -> SIMDRegime<Double> {
+        let cut = cutoff.value
+        let minVal = min?.value ?? -Double.greatestFiniteMagnitude
+        let highProbe = closedHigh ? cut : cut.nextDown
+        let effectiveMin = avoidNegativeIntegers ? Swift.max(minVal, -0x1.0p51) : minVal
+        let span = highProbe - effectiveMin
+        let probes: [SIMDThresholdProbe] =
+            if let min { [.oneSided(cutoff), .oneSided(min)] } else { [.oneSided(cutoff)] }
+        return SIMDRegime(
+            name,
+            cutoffs: [probes],
+            sample: { rng in
+                var raw: Double
+                if span > 1000.0 {
+                    let minOffset = 1.0e-6
+                    let logSpan = Foundation.log(span / minOffset)
+                    let offset = minOffset * Foundation.exp(rng.nextUnitDouble() * logSpan)
+                    raw = highProbe - offset
+                } else {
+                    raw = effectiveMin + rng.nextUnitDouble() * span
+                }
+                raw = Swift.max(effectiveMin, Swift.min(raw, highProbe))
+                if avoidNegativeIntegers, raw <= 0.0, raw == raw.rounded(.down) {
+                    let nudged = raw + 0.25
+                    raw = nudged <= highProbe ? nudged : Swift.max(effectiveMin, raw - 0.25)
+                }
+                return raw
+            },
+            matches: { closedHigh ? ($0 <= cut && $0.isFinite) : ($0 < cut && $0.isFinite) }
+        )
+    }
+
+    package static func between(
+        _ low: SIMDThreshold,
+        _ high: SIMDThreshold,
+        closedLow: Bool = true,
+        closedHigh: Bool = false,
+        name: String
+    ) -> SIMDRegime<Double> {
+        let loBound = low.value
+        let hiBound = high.value
+        let lo = closedLow ? loBound : loBound.nextUp
+        let hi = closedHigh ? hiBound : hiBound.nextDown
+        return SIMDRegime(
+            name,
+            cutoffs: [[.oneSided(low), .oneSided(high)]],
+            sample: { rng in
+                let raw = lo + rng.nextUnitDouble() * (hi - lo)
+                return Swift.max(lo, Swift.min(raw, hi))
+            },
+            matches: { value in
+                let loOk = closedLow ? value >= loBound : value > loBound
+                let hiOk = closedHigh ? value <= hiBound : value < hiBound
+                return loOk && hiOk && value.isFinite
+            }
+        )
+    }
+}
+
+extension SIMDRegime where Input == (Double, Double) {
+    package static func maxAbsBelow(_ cutoff: SIMDThreshold, name: String) -> SIMDRegime<(Double, Double)> {
+        let cut = cutoff.value
+        let expHi = cut.exponent - 1
+        let expLo = Swift.max(-1074, expHi - 250)
+        return SIMDRegime(
+            name,
+            cutoffs: [[.symmetric(cutoff)], [.symmetric(cutoff)]],
+            sample: { rng in
+                let a = rng.nextExponentDouble(minExp: expLo, maxExp: expHi, signed: true)
+                let b = rng.nextExponentDouble(minExp: expLo, maxExp: expHi, signed: true)
+                let limit = cut.nextDown
+                let ca = Swift.max(-limit, Swift.min(a, limit))
+                let cb = Swift.max(-limit, Swift.min(b, limit))
+                return (ca, cb)
+            },
+            matches: { pair in
+                pair.0.isFinite && pair.1.isFinite && Swift.max(Swift.abs(pair.0), Swift.abs(pair.1)) < cut
+            }
+        )
+    }
+
+    package static func maxAbsAtLeast(_ cutoff: SIMDThreshold, name: String) -> SIMDRegime<(Double, Double)> {
+        let cut = cutoff.value
+        let expLo = cut.exponent
+        let expHi = Swift.min(expLo + 64, 1022)
+        return SIMDRegime(
+            name,
+            cutoffs: [[.symmetric(cutoff)], [.symmetric(cutoff)]],
+            sample: { rng in
+                let a = rng.nextExponentDouble(minExp: expLo, maxExp: expHi, signed: true)
+                let b = rng.nextExponentDouble(minExp: expLo, maxExp: expHi, signed: true)
+                if Swift.max(Swift.abs(a), Swift.abs(b)) < cut {
+                    return (a < 0.0 ? -cut : cut, b)
+                }
+                return (a, b)
+            },
+            matches: { pair in
+                pair.0.isFinite && pair.1.isFinite && Swift.max(Swift.abs(pair.0), Swift.abs(pair.1)) >= cut
+            }
+        )
     }
 }
 
@@ -271,6 +423,10 @@ public enum SIMDColdPathContract<Input: Sendable>: Sendable {
     public var allFiniteRegimes: [SIMDRegime<Input>] {
         if case let .finiteRegimes(cold, fast) = self { return cold + fast }
         return []
+    }
+
+    public func derivedCutoffs(axis: Int = 0) -> [SIMDThresholdProbe] {
+        allFiniteRegimes.flatMap { axis < $0.cutoffs.count ? $0.cutoffs[axis] : [] }
     }
 }
 
@@ -302,144 +458,140 @@ public typealias DualUnaryIEEE754Spec = SIMDIEEE754Spec<Double, DualExpectedResu
 
 extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Result {
     public init(
-        extraPoles: [(Double, ExpectedIEEE754Result)] = [],
-        classExpectation: (IEEE754Class) -> ExpectedIEEE754Result
+        domain: SIMDScalarDomain,
+        expectation: (Double) -> ExpectedIEEE754Result
     ) {
-        self.classMatrixCases = IEEE754Class.allCases.map { ($0.representative, classExpectation($0)) } + extraPoles
+        let inputs = SIMDDomainAnchorUtilities.dedupeDoubles(
+            IEEE754Class.allCases.map(\.representative) + domain.ieee754ExtraProbeValues
+        )
+        self.classMatrixCases = inputs.map { ($0, expectation($0)) }
     }
 
     public init(
-        extraPoles: [(Double, ExpectedIEEE754Result)] = [],
+        domain: SIMDScalarDomain,
         maxULP: UInt64 = 0,
         oracle: (Double) -> Double
     ) {
-        self.classMatrixCases =
-            IEEE754Class.allCases.map { cls in
-                let x = cls.representative
-                return (x, ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: maxULP))
-            } + extraPoles
+        let inputs = SIMDDomainAnchorUtilities.dedupeDoubles(
+            IEEE754Class.allCases.map(\.representative) + domain.ieee754ExtraProbeValues
+        )
+        self.classMatrixCases = inputs.map { x in
+            (x, ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: maxULP))
+        }
     }
 }
 
 extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE754Result {
     public init(
-        extraPoles: [(BinaryInput, ExpectedIEEE754Result)] = [],
-        classExpectation: (IEEE754Class, IEEE754Class) -> ExpectedIEEE754Result
+        domains: (SIMDScalarDomain, SIMDScalarDomain),
+        expectation: (Double, Double) -> ExpectedIEEE754Result
     ) {
-        let count = IEEE754Class.allCases.count
+        let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
+            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754ExtraProbeValues
+        )
+        let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
+            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754ExtraProbeValues
+        )
         var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(count * count + extraPoles.count)
-        for aCls in IEEE754Class.allCases {
-            for bCls in IEEE754Class.allCases {
-                let input = BinaryInput(a: aCls.representative, b: bCls.representative)
-                matrix.append((input, classExpectation(aCls, bCls)))
+        matrix.reserveCapacity(aValues.count * bValues.count)
+        for a in aValues {
+            for b in bValues {
+                matrix.append((BinaryInput(a: a, b: b), expectation(a, b)))
             }
         }
-        matrix.append(contentsOf: extraPoles)
         self.classMatrixCases = matrix
     }
 
     public init(
-        extraPoles: [(BinaryInput, ExpectedIEEE754Result)] = [],
+        domains: (SIMDScalarDomain, SIMDScalarDomain),
         maxULP: UInt64 = 0,
         oracle: (Double, Double) -> Double
     ) {
-        let count = IEEE754Class.allCases.count
+        let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
+            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754ExtraProbeValues
+        )
+        let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
+            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754ExtraProbeValues
+        )
         var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(count * count + extraPoles.count)
-        for aCls in IEEE754Class.allCases {
-            for bCls in IEEE754Class.allCases {
-                let input = BinaryInput(a: aCls.representative, b: bCls.representative)
-                matrix.append((input, ExpectedIEEE754Result.fromOracle(oracle(input.a, input.b), maxULP: maxULP)))
+        matrix.reserveCapacity(aValues.count * bValues.count)
+        for a in aValues {
+            for b in bValues {
+                matrix.append(
+                    (BinaryInput(a: a, b: b), ExpectedIEEE754Result.fromOracle(oracle(a, b), maxULP: maxULP))
+                )
             }
         }
-        matrix.append(contentsOf: extraPoles)
         self.classMatrixCases = matrix
     }
 }
 
 extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE754Result {
     public init(
-        extraPoles: [(TernaryInput, ExpectedIEEE754Result)] = [],
-        classExpectation: (IEEE754Class, IEEE754Class, IEEE754Class) -> ExpectedIEEE754Result
+        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
+        expectation: (Double, Double, Double) -> ExpectedIEEE754Result
     ) {
-        let count = IEEE754Class.allCases.count
-        var matrix: [(TernaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(count * count * count + extraPoles.count)
-        for xCls in IEEE754Class.allCases {
-            for loCls in IEEE754Class.allCases {
-                for hiCls in IEEE754Class.allCases {
-                    let input = TernaryInput(
-                        x: xCls.representative, lower: loCls.representative, upper: hiCls.representative)
-                    matrix.append((input, classExpectation(xCls, loCls, hiCls)))
-                }
-            }
-        }
-        matrix.append(contentsOf: extraPoles)
-        self.classMatrixCases = matrix
+        let base = IEEE754Class.allCases.map(\.representative)
+        let inputs = Self.ternaryProbeInputs(base: base, domains: domains)
+        self.classMatrixCases = inputs.map { ($0, expectation($0.x, $0.lower, $0.upper)) }
     }
 
     public init(
-        extraPoles: [(TernaryInput, ExpectedIEEE754Result)] = [],
+        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
         maxULP: UInt64 = 0,
         oracle: (Double, Double, Double) -> Double
     ) {
-        let count = IEEE754Class.allCases.count
-        var matrix: [(TernaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(count * count * count + extraPoles.count)
-        for xCls in IEEE754Class.allCases {
-            for loCls in IEEE754Class.allCases {
-                for hiCls in IEEE754Class.allCases {
-                    let input = TernaryInput(
-                        x: xCls.representative, lower: loCls.representative, upper: hiCls.representative)
-                    let ref = oracle(input.x, input.lower, input.upper)
-                    matrix.append((input, ExpectedIEEE754Result.fromOracle(ref, maxULP: maxULP)))
-                }
+        let base = IEEE754Class.allCases.map(\.representative)
+        let inputs = Self.ternaryProbeInputs(base: base, domains: domains)
+        self.classMatrixCases = inputs.map { input in
+            let ref = oracle(input.x, input.lower, input.upper)
+            return (input, ExpectedIEEE754Result.fromOracle(ref, maxULP: maxULP))
+        }
+    }
+
+    private static func ternaryProbeInputs(
+        base: [Double],
+        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain)
+    ) -> [TernaryInput] {
+        var seen = Set<String>()
+        var out: [TernaryInput] = []
+        func append(_ x: Double, _ lo: Double, _ hi: Double) {
+            if seen.insert("\(x.bitPattern):\(lo.bitPattern):\(hi.bitPattern)").inserted {
+                out.append(TernaryInput(x: x, lower: lo, upper: hi))
             }
         }
-        matrix.append(contentsOf: extraPoles)
-        self.classMatrixCases = matrix
+        for x in base {
+            for lo in base {
+                for hi in base { append(x, lo, hi) }
+            }
+        }
+        for x in domains.0.ieee754ExtraProbeValues {
+            for lo in base {
+                for hi in base { append(x, lo, hi) }
+            }
+        }
+        for lo in domains.1.ieee754ExtraProbeValues {
+            for x in base {
+                for hi in base { append(x, lo, hi) }
+            }
+        }
+        for hi in domains.2.ieee754ExtraProbeValues {
+            for x in base {
+                for lo in base { append(x, lo, hi) }
+            }
+        }
+        return out
     }
 }
 
 extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult {
-    public init(
-        extraPoles: [(Double, DualExpectedResult)] = [],
-        classExpectation: (IEEE754Class) -> DualExpectedResult
-    ) {
-        self.classMatrixCases = IEEE754Class.allCases.map { ($0.representative, classExpectation($0)) } + extraPoles
-    }
-
-    public init(
-        extraPoles: [(Double, DualExpectedResult)] = [],
-        maxULP: UInt64 = 0,
-        oracle: (Double) -> DualOutput
-    ) {
-        self.classMatrixCases =
-            IEEE754Class.allCases.map { cls in
-                let x = cls.representative
-                let ref = oracle(x)
-                return (
-                    x,
-                    DualExpectedResult(
-                        first: ExpectedIEEE754Result.fromOracle(ref.first, maxULP: maxULP),
-                        second: ExpectedIEEE754Result.fromOracle(ref.second, maxULP: maxULP)
-                    )
-                )
-            } + extraPoles
-    }
-
     public init(combining first: UnaryIEEE754Spec, second: UnaryIEEE754Spec) {
-        let classCount = IEEE754Class.allCases.count
         precondition(
-            first.classMatrixCases.count >= classCount && second.classMatrixCases.count >= classCount,
-            "Combining UnaryIEEE754Spec requires at least \(classCount) class matrix cases"
+            first.classMatrixCases.count == second.classMatrixCases.count,
+            "Combining UnaryIEEE754Spec requires matching classMatrixCases counts"
         )
-        self.classMatrixCases = zip(
-            first.classMatrixCases.prefix(classCount),
-            second.classMatrixCases.prefix(classCount)
-        ).map { lhs, rhs in
-            precondition(lhs.0.bitPattern == rhs.0.bitPattern, "Combined unary specs must share IEEE754Class order")
+        self.classMatrixCases = zip(first.classMatrixCases, second.classMatrixCases).map { lhs, rhs in
+            precondition(lhs.0.bitPattern == rhs.0.bitPattern, "Combined unary specs must share probe order")
             return (lhs.0, DualExpectedResult(first: lhs.1, second: rhs.1))
         }
     }
@@ -452,15 +604,22 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
-    public let domain: SIMDUnaryDomain
+    public let domain: SIMDScalarDomain
     public let codomain: SIMDCodomain
+    public let kernelCutoffs: [SIMDThresholdProbe]
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
     public let coldPathContract: SIMDColdPathContract<Double>
-    public let boundaryAnchors: [Double]
     public let ieee754Spec: UnaryIEEE754Spec
 
+    public var allCutoffs: [SIMDThresholdProbe] {
+        kernelCutoffs + coldPathContract.derivedCutoffs()
+    }
+
     public var criticalAnchors: [Double] {
-        coldPathContract.allFiniteRegimes.flatMap(\.anchors) + boundaryAnchors
+        let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
+        return SIMDDomainAnchorUtilities.dedupeDoubles(
+            domain.derivedBoundaryAnchors + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
+        )
     }
 
     public init(
@@ -468,11 +627,11 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
-        domain: SIMDUnaryDomain,
+        domain: SIMDScalarDomain,
         codomain: SIMDCodomain,
+        kernelCutoffs: [SIMDThresholdProbe] = [],
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
         coldPathContract: SIMDColdPathContract<Double>,
-        boundaryAnchors: [Double] = [],
         ieee754Spec: UnaryIEEE754Spec
     ) {
         self.maxULP = maxULP
@@ -481,9 +640,9 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
         self.performanceBaselineFamily = performanceBaselineFamily
         self.domain = domain
         self.codomain = codomain
+        self.kernelCutoffs = kernelCutoffs
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
         self.coldPathContract = coldPathContract
-        self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
     }
 
@@ -510,13 +669,30 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
+    public let domains: (SIMDScalarDomain, SIMDScalarDomain)
     public let codomain: SIMDCodomain
+    public let kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe])
     public let coldPathContract: SIMDColdPathContract<(Double, Double)>
-    public let boundaryAnchors: [(Double, Double)]
     public let ieee754Spec: BinaryIEEE754Spec
 
+    public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) {
+        (
+            kernelCutoffs.0 + coldPathContract.derivedCutoffs(axis: 0),
+            kernelCutoffs.1 + coldPathContract.derivedCutoffs(axis: 1)
+        )
+    }
+
     public var criticalAnchors: [(Double, Double)] {
-        coldPathContract.allFiniteRegimes.flatMap(\.anchors) + boundaryAnchors
+        let repA = domains.0.defaultRepresentative
+        let repB = domains.1.defaultRepresentative
+        let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
+            domains.0.derivedBoundaryAnchors + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
+        )
+        let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
+            domains.1.derivedBoundaryAnchors + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
+        )
+        let derived = aValues.map { ($0, repB) } + bValues.map { (repA, $0) }
+        return SIMDDomainAnchorUtilities.dedupePairs(derived + coldPathContract.allFiniteRegimes.flatMap(\.anchors))
     }
 
     public init(
@@ -524,18 +700,20 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
+        domains: (SIMDScalarDomain, SIMDScalarDomain),
         codomain: SIMDCodomain,
+        kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], []),
         coldPathContract: SIMDColdPathContract<(Double, Double)>,
-        boundaryAnchors: [(Double, Double)] = [],
         ieee754Spec: BinaryIEEE754Spec
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
         self.qualityBaseline = qualityBaseline
         self.performanceBaselineFamily = performanceBaselineFamily
+        self.domains = domains
         self.codomain = codomain
+        self.kernelCutoffs = kernelCutoffs
         self.coldPathContract = coldPathContract
-        self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
     }
 
@@ -550,13 +728,38 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
+    public let domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain)
     public let codomain: SIMDCodomain
+    public let kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe])
     public let coldPathContract: SIMDColdPathContract<(Double, Double, Double)>
-    public let boundaryAnchors: [(Double, Double, Double)]
     public let ieee754Spec: TernaryIEEE754Spec
 
+    public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) {
+        (
+            kernelCutoffs.0 + coldPathContract.derivedCutoffs(axis: 0),
+            kernelCutoffs.1 + coldPathContract.derivedCutoffs(axis: 1),
+            kernelCutoffs.2 + coldPathContract.derivedCutoffs(axis: 2)
+        )
+    }
+
     public var criticalAnchors: [(Double, Double, Double)] {
-        coldPathContract.allFiniteRegimes.flatMap(\.anchors) + boundaryAnchors
+        let rep0 = domains.0.defaultRepresentative
+        let rep1 = domains.1.defaultRepresentative
+        let rep2 = domains.2.defaultRepresentative
+        let v0 = SIMDDomainAnchorUtilities.dedupeDoubles(
+            domains.0.derivedBoundaryAnchors + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
+        )
+        let v1 = SIMDDomainAnchorUtilities.dedupeDoubles(
+            domains.1.derivedBoundaryAnchors + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
+        )
+        let v2 = SIMDDomainAnchorUtilities.dedupeDoubles(
+            domains.2.derivedBoundaryAnchors + allCutoffs.2.flatMap(\.probes).filter { domains.2.contains($0) }
+        )
+        let derived =
+            v0.map { ($0, rep1, rep2) }
+            + v1.map { (rep0, $0, rep2) }
+            + v2.map { (rep0, rep1, $0) }
+        return SIMDDomainAnchorUtilities.dedupeTriplets(derived + coldPathContract.allFiniteRegimes.flatMap(\.anchors))
     }
 
     public init(
@@ -564,18 +767,20 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .hardwareIntrinsic,
+        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
         codomain: SIMDCodomain,
+        kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], [], []),
         coldPathContract: SIMDColdPathContract<(Double, Double, Double)>,
-        boundaryAnchors: [(Double, Double, Double)] = [],
         ieee754Spec: TernaryIEEE754Spec
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
         self.qualityBaseline = qualityBaseline
         self.performanceBaselineFamily = performanceBaselineFamily
+        self.domains = domains
         self.codomain = codomain
+        self.kernelCutoffs = kernelCutoffs
         self.coldPathContract = coldPathContract
-        self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
     }
 
@@ -590,14 +795,21 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
-    public let domain: SIMDUnaryDomain
+    public let domain: SIMDScalarDomain
     public let codomain: (first: SIMDCodomain, second: SIMDCodomain)
+    public let kernelCutoffs: [SIMDThresholdProbe]
     public let coldPathContract: SIMDColdPathContract<Double>
-    public let boundaryAnchors: [Double]
     public let ieee754Spec: DualUnaryIEEE754Spec
 
+    public var allCutoffs: [SIMDThresholdProbe] {
+        kernelCutoffs + coldPathContract.derivedCutoffs()
+    }
+
     public var criticalAnchors: [Double] {
-        coldPathContract.allFiniteRegimes.flatMap(\.anchors) + boundaryAnchors
+        let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
+        return SIMDDomainAnchorUtilities.dedupeDoubles(
+            domain.derivedBoundaryAnchors + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
+        )
     }
 
     public init(
@@ -605,10 +817,10 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
-        domain: SIMDUnaryDomain,
+        domain: SIMDScalarDomain,
         codomain: (first: SIMDCodomain, second: SIMDCodomain),
+        kernelCutoffs: [SIMDThresholdProbe] = [],
         coldPathContract: SIMDColdPathContract<Double>,
-        boundaryAnchors: [Double] = [],
         ieee754Spec: DualUnaryIEEE754Spec
     ) {
         self.maxULP = maxULP
@@ -617,8 +829,8 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
         self.performanceBaselineFamily = performanceBaselineFamily
         self.domain = domain
         self.codomain = codomain
+        self.kernelCutoffs = kernelCutoffs
         self.coldPathContract = coldPathContract
-        self.boundaryAnchors = boundaryAnchors
         self.ieee754Spec = ieee754Spec
     }
 
@@ -628,39 +840,4 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
             && SIMDIEEE754.matchesReference(
                 actual.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
     }
-}
-
-// MARK: - Shared Pre-Partitioned Trig & Pi-Trig Spec Anchors
-
-enum SIMDSharedSpecAnchors {
-    static let trigFastAnchors: [Double] = [
-        -0x1.0p27.nextDown, -524_288.0.nextUp, -524_288.0, -524_288.0.nextDown,
-        -Double.pi * 2.0, -Double.pi, -Double.pi * 0.5, -Double.pi * 0.25,
-        -Double.leastNonzeroMagnitude, -0.0, 0.0, Double.leastNonzeroMagnitude,
-        Double.pi * 0.25, Double.pi * 0.5, Double.pi, Double.pi * 2.0,
-        524_288.0.nextDown, 524_288.0, 524_288.0.nextUp,
-        Double(bitPattern: 0x4164_5525_B1B6_F85C), 0x1.0p27.nextDown
-    ]
-
-    static let trigPayneHanekAnchors: [Double] = [
-        -Double.greatestFiniteMagnitude, -1.0e200, -1.0e100, -1.0e22,
-        -Double(sign: .plus, exponent: 797, significand: 6_381_956_970_095_103.0),
-        -0x1.0p27.nextUp, -0x1.0p27, 0x1.0p27, 0x1.0p27.nextUp,
-        7.43570781478630000e+13, 2.14112296674652000e+14,
-        5.92078722874239300e+15, 6.13489952541704500e+15,
-        Double(bitPattern: 0x43CE_3957_08F0_5C22),
-        Double(bitPattern: 0x4679_397E_307C_D3AA),
-        Double(sign: .plus, exponent: 797, significand: 6_381_956_970_095_103.0),
-        Double(bitPattern: 0x7506_AC5B_262C_A1FF),
-        Double(bitPattern: 0x7FE9_21FB_5444_2D18),
-        1.0e22, 1.0e100, 1.0e200, 1.0e300, Double.greatestFiniteMagnitude
-    ]
-
-    static let piTrigAnchors: [Double] = [
-        -Double.greatestFiniteMagnitude, -0x1.0p53, -0x1.0p52 - 1.0, -0x1.0p52, -0x1.0p52 + 0.5,
-        -2.5, -1.5, -1.0, -0.5, -0.25, -Double.leastNonzeroMagnitude, -0.0, 0.0,
-        Double.leastNonzeroMagnitude, 0.25, 0.5, 1.0, 1.5, 2.5,
-        0x1.0p50.nextDown, 0x1.0p50, 0x1.0p52 - 0.5, 0x1.0p52, 0x1.0p52 + 1.0,
-        0x1.0p53, Double.greatestFiniteMagnitude
-    ]
 }

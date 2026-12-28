@@ -2,434 +2,582 @@ import Foundation
 package import SwiftSIMDMathTestSupport
 import _SIMDTesting
 
-/// L1-resident 256-vector input tables for `SIMDBench`.
+/// Auto-generated, L1-resident 256-vector input tables for `SIMDBench`.
 ///
-/// - `*Seed`: single starting `SIMD8<Double>` vectors expanded by `coherentTable(from:)` with `+ idx * 1e-9`
-///   perturbations for `.coherent` fast-path sweeps.
-/// - `*Table`: pre-built 256-vector arrays generated via `DeterministicSplitMix64` where each lane independently
-///   samples multiple numerical regimes (including every finite cold path) for `.divergent` mixed-path benchmarks.
+/// Every table is derived directly from each operation's `SIMDScalarDomain` and `SIMDColdPathContract`
+/// with startup output-safety filtering (`isFinite && |out| <= 1e280`) — zero hand-written per-operation
+/// seeds, tables, or `benchSafeRange` magic numbers.
+///
+/// - Coherent tables draw strictly from `fast` regimes (or domain-safe interior), avoiding all cold paths.
+/// - Divergent tables schedule every ordered regime pair `(R_i, R_j)` in lanes `(0, 1)` (guaranteeing
+///   `SIMD2`, `SIMD4`, and `SIMD8` all hit every fast×cold and cold×cold mix), then rotate all regimes
+///   across all 8 lanes for the remainder of the 256-vector table.
 package enum SIMDBenchInputTables {
     private static let tableCount = 256
+    private static let maxAccumulatorSafeMagnitude = 1.0e280
+    private static let piTrigBenchMaxAbs = 0x1.0p50
+    private static let invHypBenchMaxAbs = 1.0e100
+    private static let maxFilterAttempts = 256
     static let tableMask = 255
 
-    // MARK: - Coherent Mode Starting Vectors (*Seed)
+    // MARK: - Cached Operation Tables (Zero Generation Overhead During Timing)
 
-    private static let boundedSignedSeed = SIMD8<Double>(-8.5, -3.2, -0.7, 0.1, 0.9, 2.4, 5.1, 11.3)
-    private static let positiveRealSeed = SIMD8<Double>(0.01, 0.3, 0.9, 1.3, 1.7, 4.2, 18.5, 250.0)
-    private static let trigPoleSafeSeed = SIMD8<Double>(-3.0, -1.2, -0.3, 0.4, 1.1, 2.3, 3.8, 5.5)
-    private static let unitIntervalSeed = SIMD8<Double>(0.05, 0.18, 0.31, 0.44, 0.57, 0.69, 0.82, 0.94)
-    private static let powBaseSeed = SIMD8<Double>(0.25, 0.7, 1.3, 2.1, 3.5, 5.0, 8.2, 14.0)
-    private static let powExpSeed = SIMD8<Double>(-2.3, -0.5, 0.25, 0.5, 1.5, 2.0, 2.5, 3.0)
-    private static let binaryRhsSeed = SIMD8<Double>(-4.0, 1.0, -1.0, 0.5, -0.5, 3.0, -2.0, 8.0)
-    private static let openUnitSignedSeed = SIMD8<Double>(-0.92, -0.63, -0.31, -0.08, 0.12, 0.37, 0.68, 0.91)
-    private static let aboveOneSeed = SIMD8<Double>(1.05, 1.3, 1.8, 2.7, 4.5, 9.2, 24.0, 110.0)
-    private static let erfSeed = SIMD8<Double>(-2.6, -1.3, -0.5, -0.1, 0.2, 0.6, 1.4, 2.9)
-    private static let gammaPoleSafeSeed = SIMD8<Double>(0.7, 1.2, 1.8, 2.6, 3.9, 5.4, 7.2, 12.5)
-    private static let rangeLoSeed = SIMD8<Double>(repeating: -3.0)
-    private static let rangeHiSeed = SIMD8<Double>(repeating: 4.0)
+    private static let coherentUnaryCache: [SIMDUnaryOperation: [SIMD8<Double>]] = Dictionary(
+        uniqueKeysWithValues: SIMDUnaryOperation.allCases.map { op in
+            (op, Self.buildCoherentUnary(op))
+        }
+    )
 
-    private static func nextSign(_ rng: inout DeterministicSplitMix64) -> Double {
-        (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
-    }
+    private static let divergentUnaryCache: [SIMDUnaryOperation: [SIMD8<Double>]] = Dictionary(
+        uniqueKeysWithValues: SIMDUnaryOperation.allCases.map { op in
+            (op, Self.buildDivergentUnary(op))
+        }
+    )
 
-    private static func nextUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
-        lo + (hi - lo) * rng.nextUnitDouble()
-    }
-
-    private static func nextSigned(_ rng: inout DeterministicSplitMix64, _ mag: Double) -> Double {
-        Self.nextSign(&rng) * Self.nextUniform(&rng, 0.0, mag)
-    }
-
-    private static func nextLogUniform(_ rng: inout DeterministicSplitMix64, _ lo: Double, _ hi: Double) -> Double {
-        Foundation.exp(Self.nextUniform(&rng, Foundation.log(lo), Foundation.log(hi)))
-    }
-
-    private static func nextSubnormal(_ rng: inout DeterministicSplitMix64) -> Double {
-        rng.nextFiniteDouble(exponent: -1023 - Int(rng.nextUInt64() % 50))
-    }
-
-    private static func buildDivergentTable(
-        _ rngSeed: UInt64,
-        laneGen: (inout DeterministicSplitMix64, Int) -> Double
-    ) -> [SIMD8<Double>] {
-        var rng = DeterministicSplitMix64(seed: rngSeed)
-        var table: [SIMD8<Double>] = []
-        table.reserveCapacity(tableCount)
-        for idx in 0..<tableCount {
-            var v = SIMD8<Double>.zero
-            for lane in 0..<8 {
-                v[lane] = laneGen(&rng, idx &* 8 &+ lane)
+    private static let coherentBinaryCache: [SIMDBinaryOperation: (a: [SIMD8<Double>], b: [SIMD8<Double>])] =
+        Dictionary(
+            uniqueKeysWithValues: SIMDBinaryOperation.allCases.map { op in
+                (op, Self.buildCoherentBinary(op))
             }
-            table.append(v)
-        }
-        return table
-    }
+        )
 
-    // MARK: - Coherent Table Builder
-
-    private static func coherentTable(from initV: SIMD8<Double>) -> [SIMD8<Double>] {
-        var table: [SIMD8<Double>] = []
-        table.reserveCapacity(tableCount)
-        for idx in 0..<tableCount {
-            table.append(initV + SIMD8<Double>(repeating: Double(idx) * 1.0e-9))
-        }
-        return table
-    }
-}
-
-// MARK: - Divergent Mode 256-Vector Tables (*Table)
-
-extension SIMDBenchInputTables {
-    private static let boundedSignedTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1111_2222_3333_4444) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 25.0)
-        default: Self.nextSigned(&rng, 100.0)
-        }
-    }
-
-    private static let expColdTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1212_2323_3434_4545) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 25.0)
-        default: Self.nextUniform(&rng, -745.0, -708.0)
-        }
-    }
-
-    private static let exp2Table: [SIMD8<Double>] = Self.buildDivergentTable(0x1313_2424_3535_4646) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 25.0)
-        default: Self.nextUniform(&rng, -1074.0, -1022.0)
-        }
-    }
-
-    private static let exp10Table: [SIMD8<Double>] = Self.buildDivergentTable(0x1414_2525_3636_4747) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 25.0)
-        default: Self.nextUniform(&rng, -323.0, -307.0)
-        }
-    }
-
-    private static let tanhTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1515_2626_3737_4848) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 25.0)
-        default: Self.nextSign(&rng) * Self.nextUniform(&rng, 352.0, 1000.0)
-        }
-    }
-
-    private static let asinhTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1616_2727_3838_4949) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 100.0)
-        default: Self.nextSign(&rng) * Self.nextLogUniform(&rng, 3.0e8, 1.0e12)
-        }
-    }
-
-    private static let cbrtTable: [SIMD8<Double>] = Self.buildDivergentTable(0x1717_2828_3939_4A4A) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.25)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSigned(&rng, 100.0)
-        default: Self.nextSign(&rng) * Self.nextSubnormal(&rng)
-        }
-    }
-
-    private static let positiveRealTable: [SIMD8<Double>] = Self.buildDivergentTable(0x2222_3333_4444_5555) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextUniform(&rng, 0.5, 2.0)
-        case 1: Self.nextLogUniform(&rng, 1.0e-6, 1.0e6)
-        case 2: Self.nextLogUniform(&rng, 1.0e-100, 1.0e100)
-        default: Self.nextSubnormal(&rng)
-        }
-    }
-
-    private static let openUnitSignedTable: [SIMD8<Double>] = Self.buildDivergentTable(
-        0x3333_4444_5555_6666
-    ) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 1.0e-4)
-        case 1: Self.nextSigned(&rng, 0.25)
-        case 2: Self.nextSigned(&rng, 0.85)
-        default: Self.nextSign(&rng) * Self.nextUniform(&rng, 0.85, 0.9999)
-        }
-    }
-
-    private static let trigPoleSafeTable: [SIMD8<Double>] = Self.buildDivergentTable(0x4444_5555_6666_7777) { rng, _ in
-        let raw: Double =
-            switch rng.nextUInt64() & 3 {
-            case 0: Self.nextSigned(&rng, 0.78)
-            case 1: Self.nextSigned(&rng, 10.0)
-            case 2: Self.nextSigned(&rng, 1.0e4)
-            default: Self.nextSign(&rng) * Self.nextLogUniform(&rng, 1.35e8, 2.0e9)
+    private static let divergentBinaryCache: [SIMDBinaryOperation: (a: [SIMD8<Double>], b: [SIMD8<Double>])] =
+        Dictionary(
+            uniqueKeysWithValues: SIMDBinaryOperation.allCases.map { op in
+                (op, Self.buildDivergentBinary(op))
             }
-        let kPi = (raw / (.pi * 0.5)).rounded()
-        let distPiHalf =
-            Swift.abs(kPi).truncatingRemainder(dividingBy: 2.0) == 1.0
-            ? Swift.abs(raw - kPi * (.pi * 0.5)) : 1.0
-        return distPiHalf < 0.05 ? raw + 0.13 : raw
-    }
+        )
 
-    private static let piTrigPoleSafeTable: [SIMD8<Double>] = Self.buildDivergentTable(
-        0x4545_5656_6767_7878
-    ) { rng, _ in
-        let bucket = rng.nextUInt64() & 3
-        if bucket == 3 {
-            // Use [2^53, 2^55] where every representable Binary64 value is an even integer:
-            // SLEEF's cospi_u05/sincospi_u05 assumes |x| >= 2^52 is even (+1), which is wrong on
-            // odd integers in [2^52, 2^53). Odd integers in [2^52, 2^53) are still MPFR-tested.
-            return Self.nextSign(&rng) * Self.nextUniform(&rng, 0x1.0p53, 0x1.0p55).rounded(.down)
-        }
-        let raw: Double =
-            switch bucket {
-            case 0: Self.nextSigned(&rng, 0.78)
-            case 1: Self.nextSigned(&rng, 10.0)
-            default: Self.nextSigned(&rng, 1.0e4)
+    private static let coherentTernaryCache:
+        [SIMDTernaryOperation: (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>])] = Dictionary(
+            uniqueKeysWithValues: SIMDTernaryOperation.allCases.map { op in
+                (op, Self.buildCoherentTernary(op))
             }
-        let distHalf = Swift.abs(raw - (raw - 0.5).rounded() - 0.5)
-        return distHalf < 0.05 ? raw + 0.13 : raw
-    }
+        )
 
-    private static let aboveOneTable: [SIMD8<Double>] = Self.buildDivergentTable(0x5555_6666_7777_8888) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextUniform(&rng, 1.0001, 1.5)
-        case 1: Self.nextUniform(&rng, 1.5, 10.0)
-        case 2: Self.nextLogUniform(&rng, 10.0, 1.0e4)
-        default: Self.nextLogUniform(&rng, 1.0e4, 1.0e10)
-        }
-    }
-
-    private static let erfTable: [SIMD8<Double>] = Self.buildDivergentTable(0x6666_7777_8888_9999) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: Self.nextSigned(&rng, 0.85)
-        case 1: Self.nextSigned(&rng, 4.0)
-        case 2: Self.nextSign(&rng) * Self.nextUniform(&rng, 4.0, 12.0)
-        default: Self.nextUniform(&rng, 12.0, 26.8)
-        }
-    }
-
-    private static let gammaPoleSafeTable: [SIMD8<Double>] = Self.buildDivergentTable(0x7777_8888_9999_AAAA) { rng, _ in
-        switch rng.nextUInt64() % 5 {
-        case 0:
-            let k = Double((rng.nextUInt64() % 4) + 1)
-            return -(k - Self.nextUniform(&rng, 0.12, 0.88))
-
-        case 1: return Self.nextUniform(&rng, 0.15, 1.0)
-        case 2: return Self.nextUniform(&rng, 1.0, 3.0)
-        case 3: return Self.nextUniform(&rng, 3.0, 12.0)
-        default: return Self.nextUniform(&rng, 12.0, 100.0)
-        }
-    }
-
-    private static let powBaseTable: [SIMD8<Double>] = Self.buildDivergentTable(0x8888_9999_AAAA_BBBB) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: return Self.nextUniform(&rng, 0.05, 0.95)
-        case 1: return Self.nextUniform(&rng, 0.95, 1.05)
-        case 2: return Self.nextUniform(&rng, 1.05, 50.0)
-
-        default:
-            if (rng.nextUInt64() & 1) == 0 {
-                return Self.nextUniform(&rng, -50.0, -0.05)
+    private static let divergentTernaryCache:
+        [SIMDTernaryOperation: (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>])] = Dictionary(
+            uniqueKeysWithValues: SIMDTernaryOperation.allCases.map { op in
+                (op, Self.buildDivergentTernary(op))
             }
-            return Self.nextSubnormal(&rng)
+        )
+
+    private static let coherentDualUnaryCache: [SIMDDualUnaryOperation: [SIMD8<Double>]] = Dictionary(
+        uniqueKeysWithValues: SIMDDualUnaryOperation.allCases.map { op in
+            (op, Self.buildCoherentDualUnary(op))
         }
-    }
+    )
 
-    private static let powExpTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9999_AAAA_BBBB_CCCC) { rng, i in
-        let base = powBaseTable[i >> 3][i & 7]
-        if base < 0.0 {
-            let k = Int(rng.nextUInt64() % 8) - 4
-            return Double(k == 0 ? 1 : k)
+    private static let divergentDualUnaryCache: [SIMDDualUnaryOperation: [SIMD8<Double>]] = Dictionary(
+        uniqueKeysWithValues: SIMDDualUnaryOperation.allCases.map { op in
+            (op, Self.buildDivergentDualUnary(op))
         }
-        if base < Double.leastNormalMagnitude {
-            return Self.nextUniform(&rng, 0.1, 0.5)
-        }
-        if base < 0.5, (rng.nextUInt64() & 3) == 0 {
-            return 1040.0 / (-Foundation.log2(base))
-        }
-        return Self.nextSigned(&rng, 8.0)
-    }
+    )
 
-    private static let atan2YTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9A9A_ABAB_BCBC_CDCD) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: return Self.nextSigned(&rng, 0.78)
-        case 1: return Self.nextSigned(&rng, 10.0)
-        case 2: return Self.nextSigned(&rng, 1.0e4)
-
-        default:
-            let mag = (rng.nextUInt64() & 1) == 0 ? Self.nextSubnormal(&rng) : Self.nextUniform(&rng, 5.0e307, 1.0e308)
-            return Self.nextSign(&rng) * mag
-        }
-    }
-
-    private static let hypotXTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9B9B_ACAC_BDBD_CECE) { rng, _ in
-        switch rng.nextUInt64() & 3 {
-        case 0: return Self.nextSigned(&rng, 0.25)
-        case 1: return Self.nextSigned(&rng, 10.0)
-        case 2: return Self.nextSigned(&rng, 100.0)
-
-        default:
-            let mag =
-                (rng.nextUInt64() & 1) == 0
-                ? Self.nextLogUniform(&rng, 1.0e-220, 1.0e-150) : Self.nextLogUniform(&rng, 1.0e155, 1.0e170)
-            return Self.nextSign(&rng) * mag
-        }
-    }
-
-    private static let hypotYTable: [SIMD8<Double>] = Self.buildDivergentTable(0x9C9C_ADAD_BEBE_CFCF) { rng, i in
-        let ax = Swift.abs(hypotXTable[i >> 3][i & 7])
-        if ax < 0x1.0p-450 {
-            return Self.nextSign(&rng) * Self.nextLogUniform(&rng, 1.0e-220, 1.0e-150)
-        }
-        if ax >= 0x1.0p500 {
-            return Self.nextSign(&rng) * Self.nextLogUniform(&rng, 1.0e155, 1.0e170)
-        }
-        return Self.nextSigned(&rng, 50.0)
-    }
-
-    private static let binaryRhsTable: [SIMD8<Double>] = Self.buildDivergentTable(0xAAAA_BBBB_CCCC_DDDD) { rng, _ in
-        Self.nextSigned(&rng, 50.0)
-    }
-
-    private static let rangeLoTable: [SIMD8<Double>] = Self.buildDivergentTable(0xBBBB_CCCC_DDDD_EEEE) { rng, _ in
-        Self.nextUniform(&rng, -10.0, 0.0)
-    }
-
-    private static let rangeHiTable: [SIMD8<Double>] = Self.buildDivergentTable(0xCCCC_DDDD_EEEE_FFFF) { rng, i in
-        rangeLoTable[i >> 3][i & 7] + Self.nextUniform(&rng, 1.0, 20.0)
-    }
-
-    private static let unitIntervalTable: [SIMD8<Double>] = Self.buildDivergentTable(0xDDDD_EEEE_FFFF_0000) { rng, _ in
-        rng.nextUnitDouble()
-    }
-}
-
-// MARK: - Operation Table Lookups
-
-extension SIMDBenchInputTables {
-    package static func divergentUnaryTable(for op: SIMDUnaryOperation) -> [SIMD8<Double>] {
-        switch op {
-        case .exp, .expm1: Self.expColdTable
-        case .exp2: Self.exp2Table
-        case .exp10: Self.exp10Table
-        case .log, .log2, .log10, .rsqrt: Self.positiveRealTable
-        case .log1p, .asin, .acos, .atanh: Self.openUnitSignedTable
-        case .sin, .cos, .tan: Self.trigPoleSafeTable
-        case .sinpi, .cospi, .tanpi: Self.piTrigPoleSafeTable
-        case .atan, .abs, .sign, .fract, .sinh, .cosh: Self.boundedSignedTable
-        case .cbrt: Self.cbrtTable
-        case .tanh: Self.tanhTable
-        case .asinh: Self.asinhTable
-        case .acosh: Self.aboveOneTable
-        case .erf, .erfc: Self.erfTable
-        case .tgamma, .lgamma: Self.gammaPoleSafeTable
-        }
-    }
-
-    package static func divergentBinaryTables(for op: SIMDBinaryOperation) -> (a: [SIMD8<Double>], b: [SIMD8<Double>]) {
-        switch op {
-        case .pow: (Self.powBaseTable, Self.powExpTable)
-        case .atan2: (Self.atan2YTable, Self.binaryRhsTable)
-        case .hypot: (Self.hypotXTable, Self.hypotYTable)
-
-        case .min, .max, .step:
-            (Self.boundedSignedTable, Self.binaryRhsTable)
-        }
-    }
-
-    package static func divergentTernaryTables(
-        for op: SIMDTernaryOperation
-    ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
-        switch op {
-        case .clamp, .smoothstep:
-            (
-                Self.boundedSignedTable,
-                Self.rangeLoTable,
-                Self.rangeHiTable
-            )
-
-        case .mix:
-            (
-                Self.boundedSignedTable,
-                Self.binaryRhsTable,
-                Self.unitIntervalTable
-            )
-        }
-    }
-
-    package static func divergentDualUnaryTable(for op: SIMDDualUnaryOperation) -> [SIMD8<Double>] {
-        switch op {
-        case .sincos: Self.trigPoleSafeTable
-        case .sincospi: Self.piTrigPoleSafeTable
-        }
-    }
+    // MARK: - Public Lookups
 
     package static func coherentUnaryTable(for op: SIMDUnaryOperation) -> [SIMD8<Double>] {
-        let seed: SIMD8<Double> =
-            switch op {
-            case .exp, .exp2, .exp10, .expm1, .atan, .abs, .cbrt, .sign, .fract, .sinh, .cosh, .tanh, .asinh:
-                Self.boundedSignedSeed
+        guard let table = Self.coherentUnaryCache[op] else { return Self.buildCoherentUnary(op) }
+        return table
+    }
 
-            case .log, .log2, .log10, .rsqrt: Self.positiveRealSeed
-            case .log1p, .asin, .acos, .atanh: Self.openUnitSignedSeed
-            case .sin, .cos, .tan, .sinpi, .cospi, .tanpi: Self.trigPoleSafeSeed
-            case .acosh: Self.aboveOneSeed
-            case .erf, .erfc: Self.erfSeed
-            case .tgamma, .lgamma: Self.gammaPoleSafeSeed
-            }
-        return Self.coherentTable(from: seed)
+    package static func divergentUnaryTable(for op: SIMDUnaryOperation) -> [SIMD8<Double>] {
+        guard let table = Self.divergentUnaryCache[op] else { return Self.buildDivergentUnary(op) }
+        return table
     }
 
     package static func coherentBinaryTables(for op: SIMDBinaryOperation) -> (a: [SIMD8<Double>], b: [SIMD8<Double>]) {
-        let (seedA, seedB): (SIMD8<Double>, SIMD8<Double>) =
-            switch op {
-            case .pow: (Self.powBaseSeed, Self.powExpSeed)
-            case .atan2: (Self.trigPoleSafeSeed, Self.binaryRhsSeed)
+        guard let tables = Self.coherentBinaryCache[op] else { return Self.buildCoherentBinary(op) }
+        return tables
+    }
 
-            case .hypot, .min, .max, .step:
-                (Self.boundedSignedSeed, Self.binaryRhsSeed)
-            }
-        return (Self.coherentTable(from: seedA), Self.coherentTable(from: seedB))
+    package static func divergentBinaryTables(for op: SIMDBinaryOperation) -> (a: [SIMD8<Double>], b: [SIMD8<Double>]) {
+        guard let tables = Self.divergentBinaryCache[op] else { return Self.buildDivergentBinary(op) }
+        return tables
     }
 
     package static func coherentTernaryTables(
         for op: SIMDTernaryOperation
     ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
-        let (seedA, seedB, seedC): (SIMD8<Double>, SIMD8<Double>, SIMD8<Double>) =
-            switch op {
-            case .clamp, .smoothstep:
-                (
-                    Self.boundedSignedSeed,
-                    Self.rangeLoSeed,
-                    Self.rangeHiSeed
-                )
+        guard let tables = Self.coherentTernaryCache[op] else { return Self.buildCoherentTernary(op) }
+        return tables
+    }
 
-            case .mix:
-                (
-                    Self.boundedSignedSeed,
-                    Self.binaryRhsSeed,
-                    Self.unitIntervalSeed
-                )
-            }
-        return (
-            Self.coherentTable(from: seedA),
-            Self.coherentTable(from: seedB),
-            Self.coherentTable(from: seedC)
-        )
+    package static func divergentTernaryTables(
+        for op: SIMDTernaryOperation
+    ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
+        guard let tables = Self.divergentTernaryCache[op] else { return Self.buildDivergentTernary(op) }
+        return tables
     }
 
     package static func coherentDualUnaryTable(for op: SIMDDualUnaryOperation) -> [SIMD8<Double>] {
-        switch op {
-        case .sincos, .sincospi:
-            Self.coherentTable(from: Self.trigPoleSafeSeed)
+        guard let table = Self.coherentDualUnaryCache[op] else { return Self.buildCoherentDualUnary(op) }
+        return table
+    }
+
+    package static func divergentDualUnaryTable(for op: SIMDDualUnaryOperation) -> [SIMD8<Double>] {
+        guard let table = Self.divergentDualUnaryCache[op] else { return Self.buildDivergentDualUnary(op) }
+        return table
+    }
+}
+
+// MARK: - Generic Exhaustive-Pair & Coherent Generators
+
+extension SIMDBenchInputTables {
+    private static func seed(for name: String, salt: UInt64) -> UInt64 {
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325 ^ salt
+        for byte in name.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x0100_0000_01B3
         }
+        return hash
+    }
+
+    private static func avoidTrigPole(_ x: Double, isTan: Bool, isTanPi: Bool) -> Double {
+        if isTan {
+            let kPi = (x / (Double.pi * 0.5)).rounded()
+            let dist =
+                Swift.abs(kPi).truncatingRemainder(dividingBy: 2.0) == 1.0
+                ? Swift.abs(x - kPi * (Double.pi * 0.5)) : 1.0
+            return dist < 0.05 ? x + 0.13 : x
+        }
+        if isTanPi {
+            let distHalf = Swift.abs(x - (x - 0.5).rounded() - 0.5)
+            return distHalf < 0.05 ? x + 0.13 : x
+        }
+        return x
+    }
+
+    private static func isSafeOutput(_ y: Double) -> Bool {
+        y.isFinite && Swift.abs(y) <= Self.maxAccumulatorSafeMagnitude
+    }
+
+    private static func sampleSafe<Input>(
+        _ draw: (inout DeterministicSplitMix64) -> Input,
+        isValid: (Input) -> Bool,
+        rng: inout DeterministicSplitMix64
+    ) -> Input {
+        var last = draw(&rng)
+        if isValid(last) { return last }
+        for _ in 0..<Self.maxFilterAttempts {
+            let candidate = draw(&rng)
+            if isValid(candidate) { return candidate }
+            last = candidate
+        }
+        return last
+    }
+
+    private static func wrapSafe<Input>(
+        _ draw: @escaping (inout DeterministicSplitMix64) -> Input,
+        isValid: @escaping (Input) -> Bool
+    ) -> (inout DeterministicSplitMix64) -> Input {
+        { rng in Self.sampleSafe(draw, isValid: isValid, rng: &rng) }
+    }
+
+    private static func sampleFastAvoidingCold<Input>(
+        contract: SIMDColdPathContract<Input>,
+        isValid: (Input) -> Bool,
+        fallback: (Int, inout DeterministicSplitMix64) -> Input,
+        lane: Int,
+        rng: inout DeterministicSplitMix64
+    ) -> Input {
+        let cold = contract.coldRegimes
+        var last = fallback(lane, &rng)
+        for _ in 0..<Self.maxFilterAttempts {
+            let candidate = fallback(lane, &rng)
+            if !cold.contains(where: { $0.matches(candidate) }), isValid(candidate) {
+                return candidate
+            }
+            last = candidate
+        }
+        return last
+    }
+
+    private static func buildPairScheduledVectors<Input>(
+        samplers: [(inout DeterministicSplitMix64) -> Input],
+        rng: inout DeterministicSplitMix64,
+        pack: ([Input]) -> Void
+    ) {
+        let count = samplers.count
+        var generated = 0
+        for i in 0..<count where generated < Self.tableCount {
+            for j in 0..<count where generated < Self.tableCount {
+                var row: [Input] = []
+                row.reserveCapacity(8)
+                row.append(samplers[i](&rng))
+                row.append(samplers[j](&rng))
+                for lane in 2..<8 {
+                    row.append(samplers[(i + j + lane) % count](&rng))
+                }
+                pack(row)
+                generated += 1
+            }
+        }
+        while generated < Self.tableCount {
+            var row: [Input] = []
+            row.reserveCapacity(8)
+            for lane in 0..<8 {
+                row.append(samplers[(generated * 8 + lane + generated / Swift.max(1, count)) % count](&rng))
+            }
+            pack(row)
+            generated += 1
+        }
+    }
+
+    private static func regimeSamplers<Input>(
+        contract: SIMDColdPathContract<Input>,
+        isValid: @escaping (Input) -> Bool,
+        fastComplement: @escaping (Int, inout DeterministicSplitMix64) -> Input,
+        domainStrata: [(inout DeterministicSplitMix64) -> Input]
+    ) -> [(inout DeterministicSplitMix64) -> Input] {
+        guard case let .finiteRegimes(cold, fast) = contract, !cold.isEmpty || !fast.isEmpty else {
+            return domainStrata.map { Self.wrapSafe($0, isValid: isValid) }
+        }
+        var samplers: [(inout DeterministicSplitMix64) -> Input] = fast.map { regime in
+            Self.wrapSafe({ rng in regime.sample(&rng) }, isValid: isValid)
+        }
+        if fast.isEmpty {
+            samplers.append { rng in
+                Self.sampleFastAvoidingCold(
+                    contract: contract, isValid: isValid, fallback: fastComplement, lane: 0, rng: &rng
+                )
+            }
+        }
+        for regime in cold {
+            samplers.append(Self.wrapSafe({ rng in regime.sample(&rng) }, isValid: isValid))
+        }
+        return samplers
+    }
+}
+
+// MARK: - Arity Builders (Unary, Binary, Ternary, Dual-Unary)
+
+extension SIMDBenchInputTables {
+    private static func scalarMaxInputAbs(for op: SIMDUnaryOperation) -> Double? {
+        switch op {
+        case .sinpi, .cospi, .tanpi: Self.piTrigBenchMaxAbs
+        case .asinh, .acosh: Self.invHypBenchMaxAbs
+        default: nil
+        }
+    }
+
+    private static func buildCoherentScalarTable(
+        name: String,
+        domain: SIMDScalarDomain,
+        contract: SIMDColdPathContract<Double>,
+        isTan: Bool,
+        isTanPi: Bool,
+        maxInputAbs: Double?,
+        isValid: @escaping (Double) -> Bool
+    ) -> [SIMD8<Double>] {
+        var rng = DeterministicSplitMix64(seed: Self.seed(for: name, salt: 0xC04E_0001))
+        let fastPrimary: SIMDRegime<Double>? =
+            if case .finiteRegimes(_, let fast) = contract, let first = fast.first { first } else { nil }
+        let safeCheck: (Double) -> Bool = { x in
+            let adjusted = Self.avoidTrigPole(x, isTan: isTan, isTanPi: isTanPi)
+            let inputOk = maxInputAbs.map { Swift.abs(adjusted) < $0 } ?? true
+            return inputOk && isValid(adjusted)
+        }
+        var seedVec = SIMD8<Double>.zero
+        for lane in 0..<8 {
+            let raw: Double =
+                if let regime = fastPrimary {
+                    Self.sampleSafe({ r in regime.sample(&r) }, isValid: safeCheck, rng: &rng)
+                } else {
+                    Self.sampleFastAvoidingCold(
+                        contract: contract,
+                        isValid: safeCheck,
+                        fallback: { ln, r in domain.sampleCoherent(lane: ln, rng: &r) },
+                        lane: lane,
+                        rng: &rng
+                    )
+                }
+            seedVec[lane] = Self.avoidTrigPole(raw, isTan: isTan, isTanPi: isTanPi)
+        }
+        var table: [SIMD8<Double>] = []
+        table.reserveCapacity(Self.tableCount)
+        for idx in 0..<Self.tableCount {
+            let delta = Double(idx) * 1.0e-9
+            var vec = seedVec
+            for lane in 0..<8 {
+                let candidate = Self.avoidTrigPole(seedVec[lane] + delta, isTan: isTan, isTanPi: isTanPi)
+                let inDomain = domain.contains(candidate)
+                let inCold = contract.coldRegimes.contains { $0.matches(candidate) }
+                let inputOk = maxInputAbs.map { Swift.abs(candidate) < $0 } ?? true
+                vec[lane] = (inDomain && !inCold && inputOk && isValid(candidate)) ? candidate : seedVec[lane]
+            }
+            table.append(vec)
+        }
+        return table
+    }
+
+    private static func buildDivergentScalarTable(
+        name: String,
+        domain: SIMDScalarDomain,
+        contract: SIMDColdPathContract<Double>,
+        isTan: Bool,
+        isTanPi: Bool,
+        maxInputAbs: Double?,
+        isValid: @escaping (Double) -> Bool
+    ) -> [SIMD8<Double>] {
+        var rng = DeterministicSplitMix64(seed: Self.seed(for: name, salt: 0xD17E_0001))
+        let safeCheck: (Double) -> Bool = { x in
+            let adjusted = Self.avoidTrigPole(x, isTan: isTan, isTanPi: isTanPi)
+            let inputOk = maxInputAbs.map { Swift.abs(adjusted) < $0 } ?? true
+            return inputOk && isValid(adjusted)
+        }
+        let strata: [(inout DeterministicSplitMix64) -> Double] = (0..<4).map { s in
+            { r in domain.sampleDivergent(stratum: s, rng: &r) }
+        }
+        let samplers = Self.regimeSamplers(
+            contract: contract,
+            isValid: safeCheck,
+            fastComplement: { ln, r in domain.sampleCoherent(lane: ln, rng: &r) },
+            domainStrata: strata
+        )
+        var table: [SIMD8<Double>] = []
+        table.reserveCapacity(Self.tableCount)
+        Self.buildPairScheduledVectors(samplers: samplers, rng: &rng) { row in
+            var vec = SIMD8<Double>.zero
+            for lane in 0..<8 {
+                vec[lane] = Self.avoidTrigPole(row[lane], isTan: isTan, isTanPi: isTanPi)
+            }
+            table.append(vec)
+        }
+        return table
+    }
+
+    private static func buildCoherentUnary(_ op: SIMDUnaryOperation) -> [SIMD8<Double>] {
+        let spec = op.spec
+        return Self.buildCoherentScalarTable(
+            name: op.rawValue,
+            domain: spec.domain,
+            contract: spec.coldPathContract,
+            isTan: op == .tan,
+            isTanPi: op == .tanpi,
+            maxInputAbs: Self.scalarMaxInputAbs(for: op)
+        ) { Self.isSafeOutput(op.evaluate($0)) }
+    }
+
+    private static func buildDivergentUnary(_ op: SIMDUnaryOperation) -> [SIMD8<Double>] {
+        let spec = op.spec
+        return Self.buildDivergentScalarTable(
+            name: op.rawValue,
+            domain: spec.domain,
+            contract: spec.coldPathContract,
+            isTan: op == .tan,
+            isTanPi: op == .tanpi,
+            maxInputAbs: Self.scalarMaxInputAbs(for: op)
+        ) { Self.isSafeOutput(op.evaluate($0)) }
+    }
+
+    private static func buildCoherentDualUnary(_ op: SIMDDualUnaryOperation) -> [SIMD8<Double>] {
+        let spec = op.spec
+        return Self.buildCoherentScalarTable(
+            name: op.rawValue,
+            domain: spec.domain,
+            contract: spec.coldPathContract,
+            isTan: false,
+            isTanPi: false,
+            maxInputAbs: op == .sincospi ? Self.piTrigBenchMaxAbs : nil
+        ) { x in
+            let (first, second) = op.evaluate(x)
+            return Self.isSafeOutput(first) && Self.isSafeOutput(second)
+        }
+    }
+
+    private static func buildDivergentDualUnary(_ op: SIMDDualUnaryOperation) -> [SIMD8<Double>] {
+        let spec = op.spec
+        return Self.buildDivergentScalarTable(
+            name: op.rawValue,
+            domain: spec.domain,
+            contract: spec.coldPathContract,
+            isTan: false,
+            isTanPi: false,
+            maxInputAbs: op == .sincospi ? Self.piTrigBenchMaxAbs : nil
+        ) { x in
+            let (first, second) = op.evaluate(x)
+            return Self.isSafeOutput(first) && Self.isSafeOutput(second)
+        }
+    }
+
+    private static func buildCoherentBinary(_ op: SIMDBinaryOperation) -> (a: [SIMD8<Double>], b: [SIMD8<Double>]) {
+        let spec = op.spec
+        var rng = DeterministicSplitMix64(seed: Self.seed(for: op.rawValue, salt: 0xC04E_0002))
+        let isValid: ((Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1)) }
+        let drawPair: (Int, inout DeterministicSplitMix64) -> (Double, Double) = { lane, r in
+            let rawA = spec.domains.0.sampleCoherent(lane: lane, rng: &r)
+            let b = spec.domains.1.sampleCoherent(lane: lane, rng: &r)
+            if op == .pow {
+                return (Swift.max(Swift.abs(rawA), 0.125), b)
+            }
+            return (rawA, b)
+        }
+        var seedA = SIMD8<Double>.zero
+        var seedB = SIMD8<Double>.zero
+        for lane in 0..<8 {
+            let p = Self.sampleFastAvoidingCold(
+                contract: spec.coldPathContract, isValid: isValid, fallback: drawPair, lane: lane, rng: &rng
+            )
+            seedA[lane] = p.0
+            seedB[lane] = p.1
+        }
+        var ta: [SIMD8<Double>] = []
+        var tb: [SIMD8<Double>] = []
+        ta.reserveCapacity(Self.tableCount)
+        tb.reserveCapacity(Self.tableCount)
+        for idx in 0..<Self.tableCount {
+            let d = Double(idx) * 1.0e-9
+            var va = seedA
+            var vb = seedB
+            for lane in 0..<8 {
+                let ca = seedA[lane] + d
+                let cb = op == .pow && seedA[lane] < 0.0 ? seedB[lane] : seedB[lane] + d
+                let valid = spec.domains.0.contains(ca) && spec.domains.1.contains(cb) && isValid((ca, cb))
+                let inCold = spec.coldPathContract.coldRegimes.contains { $0.matches((ca, cb)) }
+                if valid, !inCold, !(op == .pow && ca < 0.0) {
+                    va[lane] = ca
+                    vb[lane] = cb
+                }
+            }
+            ta.append(va)
+            tb.append(vb)
+        }
+        return (ta, tb)
+    }
+
+    private static func buildDivergentBinary(_ op: SIMDBinaryOperation) -> (a: [SIMD8<Double>], b: [SIMD8<Double>]) {
+        let spec = op.spec
+        var rng = DeterministicSplitMix64(seed: Self.seed(for: op.rawValue, salt: 0xD17E_0002))
+        let isValid: ((Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1)) }
+        let fastDraw: (Int, inout DeterministicSplitMix64) -> (Double, Double) = { lane, r in
+            let rawA = spec.domains.0.sampleCoherent(lane: lane, rng: &r)
+            let b = spec.domains.1.sampleCoherent(lane: lane, rng: &r)
+            if op == .pow {
+                return (Swift.max(Swift.abs(rawA), 0.125), b)
+            }
+            return (rawA, b)
+        }
+        let strata: [(inout DeterministicSplitMix64) -> (Double, Double)] = (0..<4).map { s in
+            { r in
+                (
+                    spec.domains.0.sampleDivergent(stratum: s, rng: &r),
+                    spec.domains.1.sampleDivergent(stratum: (s + 1) & 3, rng: &r)
+                )
+            }
+        }
+        let samplers = Self.regimeSamplers(
+            contract: spec.coldPathContract,
+            isValid: isValid,
+            fastComplement: fastDraw,
+            domainStrata: strata
+        )
+        var ta: [SIMD8<Double>] = []
+        var tb: [SIMD8<Double>] = []
+        ta.reserveCapacity(Self.tableCount)
+        tb.reserveCapacity(Self.tableCount)
+        Self.buildPairScheduledVectors(samplers: samplers, rng: &rng) { row in
+            var va = SIMD8<Double>.zero
+            var vb = SIMD8<Double>.zero
+            for lane in 0..<8 {
+                va[lane] = row[lane].0
+                vb[lane] = row[lane].1
+            }
+            ta.append(va)
+            tb.append(vb)
+        }
+        return (ta, tb)
+    }
+
+    private static func buildCoherentTernary(
+        _ op: SIMDTernaryOperation
+    ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
+        let spec = op.spec
+        var rng = DeterministicSplitMix64(seed: Self.seed(for: op.rawValue, salt: 0xC04E_0003))
+        let isValid: ((Double, Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1, $0.2)) }
+        let draw: (inout DeterministicSplitMix64) -> (Double, Double, Double) = { r in
+            (
+                spec.domains.0.sampleCoherent(lane: Int(r.nextUInt64() & 7), rng: &r),
+                spec.domains.1.sampleCoherent(lane: Int(r.nextUInt64() & 7), rng: &r),
+                spec.domains.2.sampleCoherent(lane: Int(r.nextUInt64() & 7), rng: &r)
+            )
+        }
+        var s0 = SIMD8<Double>.zero
+        var s1 = SIMD8<Double>.zero
+        var s2 = SIMD8<Double>.zero
+        for lane in 0..<8 {
+            let t = Self.sampleSafe(draw, isValid: isValid, rng: &rng)
+            s0[lane] = t.0
+            s1[lane] = t.1
+            s2[lane] = t.2
+        }
+        var ta: [SIMD8<Double>] = []
+        var tb: [SIMD8<Double>] = []
+        var tc: [SIMD8<Double>] = []
+        ta.reserveCapacity(Self.tableCount)
+        tb.reserveCapacity(Self.tableCount)
+        tc.reserveCapacity(Self.tableCount)
+        for idx in 0..<Self.tableCount {
+            let d = Double(idx) * 1.0e-9
+            var va = s0
+            for lane in 0..<8 {
+                let ca = s0[lane] + d
+                va[lane] = (spec.domains.0.contains(ca) && isValid((ca, s1[lane], s2[lane]))) ? ca : s0[lane]
+            }
+            ta.append(va)
+            tb.append(s1)
+            tc.append(s2)
+        }
+        return (ta, tb, tc)
+    }
+
+    private static func buildDivergentTernary(
+        _ op: SIMDTernaryOperation
+    ) -> (a: [SIMD8<Double>], b: [SIMD8<Double>], c: [SIMD8<Double>]) {
+        let spec = op.spec
+        var rng = DeterministicSplitMix64(seed: Self.seed(for: op.rawValue, salt: 0xD17E_0003))
+        let isValid: ((Double, Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1, $0.2)) }
+        let strata: [(inout DeterministicSplitMix64) -> (Double, Double, Double)] = (0..<4).map { s in
+            { r in
+                (
+                    spec.domains.0.sampleDivergent(stratum: s, rng: &r),
+                    spec.domains.1.sampleDivergent(stratum: (s + 1) & 3, rng: &r),
+                    spec.domains.2.sampleDivergent(stratum: (s + 2) & 3, rng: &r)
+                )
+            }
+        }
+        let fastDraw: (Int, inout DeterministicSplitMix64) -> (Double, Double, Double) = { lane, r in
+            (
+                spec.domains.0.sampleCoherent(lane: lane, rng: &r),
+                spec.domains.1.sampleCoherent(lane: lane, rng: &r),
+                spec.domains.2.sampleCoherent(lane: lane, rng: &r)
+            )
+        }
+        let samplers = Self.regimeSamplers(
+            contract: spec.coldPathContract,
+            isValid: isValid,
+            fastComplement: fastDraw,
+            domainStrata: strata
+        )
+        var ta: [SIMD8<Double>] = []
+        var tb: [SIMD8<Double>] = []
+        var tc: [SIMD8<Double>] = []
+        ta.reserveCapacity(Self.tableCount)
+        tb.reserveCapacity(Self.tableCount)
+        tc.reserveCapacity(Self.tableCount)
+        Self.buildPairScheduledVectors(samplers: samplers, rng: &rng) { row in
+            var v0 = SIMD8<Double>.zero
+            var v1 = SIMD8<Double>.zero
+            var v2 = SIMD8<Double>.zero
+            for lane in 0..<8 {
+                v0[lane] = row[lane].0
+                v1[lane] = row[lane].1
+                v2[lane] = row[lane].2
+            }
+            ta.append(v0)
+            tb.append(v1)
+            tc.append(v2)
+        }
+        return (ta, tb, tc)
     }
 }

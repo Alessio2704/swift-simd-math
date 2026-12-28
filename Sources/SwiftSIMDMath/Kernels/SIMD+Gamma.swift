@@ -78,11 +78,11 @@ enum RGamma12Poly {
 ///   base-2 Stirling with `0.5*log2(2*pi)` and `exp2` split-scaling at `>= 1020.0`.
 /// - Reflection regime (`x < 0`): uses `sin(pi * frac)` with asymptotic/exact cancellation guards.
 @usableFromInline
-enum GammaConstants {
+package enum GammaConstants {
     /// Positive normal range span (`0x7E20_0000_0000_0000`, `2^-1022 .. 2^996`) for `lgamma` fast path.
     @inlinable @inline(__always) static var lgammaFastRangeSpan: UInt64 { 0x7E20_0000_0000_0000 }
     /// Crossover (`8.0`) between small-argument table/recurrence and Stirling's asymptotic series.
-    @inlinable @inline(__always) static var stirlingThreshold: Double { 8.0 }
+    @inlinable @inline(__always) package static var stirlingThreshold: SIMDThreshold { SIMDThreshold(8.0) }
     /// Safe dummy input (`10.0 >= 8.0`) for inactive Stirling lanes in mixed `tgamma` vectors.
     @inlinable @inline(__always) static var stirlingSafeDummy: Double { 10.0 }
     /// Center (`1.5`) of `[1.0, 2.0)` for `RGamma12Poly` and `lgammaSmallCore` intervals.
@@ -93,15 +93,21 @@ enum GammaConstants {
     @inlinable @inline(__always) static var lgammaTableStep: Double { 0.03125 }
     /// 8-bit table index mask (`255`) for `lgammaTable`.
     @inlinable @inline(__always) static var lgammaTableIndexMask: UInt64 { 255 }
+    /// Fast-path lower bound (`0.5`) for `tgamma(x)` before reflection/small-pole cold handling.
+    @inlinable @inline(__always) package static var tgammaFastMin: SIMDThreshold { SIMDThreshold(0.5) }
     /// Fast-path upper bound (`171.624`) for `tgamma(x)` before `Gamma(x) -> +Infinity`.
-    @inlinable @inline(__always) static var tgammaFastBound: Double { 171.624 }
+    @inlinable @inline(__always) package static var tgammaFastBound: SIMDThreshold { SIMDThreshold(171.624) }
     /// Exact scalar overflow threshold (`171.62437695630272`) for `tgamma(x)`.
-    @inlinable @inline(__always) static var tgammaOverflowLimit: Double { 171.62437695630272 }
+    @inlinable @inline(__always) package static var tgammaOverflowLimit: SIMDThreshold {
+        SIMDThreshold(171.62437695630272)
+    }
     /// Negative underflow threshold (`-184.0`) below which `tgamma(x)` underflows to `±0.0`.
-    @inlinable @inline(__always) static var tgammaNegUnderflowLimit: Double { -184.0 }
+    @inlinable @inline(__always) package static var tgammaNegUnderflowLimit: SIMDThreshold { SIMDThreshold(-184.0) }
     /// Positive overflow threshold (`0x1.754d9278b51a8p+1014 ~= 2.55998332785163872e305`)
     /// above which `lgamma(x)` overflows `binary64` to `+Infinity`.
-    @inlinable @inline(__always) static var lgammaOverflowLimit: Double { 0x1.754d9278b51a8p+1014 }
+    @inlinable @inline(__always) package static var lgammaOverflowLimit: SIMDThreshold {
+        SIMDThreshold(0x1.754d9278b51a8p+1014)
+    }
     /// Negative reflection split (`160.0`) switching from exact ratio to Stirling + `ln(sin(pi*f))`.
     @inlinable @inline(__always) static var lgammaReflectionSplit: Double { 160.0 }
     /// Tiny-distance pole threshold (`1.0e-100`) for `lgamma` / `tgamma` near `0` or negative integers.
@@ -184,8 +190,8 @@ extension SIMDMath {
     @inline(__always)
     public static func tgamma(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let valid =
-            (x .>= SIMD2<Double>(repeating: 0.5))
-            .& (x .<= SIMD2<Double>(repeating: GammaConstants.tgammaFastBound))
+            (x .>= GammaConstants.tgammaFastMin.splat)
+            .& (x .<= GammaConstants.tgammaFastBound.splat)
         if _slowPath(any(.!valid)) {
             return tgammaCold(x)
         }
@@ -216,7 +222,7 @@ extension SIMDMath {
         lgammaTable: UnsafePointer<LgammaTableEntry>,
         logTable: UnsafePointer<LogTableEntry>
     ) -> SIMD2<Double> {
-        let inSmall = x .< SIMD2<Double>(repeating: GammaConstants.stirlingThreshold)
+        let inSmall = x .< GammaConstants.stirlingThreshold.splat
         if all(inSmall) {
             return lgammaSmall(x, lgammaTable: lgammaTable, logTable: logTable)
         }
@@ -244,7 +250,7 @@ extension SIMDMath {
         lgammaTable: UnsafePointer<LgammaTableEntry>,
         logTable: UnsafePointer<LogTableEntry>
     ) -> SIMD2<Double> {
-        let sIsLane0 = x[0] < GammaConstants.stirlingThreshold
+        let sIsLane0 = x[0] < GammaConstants.stirlingThreshold.value
         let sX = sIsLane0 ? x[0] : x[1]
         let lX = sIsLane0 ? x[1] : x[0]
         let sOut = lgammaSmallScalar(sX, lgammaTable: lgammaTable, logTable: logTable)
@@ -366,7 +372,7 @@ extension SIMDMath {
     @usableFromInline
     @inline(never)
     static func tgammaPositiveFast(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let inSmall = x .< SIMD2<Double>(repeating: GammaConstants.stirlingThreshold)
+        let inSmall = x .< GammaConstants.stirlingThreshold.splat
         if all(inSmall) {
             return tgammaSmall(x)
         }
@@ -480,11 +486,11 @@ extension SIMDMath {
         logTable: UnsafePointer<LogTableEntry>
     ) -> Double {
         if (x.bitPattern &- IEEE754.minNormalBits) < GammaConstants.lgammaFastRangeSpan {
-            return x < GammaConstants.stirlingThreshold
+            return x < GammaConstants.stirlingThreshold.value
                 ? lgammaSmallScalar(x, lgammaTable: lgammaTable, logTable: logTable)
                 : lgammaStirlingScalar(x, logTable: logTable)
         }
-        if x < 0.0, x > -GammaConstants.stirlingThreshold {
+        if x < 0.0, x > -GammaConstants.stirlingThreshold.value {
             let frac = Swift.abs(x - x.rounded(.toNearestOrAwayFromZero))
             if frac >= GammaConstants.tinyPoleThreshold {
                 return lgammaNegSmallScalar(x, frac: frac, lgammaTable: lgammaTable, logTable: logTable)
@@ -508,7 +514,7 @@ extension SIMDMath {
     private static func lgammaColdLane(_ x: Double) -> Double {
         if x.isNaN { return x + x }
         if x.isInfinite { return .infinity }
-        if x >= GammaConstants.lgammaOverflowLimit { return .infinity }
+        if x >= GammaConstants.lgammaOverflowLimit.value { return .infinity }
         if (x.bitPattern &- IEEE754.minNormalBits) < GammaConstants.lgammaFastRangeSpan {
             return lgammaPositiveFast(
                 SIMD2<Double>(repeating: x),
@@ -531,7 +537,7 @@ extension SIMDMath {
         let absX = -x
         if absX < GammaConstants.lgammaReflectionSplit {
             if frac >= GammaConstants.tinyPoleThreshold {
-                if absX < GammaConstants.stirlingThreshold {
+                if absX < GammaConstants.stirlingThreshold.value {
                     return lgammaNegSmallScalar(
                         x,
                         frac: frac,
@@ -568,7 +574,7 @@ extension SIMDMath {
         if Swift.abs(x) < GammaConstants.tinyPoleThreshold { return 1.0 / x }
         if x == .infinity { return .infinity }
         if x == -.infinity { return .nan }
-        if x > GammaConstants.tgammaOverflowLimit { return .infinity }
+        if x > GammaConstants.tgammaOverflowLimit.value { return .infinity }
         if x >= 0.5 { return tgammaPositiveFast(SIMD2<Double>(repeating: x))[0] }
         if x > 0.0 {
             let (invGHi, invGLo) = rgamma12PolyHiLo(SIMD2<Double>(repeating: x - 0.5))
@@ -581,12 +587,12 @@ extension SIMDMath {
         if x == floored { return .nan }
 
         let isNegResult = (Int64(floored) & 1) != 0
-        if x < GammaConstants.tgammaNegUnderflowLimit { return isNegResult ? -0.0 : 0.0 }
+        if x < GammaConstants.tgammaNegUnderflowLimit.value { return isNegResult ? -0.0 : 0.0 }
 
         let frac = Swift.abs(x - x.rounded(.toNearestOrAwayFromZero))
         let absX = -x
         let mag: Double
-        if absX < GammaConstants.stirlingThreshold {
+        if absX < GammaConstants.stirlingThreshold.value {
             mag = gammaReflectionRatioHiLo(absX: absX, frac: frac).hi
         } else {
             let tables = powerTables
@@ -664,7 +670,7 @@ extension SIMDMath {
 
     /// High-accuracy scalar `Gamma(a)` for `a in [0.5, 170]` returning a compensated `(hi, lo)` pair.
     private static func tgammaExactPositiveScalarHiLo(_ a: Double) -> (hi: Double, lo: Double) {
-        if a >= GammaConstants.stirlingThreshold {
+        if a >= GammaConstants.stirlingThreshold.value {
             return (tgammaStirling(SIMD2<Double>(repeating: a))[0], 0.0)
         }
         var u = a
@@ -950,7 +956,7 @@ extension SIMDMath {
         let piHi = MathConstants.piHi
         let piLo = MathConstants.piLo
         let (sinHi, sinLo) = sinPiScalarHiLo(frac)
-        if absX < GammaConstants.stirlingThreshold {
+        if absX < GammaConstants.stirlingThreshold.value {
             var multHi = 1.0
             var multLo = 0.0
             let t: Double

@@ -38,6 +38,16 @@ build_package_with_index "$REPO_ROOT" "$ROOT_SCRATCH" "$ROOT_INDEX_STORE"
 run_swift_test_checked "SwiftSIMDMathTests" \
     ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${ROOT_SCRATCH_ARGS[@]+"${ROOT_SCRATCH_ARGS[@]}"} -c release --skip-build
 
+if [ "$IS_WINDOWS" -eq 0 ]; then
+    COV_SCRATCH_ARGS=()
+    if [ -n "$SCRATCH_BASE" ]; then
+        COV_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/coverage")
+    else
+        COV_SCRATCH_ARGS=(--scratch-path "$REPO_ROOT/.build/coverage")
+    fi
+    "$REPO_ROOT/scripts/check-coverage.sh" ${COV_SCRATCH_ARGS[@]+"${COV_SCRATCH_ARGS[@]}"}
+fi
+
 discover_tool_packages
 
 for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
