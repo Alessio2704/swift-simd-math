@@ -583,8 +583,11 @@ extension SIMDMath {
         let halfPi3 = SIMD2<Double>(repeating: MathConstants.halfPi3)
 
         let q = (x * invHalfPi).rounded(.toNearestOrAwayFromZero)
-        let r = x.addingProduct(-q, halfPi1).addingProduct(-q, halfPi2).addingProduct(-q, halfPi3)
-        return evaluateReducedTan(r: r, q: q)
+        let r1 = x.addingProduct(-q, halfPi1)
+        let (rHi, rSumErr) = twoSum(r1, -q * halfPi2)
+        let rLo = rSumErr.addingProduct(-q, halfPi3)
+        let t = evaluateReducedTan(r: rHi, q: q)
+        return t.addingProduct(rLo, SIMD2<Double>(repeating: 1.0).addingProduct(t, t))
     }
 
     @inlinable
@@ -619,11 +622,36 @@ extension SIMDMath {
 
     // MARK: - Cold Path (Zero, Infinity, NaN, and 1280-Bit Payne-Hanek for |x| >= 2^27)
 
+    @inline(__always)
+    private static func reduceTanCold(
+        _ x: SIMD2<Double>,
+        absBits: SIMD2<UInt64>
+    ) -> (rHi: SIMD2<Double>, rLo: SIMD2<Double>, q: SIMD2<Double>) {
+        let isFast =
+            (absBits &- SIMD2<UInt64>(repeating: 1))
+            .< SIMD2<UInt64>(repeating: TrigConstants.codyWaiteFastBoundBits)
+        let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
+        var q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
+        let r1 = safeX.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiHi))
+        var (rHi, rSumErr) = twoSum(r1, -q * SIMD2<Double>(repeating: MathConstants.halfPiLo))
+        var rLo = rSumErr.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPi3))
+        for lane in 0..<2 where !isFast[lane] {
+            let v = x[lane]
+            if v != 0.0, v.isFinite {
+                let (hi, lo, qi) = payneHanekReduceHiLo(v)
+                rHi[lane] = hi
+                rLo[lane] = lo
+                q[lane] = Double(qi)
+            }
+        }
+        return (rHi, rLo, q)
+    }
+
     @usableFromInline
     @inline(never)
     static func tanCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let absBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
-        let (rHi, rLo, q) = reduceTrigCold(x, absBits: absBits)
+        let (rHi, rLo, q) = reduceTanCold(x, absBits: absBits)
         let t = evaluateReducedTan(r: rHi, q: q)
         var out = t.addingProduct(rLo, SIMD2<Double>(repeating: 1.0).addingProduct(t, t))
         out = out.replacing(with: x, where: x .== .zero)

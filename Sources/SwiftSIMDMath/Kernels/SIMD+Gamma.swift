@@ -99,8 +99,9 @@ enum GammaConstants {
     @inlinable @inline(__always) static var tgammaOverflowLimit: Double { 171.62437695630272 }
     /// Negative underflow threshold (`-184.0`) below which `tgamma(x)` underflows to `±0.0`.
     @inlinable @inline(__always) static var tgammaNegUnderflowLimit: Double { -184.0 }
-    /// Positive overflow threshold (`2.556348e305`) above which `lgamma(x)` saturates to `+Infinity`.
-    @inlinable @inline(__always) static var lgammaOverflowLimit: Double { 2.556348e305 }
+    /// Positive overflow threshold (`0x1.754d9278b51a8p+1014 ~= 2.55998332785163872e305`)
+    /// above which `lgamma(x)` overflows `binary64` to `+Infinity`.
+    @inlinable @inline(__always) static var lgammaOverflowLimit: Double { 0x1.754d9278b51a8p+1014 }
     /// Negative reflection split (`160.0`) switching from exact ratio to Stirling + `ln(sin(pi*f))`.
     @inlinable @inline(__always) static var lgammaReflectionSplit: Double { 160.0 }
     /// Tiny-distance pole threshold (`1.0e-100`) for `lgamma` / `tgamma` near `0` or negative integers.
@@ -761,12 +762,6 @@ extension SIMDMath {
         return fastTwoSum(s0, loSum)
     }
 
-    /// Evaluates scalar `sin(pi * f)` for `f in [0, 0.5]` using an FMA-fused Estrin polynomial.
-    @inline(__always)
-    private static func evalSinPiHalfScalar(_ f: Double) -> Double {
-        evalSinPiHalf(SIMD2<Double>(repeating: f))[0]
-    }
-
     /// Scalar 1-lane 209-entry `Q(u)` LUT evaluation for `u in (0, 8.0)` without `log` calls.
     @inline(__always)
     private static func lgammaSmallCoreScalar(
@@ -841,9 +836,19 @@ extension SIMDMath {
     ) -> Double {
         let absX = -x
         let (valHi, valLo, isLt15) = lgammaSmallCoreScalar(absX, lgammaTable: lgammaTable)
-        let sinHi = evalSinPiHalfScalar(frac)
-        let lnArg = isLt15 ? sinHi : (sinHi * absX)
-        let (lnPHi, lnPLo) = mantissaLogGalScalarHiLo(lnArg, table: logTable)
+        let (sinHi, sinLo) = sinPiScalarHiLo(frac)
+        let argHi: Double
+        let argLo: Double
+        if isLt15 {
+            argHi = sinHi
+            argLo = sinLo
+        } else {
+            let (pHi, pErr) = twoProd(sinHi, absX)
+            argHi = pHi
+            argLo = pErr.addingProduct(sinLo, absX)
+        }
+        let (lnPHi, lnPLoBase) = mantissaLogGalScalarHiLo(argHi, table: logTable)
+        let lnPLo = lnPLoBase + argLo / argHi
         let lnPiHi = MathConstants.lnPiHi
         let lnPiLo = MathConstants.lnPiLo
         let (aHi, aErr) = twoDiff(lnPiHi, lnPHi)

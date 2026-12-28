@@ -74,6 +74,18 @@ enum AsinhPoly {
 /// Controls fast-path bounds (`|x| < 708` for `sinh`/`cosh`, `|x| < 20` for `tanh`,
 /// `|x| < 2^28` for `asinh`/`acosh`), polynomial/asymptotic crossovers, and the `2^(±k - 1)`
 /// half-exponent bias (`1022`) used by `sinhPositiveFast`.
+/// Degree-15 odd Taylor polynomial coefficients for `tanh(x)` on `|x| < 0.125` (`<= 0.51 ULP`).
+@usableFromInline
+enum TanhTinyPoly {
+    @inlinable @inline(__always) static var c3: Double { -1.0 / 3.0 }
+    @inlinable @inline(__always) static var c5: Double { 2.0 / 15.0 }
+    @inlinable @inline(__always) static var c7: Double { -17.0 / 315.0 }
+    @inlinable @inline(__always) static var c9: Double { 62.0 / 2835.0 }
+    @inlinable @inline(__always) static var c11: Double { -1382.0 / 155_925.0 }
+    @inlinable @inline(__always) static var c13: Double { 21_844.0 / 6_081_075.0 }
+    @inlinable @inline(__always) static var c15: Double { -929_569.0 / 638_512_875.0 }
+}
+
 @usableFromInline
 enum HyperbolicConstants {
     /// Bit pattern of `708.0` (`0x4086_2000_0000_0000`) — `sinh`/`cosh` fast-path upper bound.
@@ -88,6 +100,8 @@ enum HyperbolicConstants {
     @inlinable @inline(__always) static var tanhSaturationLimitBits: UInt64 { 0x4034_0000_0000_0000 }
     /// Safe clamp value (`20.0`) paired with `tanhSaturationLimitBits`.
     @inlinable @inline(__always) static var tanhMaxClamp: Double { 20.0 }
+    /// Small-argument threshold (`0.125`) below which `tanh` blends branchless degree-15 Taylor `TanhTinyPoly`.
+    @inlinable @inline(__always) static var tanhPolyBound: Double { 0.125 }
     /// Bit pattern of `2^28` (`0x41B0_0000_0000_0000`) — `asinh` asymptotic `ln(2x)` threshold.
     @inlinable @inline(__always) static var asinhFastBoundBits: UInt64 { 0x41B0_0000_0000_0000 }
     /// Tiny-argument threshold (`0.125`) below which `asinh` uses `AsinhPoly`.
@@ -176,7 +190,19 @@ extension SIMDMath {
         let num = SIMD2<Double>(repeating: -2.0).replacing(with: q, where: isSmall)
         let base = SIMD2<Double>(repeating: 1.0).replacing(with: 0.0, where: isSmall)
         let raw = base + num / denom
-        let mag = raw.replacing(with: SIMD2<Double>(repeating: 1.0), where: isLarge)
+        let ax2 = ax * ax
+        let ax4 = ax2 * ax2
+        let tp01 = SIMD2<Double>(repeating: TanhTinyPoly.c3)
+            .addingProduct(ax2, SIMD2<Double>(repeating: TanhTinyPoly.c5))
+        let tp23 = SIMD2<Double>(repeating: TanhTinyPoly.c7)
+            .addingProduct(ax2, SIMD2<Double>(repeating: TanhTinyPoly.c9))
+        let tp45 = SIMD2<Double>(repeating: TanhTinyPoly.c11)
+            .addingProduct(ax2, SIMD2<Double>(repeating: TanhTinyPoly.c13))
+            .addingProduct(ax4, SIMD2<Double>(repeating: TanhTinyPoly.c15))
+        let tinyPoly = ax.addingProduct(ax * ax2, tp01.addingProduct(ax4, tp23.addingProduct(ax4, tp45)))
+        let isTiny = ax .< SIMD2<Double>(repeating: HyperbolicConstants.tanhPolyBound)
+        let rawWithTiny = raw.replacing(with: tinyPoly, where: isTiny)
+        let mag = rawWithTiny.replacing(with: SIMD2<Double>(repeating: 1.0), where: isLarge)
         let signed = unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
         return signed.replacing(with: x + x, where: x .!= x)
     }

@@ -218,14 +218,6 @@ extension SIMDMath {
     static func hypotCold(_ x: SIMD2<Double>, _ y: SIMD2<Double>) -> SIMD2<Double> {
         let axBits = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.absMask
         let ayBits = unsafeBitCast(y, to: SIMD2<UInt64>.self) & IEEE754.absMask
-        let qNaNBit = SIMD2<UInt64>(repeating: IEEE754.qNaNBit)
-        let infBits = SIMD2<UInt64>(repeating: IEEE754.infBits)
-        let isSNaN =
-            ((axBits .> infBits) .& ((axBits & qNaNBit) .== .zero))
-            .| ((ayBits .> infBits) .& ((ayBits & qNaNBit) .== .zero))
-        let isInf = (axBits .== infBits) .| (ayBits .== infBits)
-        let isNaN = (axBits .> infBits) .| (ayBits .> infBits)
-
         let swap = ayBits .> axBits
         let maxBits = axBits.replacing(with: ayBits, where: swap)
         let minBits = ayBits.replacing(with: axBits, where: swap)
@@ -244,7 +236,17 @@ extension SIMDMath {
         let hs = hi * scale
         let ls = lo * scale
         var out = (hs * hs).addingProduct(ls, ls).squareRoot() * invScale
-        out = out.replacing(with: x + y, where: isNaN)
-        return out.replacing(with: SIMD2<Double>(repeating: .infinity), where: isInf .& .!isSNaN)
+        let infBits = SIMD2<UInt64>(repeating: IEEE754.infBits)
+        if _slowPath(any(maxBits .>= infBits)) {
+            let qNaNBit = SIMD2<UInt64>(repeating: IEEE754.qNaNBit)
+            let isSNaN =
+                ((axBits .> infBits) .& ((axBits & qNaNBit) .== .zero))
+                .| ((ayBits .> infBits) .& ((ayBits & qNaNBit) .== .zero))
+            let isInf = (axBits .== infBits) .| (ayBits .== infBits)
+            let isNaN = (axBits .> infBits) .| (ayBits .> infBits)
+            out = out.replacing(with: x + y, where: isNaN)
+            out = out.replacing(with: SIMD2<Double>(repeating: .infinity), where: isInf .& .!isSNaN)
+        }
+        return out
     }
 }
