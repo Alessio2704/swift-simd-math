@@ -267,14 +267,21 @@ extension SIMDBenchTests {
         #expect(SIMDBaseline.performance(.boostMath).isSupported(on: .macOS))
         #expect(SIMDBaseline.performance(.boostMath).isSupported(on: .linux))
         let scalarOps = SIMDBenchRunner.scalarOnlyOperations()
-        #expect(scalarOps == [.unary(.erfinv)])
+        let expectedScalarOps: [SIMDOperation] = [
+            .unary(.erfinv), .unary(.erfcinv),
+            .binary(.lbeta),
+            .binary(.regularizedLowerGamma), .binary(.regularizedUpperGamma),
+            .binary(.regularizedLowerGammaInv), .binary(.regularizedUpperGammaInv),
+            .ternary(.regularizedIncompleteBeta), .ternary(.regularizedIncompleteBetaInv)
+        ]
+        #expect(scalarOps == expectedScalarOps)
         let coherentScalar = SIMDBenchRunner.runScalarBaselines(mode: .coherent)
         let divergentScalar = SIMDBenchRunner.runScalarBaselines(mode: .divergent)
         #expect(
-            coherentScalar.count == 1
+            coherentScalar.count == scalarOps.count
                 && coherentScalar.allSatisfy { $0.parityPassed && $0.comparisonKind == .externalBaseline })
         #expect(
-            divergentScalar.count == 1
+            divergentScalar.count == scalarOps.count
                 && divergentScalar.allSatisfy { $0.parityPassed && $0.comparisonKind == .externalBaseline })
     }
 

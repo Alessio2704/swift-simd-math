@@ -157,6 +157,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
     case erf
     case erfc
     case erfinv
+    case erfcinv
     case tgamma
     case lgamma
 
@@ -194,6 +195,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
         case .erfinv: SIMDMath.erfinv(x)
+        case .erfcinv: SIMDMath.erfcinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -233,6 +235,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
         case .erfinv: SIMDMath.erfinv(x)
+        case .erfcinv: SIMDMath.erfcinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -272,6 +275,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
         case .erfinv: SIMDMath.erfinv(x)
+        case .erfcinv: SIMDMath.erfcinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -288,6 +292,11 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
     case min
     case max
     case step
+    case lbeta
+    case regularizedLowerGamma
+    case regularizedUpperGamma
+    case regularizedLowerGammaInv
+    case regularizedUpperGammaInv
 
     @inline(__always)
     public func evaluate(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
@@ -298,6 +307,11 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
         case .step: SIMDMath.step(a, edge: b)
+        case .lbeta: SIMDMath.lbeta(a, b)
+        case .regularizedLowerGamma: SIMDMath.regularizedLowerGamma(a, shape: b)
+        case .regularizedUpperGamma: SIMDMath.regularizedUpperGamma(a, shape: b)
+        case .regularizedLowerGammaInv: SIMDMath.regularizedLowerGammaInv(a, shape: b)
+        case .regularizedUpperGammaInv: SIMDMath.regularizedUpperGammaInv(a, shape: b)
         }
     }
 
@@ -310,6 +324,11 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
         case .step: SIMDMath.step(a, edge: b)
+        case .lbeta: SIMDMath.lbeta(a, b)
+        case .regularizedLowerGamma: SIMDMath.regularizedLowerGamma(a, shape: b)
+        case .regularizedUpperGamma: SIMDMath.regularizedUpperGamma(a, shape: b)
+        case .regularizedLowerGammaInv: SIMDMath.regularizedLowerGammaInv(a, shape: b)
+        case .regularizedUpperGammaInv: SIMDMath.regularizedUpperGammaInv(a, shape: b)
         }
     }
 
@@ -322,6 +341,11 @@ public enum SIMDBinaryOperation: String, CaseIterable, Sendable {
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
         case .step: SIMDMath.step(a, edge: b)
+        case .lbeta: SIMDMath.lbeta(a, b)
+        case .regularizedLowerGamma: SIMDMath.regularizedLowerGamma(a, shape: b)
+        case .regularizedUpperGamma: SIMDMath.regularizedUpperGamma(a, shape: b)
+        case .regularizedLowerGammaInv: SIMDMath.regularizedLowerGammaInv(a, shape: b)
+        case .regularizedUpperGammaInv: SIMDMath.regularizedUpperGammaInv(a, shape: b)
         }
     }
 }
@@ -331,6 +355,8 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
     case clamp
     case mix
     case smoothstep
+    case regularizedIncompleteBeta
+    case regularizedIncompleteBetaInv
 
     @inline(__always)
     public func evaluate(_ x: SIMD2<Double>, _ lo: SIMD2<Double>, _ hi: SIMD2<Double>) -> SIMD2<Double> {
@@ -338,6 +364,8 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        case .regularizedIncompleteBeta: SIMDMath.regularizedIncompleteBeta(x, a: lo, b: hi)
+        case .regularizedIncompleteBetaInv: SIMDMath.regularizedIncompleteBetaInv(x, a: lo, b: hi)
         }
     }
 
@@ -347,6 +375,8 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        case .regularizedIncompleteBeta: SIMDMath.regularizedIncompleteBeta(x, a: lo, b: hi)
+        case .regularizedIncompleteBetaInv: SIMDMath.regularizedIncompleteBetaInv(x, a: lo, b: hi)
         }
     }
 
@@ -356,6 +386,8 @@ public enum SIMDTernaryOperation: String, CaseIterable, Sendable {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        case .regularizedIncompleteBeta: SIMDMath.regularizedIncompleteBeta(x, a: lo, b: hi)
+        case .regularizedIncompleteBetaInv: SIMDMath.regularizedIncompleteBetaInv(x, a: lo, b: hi)
         }
     }
 }
@@ -442,6 +474,7 @@ extension SIMDUnaryOperation {
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
         case .erfinv: SIMDMath.erfinv(x)
+        case .erfcinv: SIMDMath.erfcinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -458,6 +491,11 @@ extension SIMDBinaryOperation {
         case .min: SIMDMath.min(a, b)
         case .max: SIMDMath.max(a, b)
         case .step: SIMDMath.step(a, edge: b)
+        case .lbeta: SIMDMath.lbeta(a, b)
+        case .regularizedLowerGamma: SIMDMath.regularizedLowerGamma(a, shape: b)
+        case .regularizedUpperGamma: SIMDMath.regularizedUpperGamma(a, shape: b)
+        case .regularizedLowerGammaInv: SIMDMath.regularizedLowerGammaInv(a, shape: b)
+        case .regularizedUpperGammaInv: SIMDMath.regularizedUpperGammaInv(a, shape: b)
         }
     }
 }
@@ -469,6 +507,8 @@ extension SIMDTernaryOperation {
         case .clamp: SIMDMath.clamp(x, min: lo, max: hi)
         case .mix: SIMDMath.mix(x, lo, t: hi)
         case .smoothstep: SIMDMath.smoothstep(x, edge0: lo, edge1: hi)
+        case .regularizedIncompleteBeta: SIMDMath.regularizedIncompleteBeta(x, a: lo, b: hi)
+        case .regularizedIncompleteBetaInv: SIMDMath.regularizedIncompleteBetaInv(x, a: lo, b: hi)
         }
     }
 }

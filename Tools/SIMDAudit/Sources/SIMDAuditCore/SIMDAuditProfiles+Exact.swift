@@ -15,7 +15,7 @@ extension SIMDUnaryOperation {
             .sinpi, .cospi, .tanpi,
             .cbrt, .rsqrt,
             .sinh, .cosh, .tanh, .asinh, .acosh, .atanh,
-            .erf, .erfc, .erfinv, .tgamma, .lgamma:
+            .erf, .erfc, .erfinv, .erfcinv, .tgamma, .lgamma:
             nil
         }
     }
@@ -27,7 +27,11 @@ extension SIMDBinaryOperation {
         case .min: { SIMDExactReferenceOracles.ieeeMinimum($0.0, $0.1) }
         case .max: { SIMDExactReferenceOracles.ieeeMaximum($0.0, $0.1) }
         case .step: { SIMDExactReferenceOracles.step($0.0, edge: $0.1) }
-        case .pow, .atan2, .hypot: nil
+
+        case .pow, .atan2, .hypot,
+            .lbeta, .regularizedLowerGamma, .regularizedUpperGamma,
+            .regularizedLowerGammaInv, .regularizedUpperGammaInv:
+            nil
         }
     }
 }
@@ -38,6 +42,7 @@ extension SIMDTernaryOperation {
         case .clamp: { SIMDExactReferenceOracles.clamp($0.0, min: $0.1, max: $0.2) }
         case .mix: { SIMDExactReferenceOracles.mix($0.0, $0.1, t: $0.2) }
         case .smoothstep: { SIMDExactReferenceOracles.smoothstep($0.0, edge0: $0.1, edge1: $0.2) }
+        case .regularizedIncompleteBeta, .regularizedIncompleteBetaInv: nil
         }
     }
 }

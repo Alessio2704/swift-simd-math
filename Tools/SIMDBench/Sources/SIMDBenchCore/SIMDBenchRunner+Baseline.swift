@@ -59,7 +59,7 @@ extension SIMDBenchRunner {
         case .tgamma: makeBaseline(bridgeLoop: bench_baseline_buf_tgamma)
         case .lgamma: makeBaseline(bridgeLoop: bench_baseline_buf_lgamma)
 
-        case .erfinv:
+        case .erfinv, .erfcinv:
             preconditionFailure("Scalar-only op \(op.rawValue) has no vectorized baseline bridge")
         }
     }
@@ -93,6 +93,10 @@ extension SIMDBenchRunner {
         case .min: makeBaseline(bridgeLoop: bench_baseline_buf_min)
         case .max: makeBaseline(bridgeLoop: bench_baseline_buf_max)
         case .step: makeBaseline(bridgeLoop: bench_baseline_buf_step)
+
+        case .lbeta, .regularizedLowerGamma, .regularizedUpperGamma,
+            .regularizedLowerGammaInv, .regularizedUpperGammaInv:
+            preconditionFailure("Scalar-only op \(op.rawValue) has no vectorized baseline bridge")
         }
     }
 
@@ -116,6 +120,9 @@ extension SIMDBenchRunner {
         case .clamp: makeBaseline(bridgeLoop: bench_baseline_buf_clamp)
         case .mix: makeBaseline(bridgeLoop: bench_baseline_buf_mix)
         case .smoothstep: makeBaseline(bridgeLoop: bench_baseline_buf_smoothstep)
+
+        case .regularizedIncompleteBeta, .regularizedIncompleteBetaInv:
+            preconditionFailure("Scalar-only op \(op.rawValue) has no vectorized baseline bridge")
         }
     }
 
@@ -199,6 +206,9 @@ extension SIMDBenchRunner {
         case .erfinv:
             Self.makeScalarUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bench_boost_buf_erfinv)
 
+        case .erfcinv:
+            Self.makeScalarUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bench_boost_buf_erfcinv)
+
         case .exp, .exp2, .exp10, .expm1,
             .log, .log2, .log10, .log1p,
             .sin, .cos, .tan, .asin, .acos, .atan,
@@ -217,18 +227,49 @@ extension SIMDBenchRunner {
     }
 
     static func scalarBinaryBaseline(
-        for op: SIMDBinaryOperation, lhsInputs _: [Double], rhsInputs _: [Double]
+        for op: SIMDBinaryOperation, lhsInputs: [Double], rhsInputs: [Double]
     ) -> SIMDBenchBaseline<Double> {
-        preconditionFailure("No scalar-only baseline bridge registered for binary op: \(op.rawValue)")
+        let kind = op.spec.resolvedPerformanceBaseline
+        func makeBaseline(bridgeLoop: @escaping BaselineBinaryBridgeLoop) -> SIMDBenchBaseline<Double> {
+            Self.makeScalarBinaryBaseline(
+                kind: kind, lhsInputs: lhsInputs, rhsInputs: rhsInputs, bridgeLoop: bridgeLoop
+            )
+        }
+        return switch op {
+        case .lbeta: makeBaseline(bridgeLoop: bench_boost_buf_lbeta)
+        case .regularizedLowerGamma: makeBaseline(bridgeLoop: bench_boost_buf_gamma_p)
+        case .regularizedUpperGamma: makeBaseline(bridgeLoop: bench_boost_buf_gamma_q)
+        case .regularizedLowerGammaInv: makeBaseline(bridgeLoop: bench_boost_buf_gamma_p_inv)
+        case .regularizedUpperGammaInv: makeBaseline(bridgeLoop: bench_boost_buf_gamma_q_inv)
+
+        case .pow, .atan2, .hypot, .min, .max, .step:
+            preconditionFailure("No scalar-only baseline bridge registered for binary op: \(op.rawValue)")
+        }
     }
 
     static func scalarTernaryBaseline(
         for op: SIMDTernaryOperation,
-        firstInputs _: [Double],
-        secondInputs _: [Double],
-        thirdInputs _: [Double]
+        firstInputs: [Double],
+        secondInputs: [Double],
+        thirdInputs: [Double]
     ) -> SIMDBenchBaseline<Double> {
-        preconditionFailure("No scalar-only baseline bridge registered for ternary op: \(op.rawValue)")
+        let kind = op.spec.resolvedPerformanceBaseline
+        func makeBaseline(bridgeLoop: @escaping BaselineTernaryBridgeLoop) -> SIMDBenchBaseline<Double> {
+            Self.makeScalarTernaryBaseline(
+                kind: kind,
+                firstInputs: firstInputs,
+                secondInputs: secondInputs,
+                thirdInputs: thirdInputs,
+                bridgeLoop: bridgeLoop
+            )
+        }
+        return switch op {
+        case .regularizedIncompleteBeta: makeBaseline(bridgeLoop: bench_boost_buf_ibeta)
+        case .regularizedIncompleteBetaInv: makeBaseline(bridgeLoop: bench_boost_buf_ibeta_inv)
+
+        case .clamp, .mix, .smoothstep:
+            preconditionFailure("No scalar-only baseline bridge registered for ternary op: \(op.rawValue)")
+        }
     }
 
     private static func measureScalarBaselineUnary(

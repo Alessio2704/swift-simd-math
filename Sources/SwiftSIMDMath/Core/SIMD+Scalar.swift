@@ -220,6 +220,13 @@ extension SIMDMath {
         erfinv(SIMD2<Double>(repeating: x))[0]
     }
 
+    /// Evaluates IEEE-754 `erfcinv(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func erfcinv(_ x: Double) -> Double {
+        erfcinv(SIMD2<Double>(repeating: x))[0]
+    }
+
     /// Evaluates IEEE-754 `tgamma(x)` on scalar `Double`.
     @inlinable
     @inline(__always)
@@ -278,6 +285,41 @@ extension SIMDMath {
         step(SIMD2<Double>(repeating: x), edge: SIMD2<Double>(repeating: edge))[0]
     }
 
+    /// Evaluates `lbeta(a, b) = log(B(a, b))` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func lbeta(_ a: Double, _ b: Double) -> Double {
+        lbeta(SIMD2<Double>(repeating: a), SIMD2<Double>(repeating: b))[0]
+    }
+
+    /// Evaluates regularized lower incomplete gamma `P(shape, x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedLowerGamma(_ x: Double, shape: Double) -> Double {
+        regularizedLowerGamma(SIMD2<Double>(repeating: x), shape: SIMD2<Double>(repeating: shape))[0]
+    }
+
+    /// Evaluates regularized upper incomplete gamma `Q(shape, x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedUpperGamma(_ x: Double, shape: Double) -> Double {
+        regularizedUpperGamma(SIMD2<Double>(repeating: x), shape: SIMD2<Double>(repeating: shape))[0]
+    }
+
+    /// Evaluates inverse regularized lower incomplete gamma `P^-1(shape, p)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedLowerGammaInv(_ p: Double, shape: Double) -> Double {
+        regularizedLowerGammaInv(SIMD2<Double>(repeating: p), shape: SIMD2<Double>(repeating: shape))[0]
+    }
+
+    /// Evaluates inverse regularized upper incomplete gamma `Q^-1(shape, q)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedUpperGammaInv(_ q: Double, shape: Double) -> Double {
+        regularizedUpperGammaInv(SIMD2<Double>(repeating: q), shape: SIMD2<Double>(repeating: shape))[0]
+    }
+
     // MARK: Ternary
 
     /// Evaluates IEEE-754-2019 NaN-propagating `clamp(x, min, max)` on scalar `Double`.
@@ -301,6 +343,22 @@ extension SIMDMath {
         smoothstep(
             SIMD2<Double>(repeating: x), edge0: SIMD2<Double>(repeating: edge0), edge1: SIMD2<Double>(repeating: edge1)
         )[0]
+    }
+
+    /// Evaluates regularized incomplete beta `I_x(a, b)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedIncompleteBeta(_ x: Double, a: Double, b: Double) -> Double {
+        regularizedIncompleteBeta(
+            SIMD2<Double>(repeating: x), a: SIMD2<Double>(repeating: a), b: SIMD2<Double>(repeating: b))[0]
+    }
+
+    /// Evaluates inverse regularized incomplete beta `I_p^-1(a, b)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedIncompleteBetaInv(_ p: Double, a: Double, b: Double) -> Double {
+        regularizedIncompleteBetaInv(
+            SIMD2<Double>(repeating: p), a: SIMD2<Double>(repeating: a), b: SIMD2<Double>(repeating: b))[0]
     }
 
     // MARK: Dual-Unary

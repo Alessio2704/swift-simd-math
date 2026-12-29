@@ -35,7 +35,7 @@ extension SIMDUnaryOperation {
         case .erfc: { mpfr_ieee754_erfc($0) }
         case .tgamma: { mpfr_ieee754_tgamma($0) }
         case .lgamma: { mpfr_ieee754_lgamma($0) }
-        case .abs, .sign, .fract, .erfinv: nil
+        case .abs, .sign, .fract, .erfinv, .erfcinv: nil
         }
     }
 }
@@ -57,7 +57,10 @@ extension SIMDBinaryOperation {
                 return mpfr_ieee754_hypot(pair.0, pair.1)
             }
 
-        case .min, .max, .step: nil
+        case .min, .max, .step,
+            .lbeta, .regularizedLowerGamma, .regularizedUpperGamma,
+            .regularizedLowerGammaInv, .regularizedUpperGammaInv:
+            nil
         }
     }
 }
@@ -65,7 +68,9 @@ extension SIMDBinaryOperation {
 extension SIMDTernaryOperation {
     package var mpfrOracle: (@Sendable ((Double, Double, Double)) -> Double)? {
         switch self {
-        case .clamp, .mix, .smoothstep: nil
+        case .clamp, .mix, .smoothstep,
+            .regularizedIncompleteBeta, .regularizedIncompleteBetaInv:
+            nil
         }
     }
 }

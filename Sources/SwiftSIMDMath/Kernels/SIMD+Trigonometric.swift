@@ -332,14 +332,18 @@ extension SIMDMath {
         let isFast =
             (absBits &- SIMD2<UInt64>(repeating: 1))
             .< TrigConstants.payneHanekThreshold.bitsSplat
-        let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
-        var q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
-        var rHi =
-            safeX
-            .addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiHi))
-            .addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiLo))
-            .addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPi3))
+        var rHi = SIMD2<Double>.zero
         var rLo = SIMD2<Double>.zero
+        var q = SIMD2<Double>.zero
+        if any(isFast) {
+            let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
+            q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
+            rHi =
+                safeX
+                .addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiHi))
+                .addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiLo))
+                .addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPi3))
+        }
         for lane in 0..<2 where !isFast[lane] {
             let v = x[lane]
             if v != 0.0, v.isFinite {
@@ -465,6 +469,7 @@ extension SIMDMath {
         return Limb5(p0: m3.low, p1: p1, p2: p2, p3: p3, p4: p4)
     }
 
+    @inline(__always)
     private static func multiplyMantissaByFourWords(mant: UInt64, startIndex j0: Int) -> Limb5 {
         let words = Self.payneHanekTwoOverPiPointer.pointer
         let w0 = words[j0]
@@ -498,6 +503,7 @@ extension SIMDMath {
         return lo | (prod.limb(word + 1) << (PayneHanekConstants.limbBits - shift))
     }
 
+    @inline(__always)
     private static func convertFractionToRadiansHiLo(
         magHi: UInt64,
         magLo: UInt64,
@@ -632,11 +638,17 @@ extension SIMDMath {
         let isFast =
             (absBits &- SIMD2<UInt64>(repeating: 1))
             .< TrigConstants.payneHanekThreshold.bitsSplat
-        let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
-        var q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
-        let r1 = safeX.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiHi))
-        var (rHi, rSumErr) = twoSum(r1, -q * SIMD2<Double>(repeating: MathConstants.halfPiLo))
-        var rLo = rSumErr.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPi3))
+        var rHi = SIMD2<Double>.zero
+        var rLo = SIMD2<Double>.zero
+        var q = SIMD2<Double>.zero
+        if any(isFast) {
+            let safeX = x.replacing(with: SIMD2<Double>(repeating: 1.0), where: .!isFast)
+            q = (safeX * SIMD2<Double>(repeating: MathConstants.twoOverPi)).rounded(.toNearestOrAwayFromZero)
+            let r1 = safeX.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPiHi))
+            let (hi, rSumErr) = twoSum(r1, -q * SIMD2<Double>(repeating: MathConstants.halfPiLo))
+            rHi = hi
+            rLo = rSumErr.addingProduct(-q, SIMD2<Double>(repeating: MathConstants.halfPi3))
+        }
         for lane in 0..<2 where !isFast[lane] {
             let v = x[lane]
             if v != 0.0, v.isFinite {

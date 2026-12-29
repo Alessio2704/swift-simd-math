@@ -312,19 +312,26 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func erfinv(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let bound = ErfInvConstants.centralBound.splat
+        if _fastPath(all(abs(x) .<= bound)) {
+            return erfInvCentral(x)
+        }
+        return erfinvNonCentral(x)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func erfinvNonCentral(_ x: SIMD2<Double>) -> SIMD2<Double> {
         let x0 = x[0]
         let x1 = x[1]
         let ax0 = Swift.abs(x0)
         let ax1 = Swift.abs(x1)
-        let bound = ErfInvConstants.centralBound.value
-        let c0 = ax0 <= bound
-        let c1 = ax1 <= bound
-        if c0, c1 {
-            return erfInvCentral(x)
-        }
         if _slowPath(!(ax0 < 1.0 && ax1 < 1.0)) {
             return erfinvCold(x)
         }
+        let bound = ErfInvConstants.centralBound.value
+        let c0 = ax0 <= bound
+        let c1 = ax1 <= bound
         if !c0, !c1 {
             let mag = erfcInvTail(SIMD2(1.0 - ax0, 1.0 - ax1))
             let signBit = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.signMask
@@ -378,14 +385,123 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func erfinv(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(lowHalf: erfinv(x.lowHalf), highHalf: erfinv(x.highHalf))
+        let bound = SIMD4<Double>(repeating: ErfInvConstants.centralBound.value)
+        if _fastPath(all(abs(x) .<= bound)) {
+            return SIMD4<Double>(lowHalf: erfInvCentral(x.lowHalf), highHalf: erfInvCentral(x.highHalf))
+        }
+        return SIMD4<Double>(lowHalf: erfinv(x.lowHalf), highHalf: erfinv(x.highHalf))
     }
 
     /// Evaluates IEEE-754 `erfinv(x)` on `SIMD8<Double>`.
     @inlinable
     @inline(__always)
     public static func erfinv(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(lowHalf: erfinv(x.lowHalf), highHalf: erfinv(x.highHalf))
+        let bound = SIMD8<Double>(repeating: ErfInvConstants.centralBound.value)
+        if _fastPath(all(abs(x) .<= bound)) {
+            let lo = SIMD4<Double>(
+                lowHalf: erfInvCentral(x.lowHalf.lowHalf), highHalf: erfInvCentral(x.lowHalf.highHalf))
+            let hi = SIMD4<Double>(
+                lowHalf: erfInvCentral(x.highHalf.lowHalf), highHalf: erfInvCentral(x.highHalf.highHalf))
+            return SIMD8<Double>(lowHalf: lo, highHalf: hi)
+        }
+        return SIMD8<Double>(lowHalf: erfinv(x.lowHalf), highHalf: erfinv(x.highHalf))
+    }
+
+    // MARK: - Public API: erfcinv
+
+    /// Evaluates IEEE-754 `erfcinv(x)` on `SIMD2<Double>` for `x in [0, 2]`.
+    @inlinable
+    @inline(__always)
+    public static func erfcinv(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        if _fastPath(all((x .>= 0.5) .& (x .<= 1.5))) {
+            return erfInvCentral(1.0 - x)
+        }
+        return erfcinvNonCentral(x)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func erfcinvNonCentral(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let x0 = x[0]
+        let x1 = x[1]
+        if _slowPath(!(x0 > 0.0 && x0 < 2.0 && x1 > 0.0 && x1 < 2.0)) {
+            return erfcinvCold(x)
+        }
+        let n0 = x0 > 1.0
+        let n1 = x1 > 1.0
+        let c0 = n0 ? (2.0 - x0) : x0
+        let c1 = n1 ? (2.0 - x1) : x1
+        let t0 = c0 < ErfInvConstants.centralBound.value
+        let t1 = c1 < ErfInvConstants.centralBound.value
+        if t0, t1 {
+            let mag = erfcInvTail(SIMD2(c0, c1))
+            return mag.replacing(with: -mag, where: SIMD2(x0, x1) .> 1.0)
+        }
+        let cIn = t0 ? (1.0 - c1) : (1.0 - c0)
+        let tIn = t0 ? c0 : c1
+        let cOut = erfInvCentralScalar(cIn)
+        let tOut = erfcInvTailScalar(tIn)
+        let m0 = t0 ? tOut : cOut
+        let m1 = t0 ? cOut : tOut
+        return SIMD2(n0 ? -m0 : m0, n1 ? -m1 : m1)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func erfcinvCold(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let isValid = (x .>= 0.0) .& (x .<= 2.0)
+        let isInterior = (x .> 0.0) .& (x .< 2.0)
+        var res = SIMD2<Double>.zero
+
+        if any(isInterior) {
+            let sx = x.replacing(with: 1.0, where: .!isInterior)
+            let isNeg = sx .> 1.0
+            let c = sx.replacing(with: 2.0 - sx, where: isNeg)
+            let isCentral = isInterior .& (c .>= ErfInvConstants.centralBound.splat)
+            let isTail = isInterior .& (c .< ErfInvConstants.centralBound.splat)
+            var mag = SIMD2<Double>.zero
+
+            if any(isCentral) {
+                let sc = c.replacing(with: 1.0, where: .!isCentral)
+                mag = mag.replacing(with: erfInvCentral(1.0 - sc), where: isCentral)
+            }
+            if any(isTail) {
+                let sc = c.replacing(with: 0.25, where: .!isTail)
+                mag = mag.replacing(with: erfcInvTail(sc), where: isTail)
+            }
+            let signed = mag.replacing(with: -mag, where: isNeg)
+            res = signed.replacing(with: 0.0, where: sx .== 1.0)
+        }
+
+        res = res.replacing(with: .infinity, where: x .== 0.0)
+        res = res.replacing(with: -.infinity, where: x .== 2.0)
+        return res.replacing(with: .nan, where: .!isValid)
+    }
+
+    /// Evaluates IEEE-754 `erfcinv(x)` on `SIMD4<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func erfcinv(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        if _fastPath(all((x .>= 0.5) .& (x .<= 1.5))) {
+            let d = 1.0 - x
+            return SIMD4<Double>(lowHalf: erfInvCentral(d.lowHalf), highHalf: erfInvCentral(d.highHalf))
+        }
+        return SIMD4<Double>(lowHalf: erfcinv(x.lowHalf), highHalf: erfcinv(x.highHalf))
+    }
+
+    /// Evaluates IEEE-754 `erfcinv(x)` on `SIMD8<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func erfcinv(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        if _fastPath(all((x .>= 0.5) .& (x .<= 1.5))) {
+            let d = 1.0 - x
+            let lo = SIMD4<Double>(
+                lowHalf: erfInvCentral(d.lowHalf.lowHalf), highHalf: erfInvCentral(d.lowHalf.highHalf))
+            let hi = SIMD4<Double>(
+                lowHalf: erfInvCentral(d.highHalf.lowHalf), highHalf: erfInvCentral(d.highHalf.highHalf))
+            return SIMD8<Double>(lowHalf: lo, highHalf: hi)
+        }
+        return SIMD8<Double>(lowHalf: erfcinv(x.lowHalf), highHalf: erfcinv(x.highHalf))
     }
 
     // MARK: - Chebyshev Estrin-15 Evaluation Helpers
@@ -478,7 +594,8 @@ extension SIMDMath {
     @inline(__always)
     static func erfcInvTail(_ c: SIMD2<Double>) -> SIMD2<Double> {
         let fastBound = ErfInvConstants.tailFastBound.value
-        if _slowPath(c[0] >= fastBound || c[1] >= fastBound) {
+        let minNorm = Double.leastNormalMagnitude
+        if _slowPath(c[0] >= fastBound || c[1] >= fastBound || c[0] < minNorm || c[1] < minNorm) {
             return erfcInvTailNonFast(c)
         }
         let logTable = Self.logTablePointer.pointer
@@ -526,9 +643,50 @@ extension SIMDMath {
     @inline(never)
     static func erfcInvTailNonFast(_ c: SIMD2<Double>) -> SIMD2<Double> {
         let fastBound = ErfInvConstants.tailFastBound.value
-        let r0 = c[0] < fastBound ? erfcInvTailFastScalar(c[0]) : erfcInvTailNearCentralScalar(c[0])
-        let r1 = c[1] < fastBound ? erfcInvTailFastScalar(c[1]) : erfcInvTailNearCentralScalar(c[1])
+        let minNorm = Double.leastNormalMagnitude
+        let r0: Double =
+            c[0] < minNorm
+            ? erfcInvTailSubnormal(SIMD2<Double>(repeating: c[0]))[0]
+            : (c[0] < fastBound ? erfcInvTailFastScalar(c[0]) : erfcInvTailNearCentralScalar(c[0]))
+        let r1: Double =
+            c[1] < minNorm
+            ? erfcInvTailSubnormal(SIMD2<Double>(repeating: c[1]))[0]
+            : (c[1] < fastBound ? erfcInvTailFastScalar(c[1]) : erfcInvTailNearCentralScalar(c[1]))
         return SIMD2(r0, r1)
+    }
+
+    @inlinable
+    @inline(__always)
+    static func erfcInvTailSubnormal(_ c: SIMD2<Double>) -> SIMD2<Double> {
+        let normC = c * SIMD2<Double>(repeating: IEEE754.subnormalScale)
+        let expAdj = SIMD2<Int64>(repeating: Int64(IEEE754.subnormalExpAdjust))
+        let neg = -logTableFast(
+            u: unsafeBitCast(normC, to: SIMD2<UInt64>.self),
+            expAdjust: expAdj,
+            table: Self.logTablePointer.pointer
+        )
+        let u = neg.squareRoot()
+        let uBits = unsafeBitCast(u, to: SIMD2<UInt64>.self)
+        let baseBits = SIMD2<UInt64>(repeating: 0x3FEA_0000_0000_0000)
+        let rawIdx = (uBits &- baseBits) &>> 47
+        let clampedIdx = rawIdx.replacing(with: 162, where: rawIdx .> 162)
+        let safeIdx = clampedIdx.replacing(with: 0, where: uBits .< baseBits)
+        let centerMask = SIMD2<UInt64>(repeating: ~0x0000_7FFF_FFFF_FFFF)
+        let centerHalf = SIMD2<UInt64>(repeating: 0x0000_4000_0000_0000)
+        let center = unsafeBitCast((uBits & centerMask) | centerHalf, to: SIMD2<Double>.self)
+        let table = Self.erfcInvTailTablePointer.pointer
+        let t0 = table + (Int(truncatingIfNeeded: safeIdx[0]) &<< 3)
+        let t1 = table + (Int(truncatingIfNeeded: safeIdx[1]) &<< 3)
+        let s = u - center
+        let s2 = s * s
+        let s4 = s2 * s2
+        let p01 = SIMD2(t0[0], t1[0]).addingProduct(SIMD2(t0[1], t1[1]), s)
+        let p23 = SIMD2(t0[2], t1[2]).addingProduct(SIMD2(t0[3], t1[3]), s)
+        let p45 = SIMD2(t0[4], t1[4]).addingProduct(SIMD2(t0[5], t1[5]), s)
+        let p67 = SIMD2(t0[6], t1[6]).addingProduct(SIMD2(t0[7], t1[7]), s)
+        let p03 = p01.addingProduct(p23, s2)
+        let p47 = p45.addingProduct(p67, s2)
+        return u - p03.addingProduct(p47, s4)
     }
 
     @inlinable
@@ -536,6 +694,9 @@ extension SIMDMath {
     static func erfcInvTailScalar(_ c: Double) -> Double {
         if _slowPath(c >= ErfInvConstants.tailFastBound.value) {
             return erfcInvTailNearCentralScalar(c)
+        }
+        if _slowPath(c < Double.leastNormalMagnitude) {
+            return erfcInvTailSubnormal(SIMD2<Double>(repeating: c))[0]
         }
         return erfcInvTailFastScalar(c)
     }

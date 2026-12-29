@@ -8,6 +8,8 @@ extension SIMDTernaryOperation {
         case .clamp: Self.clampSpec
         case .mix: Self.mixSpec
         case .smoothstep: Self.smoothstepSpec
+        case .regularizedIncompleteBeta: Self.betaCDFSpec
+        case .regularizedIncompleteBetaInv: Self.betaInvSpec
         }
     }
 }
@@ -58,5 +60,78 @@ extension SIMDTernaryOperation {
             domains: (.allFinite, .allFinite, .allFinite),
             oracle: SIMDExactReferenceOracles.smoothstep
         )
+    )
+
+    private static let betaCDFSpec = SIMDTernarySpec(
+        maxULP: 192,
+        qualityBaseline: .boostMPFR,
+        performanceBaselineFamily: .boostMath,
+        domains: (.distributionProbability, .positiveShape, .positiveShape),
+        codomain: .closed(0.0...1.0),
+        coldPathContract: .nonFiniteOrOverflowOnly,
+        ieee754Spec: TernaryIEEE754Spec(
+            domains: (.distributionProbability, .positiveShape, .positiveShape)
+        ) { x, a, b in
+            if x.isNaN || a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 || a.isInfinite || b.isInfinite { return .nan }
+            if x <= 0.0 { return .positiveZero }
+            if x >= 1.0 { return .exact(1.0) }
+            return .anyFinite
+        }
+    )
+
+    private static let betaInvSpec = SIMDTernarySpec(
+        maxULP: 128,
+        qualityBaseline: .boostMPFR,
+        performanceBaselineFamily: .boostMath,
+        domains: (.probabilityOpen, .positiveShape, .positiveShape),
+        codomain: .closed(0.0...1.0),
+        coldPathContract: .finiteRegimes(
+            fast: [
+                SIMDRegime(
+                    "betaInvA1(a == 1)",
+                    sample: { rng in
+                        (0.02 + rng.nextUnitDouble() * 0.96, 1.0, 0.5 + rng.nextUnitDouble() * 20.0)
+                    },
+                    matches: { u, a, b in
+                        u > 0 && u < 1 && a == 1.0 && b > 0 && b.isFinite
+                    }
+                ),
+                SIMDRegime(
+                    "betaInvB1(b == 1)",
+                    sample: { rng in
+                        let a =
+                            (rng.nextUInt64() & 1) == 0
+                            ? (0.2 + rng.nextUnitDouble() * 0.7)
+                            : (1.1 + rng.nextUnitDouble() * 20.0)
+                        return (0.02 + rng.nextUnitDouble() * 0.96, a, 1.0)
+                    },
+                    matches: { u, a, b in
+                        u > 0 && u < 1 && a > 0 && a != 1.0 && a.isFinite && b == 1.0
+                    }
+                ),
+                SIMDRegime(
+                    "betaInvGeneral(a != 1, b != 1)",
+                    sample: { rng in
+                        let u = 0.02 + rng.nextUnitDouble() * 0.96
+                        let a = 1.5 + rng.nextUnitDouble() * 20.0
+                        let b = 1.5 + rng.nextUnitDouble() * 20.0
+                        return (u, a, b)
+                    },
+                    matches: { u, a, b in
+                        u > 0 && u < 1 && a > 0 && a != 1.0 && b > 0 && b != 1.0 && a.isFinite && b.isFinite
+                    }
+                )
+            ]
+        ),
+        ieee754Spec: TernaryIEEE754Spec(domains: (.probabilityOpen, .positiveShape, .positiveShape)) { u, a, b in
+            if u.isNaN || a.isNaN || b.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || b <= 0.0 || a.isInfinite
+                || b.isInfinite
+            {
+                return .nan
+            }
+            if u == 0.0 { return .positiveZero }
+            if u == 1.0 { return .exact(1.0) }
+            return .anyFinite
+        }
     )
 }

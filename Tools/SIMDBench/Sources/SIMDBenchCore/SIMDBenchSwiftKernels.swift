@@ -429,3 +429,179 @@ enum SwiftBenchSmoothstep: SIMDBenchTernaryKernel {
         SIMDMath.smoothstep(a, edge0: b, edge1: c)
     }
 }
+
+enum SwiftBenchErfcinv: SIMDBenchUnaryKernel {
+    @inline(__always)
+    static func apply(_ x: Double) -> Double {
+        SIMDMath.erfcinv(x)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.erfcinv(x)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.erfcinv(x)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.erfcinv(x)
+    }
+}
+
+enum SwiftBenchLbeta: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ a: Double, _ b: Double) -> Double {
+        SIMDMath.lbeta(a, b)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.lbeta(a, b)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.lbeta(a, b)
+    }
+
+    @inline(__always)
+    static func apply(_ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.lbeta(a, b)
+    }
+}
+
+enum SwiftBenchRegularizedLowerGamma: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ x: Double, _ shape: Double) -> Double {
+        SIMDMath.regularizedLowerGamma(x, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD2<Double>, _ shape: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.regularizedLowerGamma(x, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD4<Double>, _ shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.regularizedLowerGamma(x, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD8<Double>, _ shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.regularizedLowerGamma(x, shape: shape)
+    }
+}
+
+enum SwiftBenchRegularizedUpperGamma: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ x: Double, _ shape: Double) -> Double {
+        SIMDMath.regularizedUpperGamma(x, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD2<Double>, _ shape: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.regularizedUpperGamma(x, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD4<Double>, _ shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.regularizedUpperGamma(x, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD8<Double>, _ shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.regularizedUpperGamma(x, shape: shape)
+    }
+}
+
+enum SwiftBenchRegularizedLowerGammaInv: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ p: Double, _ shape: Double) -> Double {
+        SIMDMath.regularizedLowerGammaInv(p, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ p: SIMD2<Double>, _ shape: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.regularizedLowerGammaInv(p, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ p: SIMD4<Double>, _ shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.regularizedLowerGammaInv(p, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ p: SIMD8<Double>, _ shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.regularizedLowerGammaInv(p, shape: shape)
+    }
+}
+
+enum SwiftBenchRegularizedUpperGammaInv: SIMDBenchBinaryKernel {
+    @inline(__always)
+    static func apply(_ q: Double, _ shape: Double) -> Double {
+        SIMDMath.regularizedUpperGammaInv(q, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ q: SIMD2<Double>, _ shape: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.regularizedUpperGammaInv(q, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ q: SIMD4<Double>, _ shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.regularizedUpperGammaInv(q, shape: shape)
+    }
+
+    @inline(__always)
+    static func apply(_ q: SIMD8<Double>, _ shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.regularizedUpperGammaInv(q, shape: shape)
+    }
+}
+
+enum SwiftBenchRegularizedIncompleteBeta: SIMDBenchTernaryKernel {
+    @inline(__always)
+    static func apply(_ x: Double, _ a: Double, _ b: Double) -> Double {
+        SIMDMath.regularizedIncompleteBeta(x, a: a, b: b)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD2<Double>, _ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.regularizedIncompleteBeta(x, a: a, b: b)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD4<Double>, _ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.regularizedIncompleteBeta(x, a: a, b: b)
+    }
+
+    @inline(__always)
+    static func apply(_ x: SIMD8<Double>, _ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.regularizedIncompleteBeta(x, a: a, b: b)
+    }
+}
+
+enum SwiftBenchRegularizedIncompleteBetaInv: SIMDBenchTernaryKernel {
+    @inline(__always)
+    static func apply(_ p: Double, _ a: Double, _ b: Double) -> Double {
+        SIMDMath.regularizedIncompleteBetaInv(p, a: a, b: b)
+    }
+
+    @inline(__always)
+    static func apply(_ p: SIMD2<Double>, _ a: SIMD2<Double>, _ b: SIMD2<Double>) -> SIMD2<Double> {
+        SIMDMath.regularizedIncompleteBetaInv(p, a: a, b: b)
+    }
+
+    @inline(__always)
+    static func apply(_ p: SIMD4<Double>, _ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
+        SIMDMath.regularizedIncompleteBetaInv(p, a: a, b: b)
+    }
+
+    @inline(__always)
+    static func apply(_ p: SIMD8<Double>, _ a: SIMD8<Double>, _ b: SIMD8<Double>) -> SIMD8<Double> {
+        SIMDMath.regularizedIncompleteBetaInv(p, a: a, b: b)
+    }
+}

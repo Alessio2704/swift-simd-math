@@ -166,6 +166,11 @@ extension SIMDBenchRunner {
         case .min: run(SwiftBenchMin.self)
         case .max: run(SwiftBenchMax.self)
         case .step: run(SwiftBenchStep.self)
+        case .lbeta: run(SwiftBenchLbeta.self)
+        case .regularizedLowerGamma: run(SwiftBenchRegularizedLowerGamma.self)
+        case .regularizedUpperGamma: run(SwiftBenchRegularizedUpperGamma.self)
+        case .regularizedLowerGammaInv: run(SwiftBenchRegularizedLowerGammaInv.self)
+        case .regularizedUpperGammaInv: run(SwiftBenchRegularizedUpperGammaInv.self)
         }
     }
 
@@ -222,6 +227,8 @@ extension SIMDBenchRunner {
         case .clamp: run(SwiftBenchClamp.self)
         case .mix: run(SwiftBenchMix.self)
         case .smoothstep: run(SwiftBenchSmoothstep.self)
+        case .regularizedIncompleteBeta: run(SwiftBenchRegularizedIncompleteBeta.self)
+        case .regularizedIncompleteBetaInv: run(SwiftBenchRegularizedIncompleteBetaInv.self)
         }
     }
 }

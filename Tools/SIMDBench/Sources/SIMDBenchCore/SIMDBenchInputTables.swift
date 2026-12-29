@@ -9,9 +9,8 @@ import _SIMDTesting
 /// seeds, tables, or `benchSafeRange` magic numbers.
 ///
 /// - Coherent tables draw strictly from `fast` regimes (or domain-safe interior), avoiding all cold paths.
-/// - Divergent tables schedule every ordered regime pair `(R_i, R_j)` in lanes `(0, 1)` (guaranteeing
-///   `SIMD2`, `SIMD4`, and `SIMD8` all hit every fast×cold and cold×cold mix), then rotate all regimes
-///   across all 8 lanes for the remainder of the 256-vector table.
+/// - Divergent tables cycle through every ordered regime pair `(R_i, R_j)` across adjacent lane pairs
+///   (guaranteeing `SIMD2`, `SIMD4`, and `SIMD8` all hit every homogeneous and mixed fast×cold / cold×cold pair).
 package enum SIMDBenchInputTables {
     private static let tableCount = 256
     private static let maxAccumulatorSafeMagnitude = 1.0e280
@@ -199,28 +198,16 @@ extension SIMDBenchInputTables {
         pack: ([Input]) -> Void
     ) {
         let count = samplers.count
-        var generated = 0
-        for i in 0..<count where generated < Self.tableCount {
-            for j in 0..<count where generated < Self.tableCount {
-                var row: [Input] = []
-                row.reserveCapacity(8)
-                row.append(samplers[i](&rng))
-                row.append(samplers[j](&rng))
-                for lane in 2..<8 {
-                    row.append(samplers[(i + j + lane) % count](&rng))
-                }
-                pack(row)
-                generated += 1
-            }
-        }
-        while generated < Self.tableCount {
+        let pairCount = Swift.max(1, count * count)
+        for vecIdx in 0..<Self.tableCount {
             var row: [Input] = []
             row.reserveCapacity(8)
-            for lane in 0..<8 {
-                row.append(samplers[(generated * 8 + lane + generated / Swift.max(1, count)) % count](&rng))
+            for pairSlot in 0..<4 {
+                let pairIdx = (vecIdx + pairSlot) % pairCount
+                row.append(samplers[pairIdx / count](&rng))
+                row.append(samplers[pairIdx % count](&rng))
             }
             pack(row)
-            generated += 1
         }
     }
 

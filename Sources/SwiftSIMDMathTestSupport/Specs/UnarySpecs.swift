@@ -37,6 +37,7 @@ extension SIMDUnaryOperation {
         case .erf: Self.erfSpec
         case .erfc: Self.erfcSpec
         case .erfinv: Self.erfinvSpec
+        case .erfcinv: Self.erfcinvSpec
         case .tgamma: Self.tgammaSpec
         case .lgamma: Self.lgammaSpec
         }
@@ -493,6 +494,53 @@ extension SIMDUnaryOperation {
             if x == 1.0 { return .positiveInfinity }
             if x == 0.0 { return x.sign == .minus ? .negativeZero : .positiveZero }
             if x.isSubnormal { return .anySubnormal }
+            return .anyFinite
+        }
+    )
+
+    private static let erfcinvSpec = SIMDUnarySpec(
+        maxULP: 2,
+        qualityBaseline: .boostMPFR,
+        performanceBaselineFamily: .boostMath,
+        domain: .zeroToTwoOpen,
+        codomain: .unbounded,
+        coldPathContract: .finiteRegimes(
+            cold: [
+                SIMDRegime(
+                    "erfcinvTail(x < 0.5 or x > 1.5)",
+                    sample: { rng in
+                        let c = rng.nextExponentDouble(minExp: -1074, maxExp: -2, signed: false)
+                        let safeC = Swift.min(c, ErfInvConstants.centralBound.value.nextDown)
+                        if (rng.nextUInt64() & 1) == 0 {
+                            return safeC
+                        }
+                        return 2.0 - Swift.max(safeC, Double(2.0).ulp)
+                    },
+                    matches: { x in
+                        (x > 0.0 && x < ErfInvConstants.centralBound.value)
+                            || (x > 2.0 - ErfInvConstants.centralBound.value && x < 2.0)
+                    }
+                )
+            ],
+            fast: [
+                SIMDRegime(
+                    "erfcinvCentral(0.5 <= x <= 1.5)",
+                    sample: { rng in
+                        let lo = ErfInvConstants.centralBound.value
+                        let hi = 2.0 - lo
+                        return lo + rng.nextUnitDouble() * (hi - lo)
+                    },
+                    matches: { x in
+                        x >= ErfInvConstants.centralBound.value && x <= 2.0 - ErfInvConstants.centralBound.value
+                    }
+                )
+            ]
+        ),
+        ieee754Spec: UnaryIEEE754Spec(domain: .zeroToTwoOpen) { x in
+            if x.isNaN || x.isInfinite || x < 0.0 || x > 2.0 { return .nan }
+            if x == 0.0 { return .positiveInfinity }
+            if x == 1.0 { return .positiveZero }
+            if x == 2.0 { return .negativeInfinity }
             return .anyFinite
         }
     )

@@ -347,4 +347,157 @@ struct SIMDMathSpecialIdentityTests {
             }
         }
     }
+
+    @Test("Special functions satisfy erfcinv, incomplete gamma, and incomplete beta identities across all widths")
+    func verifySpecialFunctionIdentities() {
+        for width in SIMDEvaluationWidth.allCases {
+            Self.verifyErfcInvIdentities(at: width)
+            Self.verifyGammaIdentities(at: width)
+            Self.verifyBetaIdentities(at: width)
+        }
+    }
+
+    private static func verifyErfcInvIdentities(at width: SIMDEvaluationWidth) {
+        let lanes = width.laneCount
+        let erfcPoints: [Double] = [1.0e-100, 1.0e-6, 0.25, 0.5, 1.0, 1.5, 1.999]
+        for base in stride(from: 0, to: erfcPoints.count, by: lanes) {
+            let batch = (0..<lanes).map { lane in erfcPoints[(lane + base) % erfcPoints.count] }
+            let inv = SIMDUnaryOperation.erfcinv.evaluateLanes(at: width, inputs: batch)
+            let rt = SIMDUnaryOperation.erfc.evaluateLanes(at: width, inputs: inv)
+            for lane in 0..<lanes {
+                let rel = abs(rt[lane] - batch[lane]) / max(batch[lane], 1.0e-300)
+                #expect(rel <= 1.0e-12, "\(width.swiftTypeName) erfc(erfcinv(\(batch[lane])))=\(rt[lane])")
+            }
+        }
+
+        let mixedPairs: [SIMD2<Double>] = [
+            SIMD2(0.25, 1.0),
+            SIMD2(0.75, 0.0),
+            SIMD2(0.75, 2.0),
+            SIMD2(0.75, 0.05),
+            SIMD2(0.25, 1.0e-310)
+        ]
+        for pair in mixedPairs {
+            let got = SIMDUnaryOperation.erfcinv.evaluate(pair)
+            for lane in 0..<2 {
+                let expected = SIMDUnaryOperation.erfcinv.evaluate(pair[lane])
+                if expected.isNaN {
+                    #expect(got[lane].isNaN)
+                } else {
+                    #expect(got[lane].bitPattern == expected.bitPattern)
+                }
+            }
+        }
+    }
+
+    private static func verifyGammaIdentities(at width: SIMDEvaluationWidth) {
+        let lanes = width.laneCount
+        let gammaPairs: [(x: Double, a: Double)] = [
+            (0.5, 0.5), (1.0, 1.0), (2.5, 3.0), (8.0, 5.0), (20.0, 15.0), (120.0, 100.0)
+        ]
+        for base in stride(from: 0, to: gammaPairs.count, by: lanes) {
+            let batch = (0..<lanes).map { lane in
+                let item = gammaPairs[(lane + base) % gammaPairs.count]
+                return BinaryInput(a: item.x, b: item.a)
+            }
+            let pVals = SIMDBinaryOperation.regularizedLowerGamma.evaluateLanes(at: width, inputs: batch)
+            let qVals = SIMDBinaryOperation.regularizedUpperGamma.evaluateLanes(at: width, inputs: batch)
+            for lane in 0..<lanes {
+                #expect(
+                    abs(pVals[lane] + qVals[lane] - 1.0) <= 1.0e-12,
+                    "\(width.swiftTypeName) P+Q=\(pVals[lane] + qVals[lane]) for \(batch[lane])")
+            }
+        }
+
+        let probShapes: [(p: Double, a: Double)] = [
+            (0.01, 0.5), (0.2, 1.0), (0.5, 2.5), (0.8, 10.0), (0.95, 50.0)
+        ]
+        for base in stride(from: 0, to: probShapes.count, by: lanes) {
+            let batch = (0..<lanes).map { lane in
+                let item = probShapes[(lane + base) % probShapes.count]
+                return BinaryInput(a: item.p, b: item.a)
+            }
+            let xLower = SIMDBinaryOperation.regularizedLowerGammaInv.evaluateLanes(at: width, inputs: batch)
+            let pBack = SIMDBinaryOperation.regularizedLowerGamma.evaluateLanes(
+                at: width, inputs: (0..<lanes).map { lane in BinaryInput(a: xLower[lane], b: batch[lane].b) })
+            let xUpper = SIMDBinaryOperation.regularizedUpperGammaInv.evaluateLanes(at: width, inputs: batch)
+            let qBack = SIMDBinaryOperation.regularizedUpperGamma.evaluateLanes(
+                at: width, inputs: (0..<lanes).map { lane in BinaryInput(a: xUpper[lane], b: batch[lane].b) })
+            for lane in 0..<lanes {
+                #expect(
+                    abs(pBack[lane] - batch[lane].a) <= 1.0e-11,
+                    "\(width.swiftTypeName) P(Pinv(\(batch[lane])))=\(pBack[lane])")
+                #expect(
+                    abs(qBack[lane] - batch[lane].a) <= 1.0e-11,
+                    "\(width.swiftTypeName) Q(Qinv(\(batch[lane])))=\(qBack[lane])")
+            }
+        }
+    }
+
+    private static func verifyBetaIdentities(at width: SIMDEvaluationWidth) {
+        let lanes = width.laneCount
+        let lbetaPairs: [(a: Double, b: Double)] = [
+            (0.25, 173.0), (10.0, 40.0), (20.0, 20.0), (10.0, 40.0),
+            (0.5, 25.0), (1.0, 1.0), (0.5, 3.38175), (9.0, 30.0)
+        ]
+        for base in stride(from: 0, to: lbetaPairs.count, by: lanes) {
+            let lhsBatch = (0..<lanes).map { lane in
+                let pair = lbetaPairs[(lane + base) % lbetaPairs.count]
+                return BinaryInput(a: pair.a, b: pair.b)
+            }
+            let rhsBatch = (0..<lanes).map { lane in
+                let pair = lbetaPairs[(lane + base) % lbetaPairs.count]
+                return BinaryInput(a: pair.b, b: pair.a)
+            }
+            let lhs = SIMDBinaryOperation.lbeta.evaluateLanes(at: width, inputs: lhsBatch)
+            let rhs = SIMDBinaryOperation.lbeta.evaluateLanes(at: width, inputs: rhsBatch)
+            for lane in 0..<lanes {
+                #expect(
+                    lhs[lane] == rhs[lane],
+                    "\(width.swiftTypeName) lbeta symmetry failed for \(lhsBatch[lane]): \(lhs[lane]) vs \(rhs[lane])"
+                )
+            }
+        }
+        let betaTriplets: [(x: Double, a: Double, b: Double)] = [
+            (0.2, 0.5, 0.5), (0.3, 2.0, 5.0), (0.5, 1.0, 1.0), (0.7, 4.0, 2.0), (0.85, 15.0, 10.0)
+        ]
+        for base in stride(from: 0, to: betaTriplets.count, by: lanes) {
+            let lhsBatch = (0..<lanes).map { lane in
+                let triplet = betaTriplets[(lane + base) % betaTriplets.count]
+                return TernaryInput(x: triplet.x, lower: triplet.a, upper: triplet.b)
+            }
+            let rhsBatch = (0..<lanes).map { lane in
+                let triplet = betaTriplets[(lane + base) % betaTriplets.count]
+                return TernaryInput(x: 1.0 - triplet.x, lower: triplet.b, upper: triplet.a)
+            }
+            let lhs = SIMDTernaryOperation.regularizedIncompleteBeta.evaluateLanes(at: width, inputs: lhsBatch)
+            let rhs = SIMDTernaryOperation.regularizedIncompleteBeta.evaluateLanes(at: width, inputs: rhsBatch)
+            for lane in 0..<lanes {
+                #expect(
+                    abs(lhs[lane] + rhs[lane] - 1.0) <= 1.0e-11,
+                    "\(width.swiftTypeName) I_x(a,b)+I_{1-x}(b,a)=\(lhs[lane] + rhs[lane])")
+            }
+        }
+
+        let betaInvTriplets: [(p: Double, a: Double, b: Double)] = [
+            (0.05, 0.5, 0.5), (0.25, 2.0, 5.0), (0.5, 1.0, 1.0), (0.75, 4.0, 2.0), (0.95, 15.0, 10.0)
+        ]
+        for base in stride(from: 0, to: betaInvTriplets.count, by: lanes) {
+            let batch = (0..<lanes).map { lane in
+                let triplet = betaInvTriplets[(lane + base) % betaInvTriplets.count]
+                return TernaryInput(x: triplet.p, lower: triplet.a, upper: triplet.b)
+            }
+            let xVals = SIMDTernaryOperation.regularizedIncompleteBetaInv.evaluateLanes(at: width, inputs: batch)
+            let pBack = SIMDTernaryOperation.regularizedIncompleteBeta.evaluateLanes(
+                at: width,
+                inputs: (0..<lanes).map { lane in
+                    TernaryInput(x: xVals[lane], lower: batch[lane].lower, upper: batch[lane].upper)
+                })
+            for lane in 0..<lanes {
+                #expect(
+                    abs(pBack[lane] - batch[lane].x) <= 1.0e-11,
+                    "\(width.swiftTypeName) I(Iinv(\(batch[lane])))=\(pBack[lane])")
+            }
+        }
+    }
 }

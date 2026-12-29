@@ -126,7 +126,7 @@ extension SIMDUnaryOperation {
         case .asin, .atan, .cbrt, .sign, .sinh, .tanh, .asinh, .atanh, .erf, .erfinv:
             UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
 
-        case .acos, .rsqrt, .erfc:
+        case .acos, .rsqrt, .erfc, .erfcinv:
             UnaryInvariantSpec(monotonicity: .nonIncreasing, parity: nil)
 
         case .fract, .tgamma, .lgamma:
@@ -145,6 +145,9 @@ extension SIMDBinaryOperation {
         case .hypot: Self.hypotInvariant
         case .min, .max: BinaryInvariantSpec(isCommutative: true)
         case .step: Self.stepInvariant
+        case .lbeta: Self.lbetaInvariant
+        case .regularizedLowerGamma, .regularizedUpperGamma: BinaryInvariantSpec()
+        case .regularizedLowerGammaInv, .regularizedUpperGammaInv: BinaryInvariantSpec()
         }
     }
 
@@ -193,6 +196,14 @@ extension SIMDBinaryOperation {
             ]
         }
     }
+
+    private static let lbetaInvariant = BinaryInvariantSpec(isCommutative: true) {
+        [
+            (BinaryInput(a: 1.0, b: 1.0), .positiveZero),
+            (BinaryInput(a: 2.0, b: 3.0), .finite(Foundation.log(1.0 / 12.0), maxULP: 4)),
+            (BinaryInput(a: 0.5, b: 0.5), .finite(Foundation.log(.pi), maxULP: 4))
+        ]
+    }
 }
 
 extension SIMDTernaryOperation {
@@ -220,6 +231,24 @@ extension SIMDTernaryOperation {
                     (TernaryInput(x: 1.0, lower: 0.0, upper: 1.0), .exact(1.0)),
                     (TernaryInput(x: 2.0, lower: 0.0, upper: 1.0), .exact(1.0)),
                     (TernaryInput(x: 5.0, lower: 2.0, upper: 8.0), .exact(0.5))
+                ]
+            }
+
+        case .regularizedIncompleteBeta:
+            TernaryInvariantSpec {
+                [
+                    (TernaryInput(x: 0.0, lower: 2.0, upper: 3.0), .positiveZero),
+                    (TernaryInput(x: 1.0, lower: 2.0, upper: 3.0), .exact(1.0)),
+                    (TernaryInput(x: 0.4, lower: 1.0, upper: 1.0), .finite(0.4, maxULP: 4))
+                ]
+            }
+
+        case .regularizedIncompleteBetaInv:
+            TernaryInvariantSpec {
+                [
+                    (TernaryInput(x: 0.0, lower: 2.0, upper: 3.0), .positiveZero),
+                    (TernaryInput(x: 1.0, lower: 2.0, upper: 3.0), .exact(1.0)),
+                    (TernaryInput(x: 0.5, lower: 1.0, upper: 1.0), .finite(0.5, maxULP: 4))
                 ]
             }
         }

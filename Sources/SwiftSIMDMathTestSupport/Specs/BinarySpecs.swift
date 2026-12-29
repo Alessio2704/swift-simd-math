@@ -13,6 +13,11 @@ extension SIMDBinaryOperation {
         case .min: Self.minSpec
         case .max: Self.maxSpec
         case .step: Self.stepSpec
+        case .lbeta: Self.lbetaSpec
+        case .regularizedLowerGamma: Self.regularizedLowerGammaSpec
+        case .regularizedUpperGamma: Self.regularizedUpperGammaSpec
+        case .regularizedLowerGammaInv: Self.regularizedLowerGammaInvSpec
+        case .regularizedUpperGammaInv: Self.regularizedUpperGammaInvSpec
         }
     }
 }
@@ -113,6 +118,176 @@ extension SIMDBinaryOperation {
         coldPathContract: .branchless,
         ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), oracle: SIMDExactReferenceOracles.step)
     )
+
+    private static let lbetaSpec = SIMDBinarySpec(
+        maxULP: 4,
+        qualityBaseline: .boostMPFR,
+        performanceBaselineFamily: .boostMath,
+        domains: (.positiveShape, .positiveShape),
+        codomain: .unbounded,
+        coldPathContract: .finiteRegimes(
+            cold: [
+                SIMDRegime(
+                    "lbetaOneLarge(min < 8, max >= 8, min <= 0.25*max)",
+                    cutoffs: [
+                        [.oneSided(GammaConstants.stirlingThreshold)],
+                        [.oneSided(GammaConstants.stirlingThreshold)]
+                    ],
+                    sample: { rng in
+                        let lo = 0.05 + rng.nextUnitDouble() * (GammaConstants.stirlingThreshold.value - 0.1)
+                        let hi =
+                            Swift.max(GammaConstants.stirlingThreshold.value, lo * 4.0)
+                            + rng.nextUnitDouble() * 500.0
+                        return (rng.nextUInt64() & 1) == 0 ? (lo, hi) : (hi, lo)
+                    },
+                    matches: { a, b in
+                        let lo = Swift.min(a, b)
+                        let hi = Swift.max(a, b)
+                        return a > 0 && b > 0 && lo < GammaConstants.stirlingThreshold.value
+                            && hi >= GammaConstants.stirlingThreshold.value && lo <= 0.25 * hi
+                    }
+                ),
+                SIMDRegime(
+                    "lbetaBothLarge(min >= 8, not oneLarge)",
+                    sample: { rng in
+                        let a = GammaConstants.stirlingThreshold.value + rng.nextUnitDouble() * 500.0
+                        let b =
+                            Swift.max(GammaConstants.stirlingThreshold.value, a * 0.5)
+                            + rng.nextUnitDouble() * 200.0
+                        return (a, b)
+                    },
+                    matches: { a, b in
+                        let lo = Swift.min(a, b)
+                        let hi = Swift.max(a, b)
+                        let isOneLarge =
+                            lo < GammaConstants.stirlingThreshold.value
+                            && hi >= GammaConstants.stirlingThreshold.value && lo <= 0.25 * hi
+                        return lo >= GammaConstants.stirlingThreshold.value
+                            && hi >= GammaConstants.stirlingThreshold.value && !isOneLarge
+                    }
+                )
+            ],
+            fast: [
+                SIMDRegime(
+                    "lbetaDirect(small arguments)",
+                    sample: { rng in
+                        let a = 0.05 + rng.nextUnitDouble() * 7.5
+                        let b = 0.05 + rng.nextUnitDouble() * 7.5
+                        return (a, b)
+                    },
+                    matches: { a, b in
+                        let lo = Swift.min(a, b)
+                        let hi = Swift.max(a, b)
+                        let isOneLarge =
+                            lo < GammaConstants.stirlingThreshold.value
+                            && hi >= GammaConstants.stirlingThreshold.value && lo <= 0.25 * hi
+                        let isBothLarge =
+                            lo >= GammaConstants.stirlingThreshold.value
+                            && hi >= GammaConstants.stirlingThreshold.value && !isOneLarge
+                        return a > 0 && b > 0 && !isOneLarge && !isBothLarge
+                    }
+                )
+            ]
+        ),
+        ieee754Spec: BinaryIEEE754Spec(domains: (.positiveShape, .positiveShape)) { a, b in
+            if a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 { return .nan }
+            if a.isInfinite || b.isInfinite { return .negativeInfinity }
+            return .anyFinite
+        }
+    )
+
+    private static let regularizedLowerGammaSpec = Self.makeGammaCDFSpec(isUpper: false)
+    private static let regularizedUpperGammaSpec = Self.makeGammaCDFSpec(isUpper: true)
+    private static let regularizedLowerGammaInvSpec = Self.makeGammaInvSpec(isUpper: false)
+    private static let regularizedUpperGammaInvSpec = Self.makeGammaInvSpec(isUpper: true)
+
+    private static func makeGammaCDFSpec(isUpper: Bool) -> SIMDBinarySpec {
+        SIMDBinarySpec(
+            maxULP: 128,
+            qualityBaseline: .boostMPFR,
+            performanceBaselineFamily: .boostMath,
+            domains: (.nonNegativeScale, .positiveShape),
+            codomain: .closed(0.0...1.0),
+            coldPathContract: .finiteRegimes(
+                cold: [
+                    SIMDRegime(
+                        "gammaLargeShape(shape >= 12)",
+                        cutoffs: [[], [.oneSided(IncompleteGammaConstants.largeShapeBound)]],
+                        sample: { rng in
+                            let a = IncompleteGammaConstants.largeShapeBound.value + rng.nextUnitDouble() * 200.0
+                            let x = Swift.max(0.01, a * (0.2 + rng.nextUnitDouble() * 1.6))
+                            return (x, a)
+                        },
+                        matches: { x, a in
+                            x > 0 && a >= IncompleteGammaConstants.largeShapeBound.value && a.isFinite
+                        }
+                    )
+                ],
+                fast: [
+                    SIMDRegime(
+                        "gammaSmallShape(0 < shape < 12)",
+                        sample: { rng in
+                            let a = 0.05 + rng.nextUnitDouble() * 11.9
+                            let x = Swift.max(0.01, a * (0.1 + rng.nextUnitDouble() * 2.5))
+                            return (x, a)
+                        },
+                        matches: { x, a in
+                            x > 0 && a > 0 && a < IncompleteGammaConstants.largeShapeBound.value
+                        }
+                    )
+                ]
+            ),
+            ieee754Spec: BinaryIEEE754Spec(domains: (.nonNegativeScale, .positiveShape)) { x, a in
+                if x.isNaN || a.isNaN || a <= 0.0 || a.isInfinite { return .nan }
+                if x <= 0.0 { return isUpper ? .exact(1.0) : .positiveZero }
+                if x.isInfinite { return isUpper ? .positiveZero : .exact(1.0) }
+                return .anyFinite
+            }
+        )
+    }
+
+    private static func makeGammaInvSpec(isUpper: Bool) -> SIMDBinarySpec {
+        SIMDBinarySpec(
+            maxULP: 128,
+            qualityBaseline: .boostMPFR,
+            performanceBaselineFamily: .boostMath,
+            domains: (.probabilityOpen, .positiveShape),
+            codomain: .nonNegative,
+            coldPathContract: .finiteRegimes(
+                fast: [
+                    SIMDRegime(
+                        "gammaInvExp(shape == 1)",
+                        sample: { rng in
+                            (0.01 + rng.nextUnitDouble() * 0.98, 1.0)
+                        },
+                        matches: { u, a in
+                            u > 0 && u < 1 && a == 1.0
+                        }
+                    ),
+                    SIMDRegime(
+                        "gammaInvGeneral(shape != 1)",
+                        sample: { rng in
+                            let u = 0.01 + rng.nextUnitDouble() * 0.98
+                            let a =
+                                (rng.nextUInt64() & 1) == 0
+                                ? (0.2 + rng.nextUnitDouble() * 0.7)
+                                : (1.1 + rng.nextUnitDouble() * 200.0)
+                            return (u, a)
+                        },
+                        matches: { u, a in
+                            u > 0 && u < 1 && a > 0 && a != 1.0 && a.isFinite
+                        }
+                    )
+                ]
+            ),
+            ieee754Spec: BinaryIEEE754Spec(domains: (.probabilityOpen, .positiveShape)) { u, a in
+                if u.isNaN || a.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || a.isInfinite { return .nan }
+                if u == 0.0 { return isUpper ? .positiveInfinity : .positiveZero }
+                if u == 1.0 { return isUpper ? .positiveZero : .positiveInfinity }
+                return .anyFinite
+            }
+        )
+    }
 }
 
 // MARK: - Binary IEEE-754 Special-Value Expectations
