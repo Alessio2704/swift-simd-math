@@ -137,6 +137,18 @@ extension SIMDMath {
         return r2 * p01.addingProduct(r2, p23).addingProduct(r4, p45)
     }
 
+    /// Evaluates the degree-7 Gal logarithm polynomial `log(1 + r) - r` for scalar `Double`.
+    @inlinable
+    @inline(__always)
+    static func logGalPoly(_ r: Double) -> Double {
+        let r2 = r * r
+        let r4 = r2 * r2
+        let p01 = LogGalPoly.c2.addingProduct(r, LogGalPoly.c3)
+        let p23 = LogGalPoly.c4.addingProduct(r, LogGalPoly.c5)
+        let p45 = LogGalPoly.c6.addingProduct(r, LogGalPoly.c7)
+        return r2 * p01.addingProduct(r2, p23).addingProduct(r4, p45)
+    }
+
     /// Evaluates `sin(pi * f)` for `f in [-0.5, 0.5]` using an FMA-fused Estrin polynomial (`<= 2 ULP`).
     ///
     /// Shared by `sinpi`, `cospi` (`SIMD+PiTrig`), and `Gamma` reflection (`SIMD+Gamma`).

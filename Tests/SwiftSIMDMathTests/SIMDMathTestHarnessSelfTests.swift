@@ -242,8 +242,8 @@ struct SIMDMathInvariantHarnessSelfTests {
         }
         #expect(SIMDUnaryOperation.sin.spec.kernelCutoffs.isEmpty)
         #expect(!SIMDUnaryOperation.sin.spec.allCutoffs.isEmpty)
-        #expect(SIMDUnaryOperation.erfinv.spec.kernelCutoffs.isEmpty)
-        #expect(!SIMDUnaryOperation.erfinv.spec.allCutoffs.isEmpty)
+        #expect(SIMDUnaryOperation.acosh.spec.kernelCutoffs.isEmpty)
+        #expect(!SIMDUnaryOperation.acosh.spec.allCutoffs.isEmpty)
         #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.0.isEmpty)
         #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.1.isEmpty)
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.0.isEmpty)

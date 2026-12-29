@@ -283,6 +283,10 @@ extension SIMDMath {
 package enum ErfInvConstants {
     /// Central polynomial cutoff (`|x| <= 0.5`).
     @inlinable @inline(__always) package static var centralBound: SIMDThreshold { SIMDThreshold(0.5) }
+    /// Tail fast-path bound (`c = 1 - |x| < 0.125`, i.e., `|x| > 0.875`) where `u - poly` needs no `uLo` correction.
+    @inlinable @inline(__always) static var tailFastBound: SIMDThreshold { SIMDThreshold(0.125) }
+    /// Near-central tail boundary (`|x| = 0.875`, where `c = 1 - |x| = 0.125`).
+    @inlinable @inline(__always) package static var tailNearCentralBound: SIMDThreshold { SIMDThreshold(0.875) }
 
     // P0: central |x| <= 0.5, r = x^2 in [0, 0.25], result = x * (c0Hi + (c0Lo + r * estrin15(r)))
     @inlinable @inline(__always) static var p0C0Hi: Double { 0x1.c5bf891b4ef6bp-1 }
@@ -308,32 +312,30 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func erfinv(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
-        let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
-        if all(ax .<= ErfInvConstants.centralBound.splat) {
+        let x0 = x[0]
+        let x1 = x[1]
+        let ax0 = Swift.abs(x0)
+        let ax1 = Swift.abs(x1)
+        let bound = ErfInvConstants.centralBound.value
+        let c0 = ax0 <= bound
+        let c1 = ax1 <= bound
+        if c0, c1 {
             return erfInvCentral(x)
         }
-        let signBit = bits & IEEE754.signMask
-        if all((ax .> ErfInvConstants.centralBound.splat) .& (ax .< 1.0)) {
-            let mag = erfcInvTail(1.0 - ax)
+        if _slowPath(!(ax0 < 1.0 && ax1 < 1.0)) {
+            return erfinvCold(x)
+        }
+        if !c0, !c1 {
+            let mag = erfcInvTail(SIMD2(1.0 - ax0, 1.0 - ax1))
+            let signBit = unsafeBitCast(x, to: SIMD2<UInt64>.self) & IEEE754.signMask
             return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
         }
-        if all(ax .< 1.0) {
-            return erfinvMixed(ax, signBit: signBit)
-        }
-        return erfinvCold(x)
-    }
-
-    @usableFromInline
-    @inline(never)
-    static func erfinvMixed(_ ax: SIMD2<Double>, signBit: SIMD2<UInt64>) -> SIMD2<Double> {
-        let lane0Central = ax[0] <= ErfInvConstants.centralBound.value
-        let singleCentralAx = lane0Central ? ax[0] : ax[1]
-        let singleTailC = lane0Central ? (1.0 - ax[1]) : (1.0 - ax[0])
-        let centralVal = erfInvCentral(SIMD2<Double>(repeating: singleCentralAx))[0]
-        let tailVal = erfcInvTail(SIMD2<Double>(repeating: singleTailC))[0]
-        let mag = lane0Central ? SIMD2(centralVal, tailVal) : SIMD2(tailVal, centralVal)
-        return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
+        let cIn = c0 ? x0 : x1
+        let tAx = c0 ? ax1 : ax0
+        let tSign = (c0 ? x1.bitPattern : x0.bitPattern) & IEEE754.signMask
+        let cOut = erfInvCentralScalar(cIn)
+        let tOut = Double(bitPattern: erfcInvTailScalar(1.0 - tAx).bitPattern | tSign)
+        return c0 ? SIMD2(cOut, tOut) : SIMD2(tOut, cOut)
     }
 
     @usableFromInline
@@ -419,6 +421,35 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
+    static func estrin15(
+        _ s: Double,
+        _ lo0: SIMD4<Double>,
+        _ lo1: SIMD4<Double>,
+        _ hi0: SIMD4<Double>,
+        _ hi1: SIMD4<Double>
+    ) -> Double {
+        let s2 = s * s
+        let s4 = s2 * s2
+        let s8 = s4 * s4
+        let p01 = lo0[0].addingProduct(lo0[1], s)
+        let p23 = lo0[2].addingProduct(lo0[3], s)
+        let p45 = lo1[0].addingProduct(lo1[1], s)
+        let p67 = lo1[2].addingProduct(lo1[3], s)
+        let p89 = hi0[0].addingProduct(hi0[1], s)
+        let p1011 = hi0[2].addingProduct(hi0[3], s)
+        let p1213 = hi1[0].addingProduct(hi1[1], s)
+        let p1415 = hi1[2].addingProduct(hi1[3], s)
+        let p03 = p01.addingProduct(p23, s2)
+        let p47 = p45.addingProduct(p67, s2)
+        let p811 = p89.addingProduct(p1011, s2)
+        let p1215 = p1213.addingProduct(p1415, s2)
+        let p07 = p03.addingProduct(p47, s4)
+        let p815 = p811.addingProduct(p1215, s4)
+        return p07.addingProduct(p815, s8)
+    }
+
+    @inlinable
+    @inline(__always)
     static func erfInvCentral(_ ax: SIMD2<Double>) -> SIMD2<Double> {
         let r = ax * ax
         let tail = estrin15(
@@ -432,7 +463,24 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
+    static func erfInvCentralScalar(_ ax: Double) -> Double {
+        let r = ax * ax
+        let tail = estrin15(
+            r,
+            ErfInvConstants.p0Lo0, ErfInvConstants.p0Lo1,
+            ErfInvConstants.p0Hi0, ErfInvConstants.p0Hi1
+        )
+        let lo = ErfInvConstants.p0C0Lo.addingProduct(r, tail)
+        return ax * (ErfInvConstants.p0C0Hi + lo)
+    }
+
+    @inlinable
+    @inline(__always)
     static func erfcInvTail(_ c: SIMD2<Double>) -> SIMD2<Double> {
+        let fastBound = ErfInvConstants.tailFastBound.value
+        if _slowPath(c[0] >= fastBound || c[1] >= fastBound) {
+            return erfcInvTailNonFast(c)
+        }
         let logTable = Self.logTablePointer.pointer
         let cBits = unsafeBitCast(c, to: SIMD2<UInt64>.self)
         let uOff = cBits &- SIMD2<UInt64>(repeating: LogConstants.galOffsetBits)
@@ -445,14 +493,10 @@ extension SIMDMath {
         let logC = SIMD2(le0.logC, le1.logC)
         let r = SIMD2<Double>(repeating: -1.0).addingProduct(z, invC)
         let logTail = logC + (r + logGalPoly(r)).addingProduct(k, SIMD2<Double>(repeating: MathConstants.ln2SplitLo))
-        let kHi = -k * SIMD2<Double>(repeating: MathConstants.ln2SplitHi)
-        let (negHi, negLo) = fastTwoSum(kHi, -logTail)
+        let neg = (-logTail).addingProduct(-k, SIMD2<Double>(repeating: MathConstants.ln2SplitHi))
 
-        let u = negHi.squareRoot()
+        let u = neg.squareRoot()
         let uBits = unsafeBitCast(u, to: SIMD2<UInt64>.self)
-        let inv2U = unsafeBitCast(SIMD2<UInt64>(repeating: 0x7FD0_0000_0000_0000) &- uBits, to: SIMD2<Double>.self)
-        let uLo = (negHi.addingProduct(-u, u) + negLo) * inv2U
-
         let baseBits = SIMD2<UInt64>(repeating: 0x3FEA_0000_0000_0000)
         let idx = (uBits &- baseBits) &>> 47
         let centerMask = SIMD2<UInt64>(repeating: ~0x0000_7FFF_FFFF_FFFF)
@@ -474,8 +518,93 @@ extension SIMDMath {
         let s4Lane1 = SIMD2<Double>(repeating: s4[1])
         let ev1 = p1[0].addingProduct(p1[1], s2Lane1)
             .addingProduct(p1[2].addingProduct(p1[3], s2Lane1), s4Lane1)
-        let t1Vec = SIMD2(p0[0][1], p1[0][1])
         let poly = SIMD2(ev0[0], ev1[0]).addingProduct(SIMD2(ev0[1], ev1[1]), s)
-        return (u - poly).addingProduct(SIMD2<Double>(repeating: 1.0) - t1Vec, uLo)
+        return u - poly
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func erfcInvTailNonFast(_ c: SIMD2<Double>) -> SIMD2<Double> {
+        let fastBound = ErfInvConstants.tailFastBound.value
+        let r0 = c[0] < fastBound ? erfcInvTailFastScalar(c[0]) : erfcInvTailNearCentralScalar(c[0])
+        let r1 = c[1] < fastBound ? erfcInvTailFastScalar(c[1]) : erfcInvTailNearCentralScalar(c[1])
+        return SIMD2(r0, r1)
+    }
+
+    @inlinable
+    @inline(__always)
+    static func erfcInvTailScalar(_ c: Double) -> Double {
+        if _slowPath(c >= ErfInvConstants.tailFastBound.value) {
+            return erfcInvTailNearCentralScalar(c)
+        }
+        return erfcInvTailFastScalar(c)
+    }
+
+    @inlinable
+    @inline(__always)
+    static func erfcInvTailFastScalar(_ c: Double) -> Double {
+        let logTable = Self.logTablePointer.pointer
+        let cBits = c.bitPattern
+        let uOff = cBits &- LogConstants.galOffsetBits
+        let k = Double(Int64(bitPattern: uOff) &>> Int64(IEEE754.mantissaBits))
+        let z = Double(bitPattern: cBits &- (uOff & IEEE754.expSignMask))
+        let logIdx = Int(truncatingIfNeeded: (uOff &>> LogConstants.galIndexShift) & LogConstants.galIndexMask)
+        let le = logTable[logIdx]
+        let r = (-1.0).addingProduct(z, le.invC)
+        let logTail = le.logC + (r + logGalPoly(r)).addingProduct(k, MathConstants.ln2SplitLo)
+        let neg = (-logTail).addingProduct(-k, MathConstants.ln2SplitHi)
+
+        let u = neg.squareRoot()
+        let uBits = u.bitPattern
+        let idx = Int(truncatingIfNeeded: (uBits &- 0x3FEA_0000_0000_0000) &>> 47)
+        let center = Double(bitPattern: (uBits & ~0x0000_7FFF_FFFF_FFFF) | 0x0000_4000_0000_0000)
+        let pairTable = UnsafeRawPointer(Self.erfcInvTailTablePointer.pointer)
+            .assumingMemoryBound(to: SIMD2<Double>.self)
+        let p = pairTable + (idx &<< 2)
+        let s = u - center
+        let s2 = s * s
+        let s4 = s2 * s2
+        let s2Vec = SIMD2<Double>(repeating: s2)
+        let s4Vec = SIMD2<Double>(repeating: s4)
+        let ev = p[0].addingProduct(p[1], s2Vec)
+            .addingProduct(p[2].addingProduct(p[3], s2Vec), s4Vec)
+        let poly = ev[0].addingProduct(ev[1], s)
+        return u - poly
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func erfcInvTailNearCentralScalar(_ c: Double) -> Double {
+        let logTable = Self.logTablePointer.pointer
+        let cBits = c.bitPattern
+        let uOff = cBits &- LogConstants.galOffsetBits
+        let k = Double(Int64(bitPattern: uOff) &>> Int64(IEEE754.mantissaBits))
+        let z = Double(bitPattern: cBits &- (uOff & IEEE754.expSignMask))
+        let logIdx = Int(truncatingIfNeeded: (uOff &>> LogConstants.galIndexShift) & LogConstants.galIndexMask)
+        let le = logTable[logIdx]
+        let r = (-1.0).addingProduct(z, le.invC)
+        let logTail = le.logC + (r + logGalPoly(r)).addingProduct(k, MathConstants.ln2SplitLo)
+        let kHi = -k * MathConstants.ln2SplitHi
+        let (negHi, negLo) = fastTwoSum(kHi, -logTail)
+
+        let u = negHi.squareRoot()
+        let uBits = u.bitPattern
+        let inv2U = Double(bitPattern: 0x7FD0_0000_0000_0000 &- uBits)
+        let uLo = (negHi.addingProduct(-u, u) + negLo) * inv2U
+
+        let idx = Int(truncatingIfNeeded: (uBits &- 0x3FEA_0000_0000_0000) &>> 47)
+        let center = Double(bitPattern: (uBits & ~0x0000_7FFF_FFFF_FFFF) | 0x0000_4000_0000_0000)
+        let pairTable = UnsafeRawPointer(Self.erfcInvTailTablePointer.pointer)
+            .assumingMemoryBound(to: SIMD2<Double>.self)
+        let p = pairTable + (idx &<< 2)
+        let s = u - center
+        let s2 = s * s
+        let s4 = s2 * s2
+        let s2Vec = SIMD2<Double>(repeating: s2)
+        let s4Vec = SIMD2<Double>(repeating: s4)
+        let ev = p[0].addingProduct(p[1], s2Vec)
+            .addingProduct(p[2].addingProduct(p[3], s2Vec), s4Vec)
+        let poly = ev[0].addingProduct(ev[1], s)
+        return (u - poly).addingProduct(1.0 - p[0][1], uLo)
     }
 }

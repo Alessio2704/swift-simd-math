@@ -467,6 +467,7 @@ extension SIMDUnaryOperation {
         performanceBaselineFamily: .boostMath,
         domain: .unitOpen,
         codomain: .unbounded,
+        kernelCutoffs: [.symmetric(ErfInvConstants.tailNearCentralBound)],
         coldPathContract: .finiteRegimes(
             cold: [
                 .symmetricBetween(
