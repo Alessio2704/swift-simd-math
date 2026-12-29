@@ -57,6 +57,7 @@ let package = Package(
             name: "CBoostMPFRBridge",
             dependencies: ["CGMP", "CMPFR"],
             cxxSettings: [
+                .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
                 .unsafeFlags(["-O3"] + boostIncludeFlags)
             ],
             linkerSettings: [

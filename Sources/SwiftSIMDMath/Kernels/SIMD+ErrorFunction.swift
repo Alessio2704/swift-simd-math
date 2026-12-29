@@ -308,12 +308,12 @@ extension SIMDMath {
     @inlinable
     @inline(__always)
     public static func erfinv(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        if all(abs(x) .<= ErfInvConstants.centralBound.splat) {
+        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
+        let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
+        if all(ax .<= ErfInvConstants.centralBound.splat) {
             return erfInvCentral(x)
         }
-        let bits = unsafeBitCast(x, to: SIMD2<UInt64>.self)
         let signBit = bits & IEEE754.signMask
-        let ax = unsafeBitCast(bits & IEEE754.absMask, to: SIMD2<Double>.self)
         if all((ax .> ErfInvConstants.centralBound.splat) .& (ax .< 1.0)) {
             let mag = erfcInvTail(1.0 - ax)
             return unsafeBitCast(unsafeBitCast(mag, to: SIMD2<UInt64>.self) | signBit, to: SIMD2<Double>.self)
@@ -434,33 +434,35 @@ extension SIMDMath {
     @inline(__always)
     static func erfcInvTail(_ c: SIMD2<Double>) -> SIMD2<Double> {
         let logTable = Self.logTablePointer.pointer
-        let rawBits = unsafeBitCast(c, to: SIMD2<UInt64>.self)
-        let reduced = mantissaLogGalReduced(u: rawBits, expAdjust: .zero, table: logTable)
-        let ln2Hi = SIMD2<Double>(repeating: MathConstants.ln2SplitHi)
-        let ln2Lo = SIMD2<Double>(repeating: MathConstants.ln2SplitLo)
-        let (s0, e0) = fastTwoSum(reduced.k * ln2Hi, reduced.hi)
-        let (logHi, logLo) = fastTwoSum(s0, e0 + reduced.lo.addingProduct(reduced.k, ln2Lo))
-        let negHi = -logHi
-        let negLo = -logLo
+        let cBits = unsafeBitCast(c, to: SIMD2<UInt64>.self)
+        let uOff = cBits &- SIMD2<UInt64>(repeating: LogConstants.galOffsetBits)
+        let k = SIMD2<Double>(unsafeBitCast(uOff, to: SIMD2<Int64>.self) &>> Int64(IEEE754.mantissaBits))
+        let z = unsafeBitCast(cBits &- (uOff & IEEE754.expSignMask), to: SIMD2<Double>.self)
+        let logIdx = (uOff &>> LogConstants.galIndexShift) & LogConstants.galIndexMask
+        let le0 = logTable[Int(truncatingIfNeeded: logIdx[0])]
+        let le1 = logTable[Int(truncatingIfNeeded: logIdx[1])]
+        let invC = SIMD2(le0.invC, le1.invC)
+        let logC = SIMD2(le0.logC, le1.logC)
+        let r = SIMD2<Double>(repeating: -1.0).addingProduct(z, invC)
+        let logTail = logC + (r + logGalPoly(r)).addingProduct(k, SIMD2<Double>(repeating: MathConstants.ln2SplitLo))
+        let kHi = -k * SIMD2<Double>(repeating: MathConstants.ln2SplitHi)
+        let (negHi, negLo) = fastTwoSum(kHi, -logTail)
 
         let u = negHi.squareRoot()
         let uBits = unsafeBitCast(u, to: SIMD2<UInt64>.self)
-        let r0 = unsafeBitCast(SIMD2<UInt64>(repeating: 0x7FD0_0000_0000_0000) &- uBits, to: SIMD2<Double>.self)
-        let inv2U = r0 * SIMD2<Double>(repeating: 2.0).addingProduct(-2.0 * u, r0)
+        let inv2U = unsafeBitCast(SIMD2<UInt64>(repeating: 0x7FD0_0000_0000_0000) &- uBits, to: SIMD2<Double>.self)
         let uLo = (negHi.addingProduct(-u, u) + negLo) * inv2U
 
         let baseBits = SIMD2<UInt64>(repeating: 0x3FEA_0000_0000_0000)
-        let rawIdx = (uBits &- baseBits) &>> 47
-        let clampedIdx = rawIdx.replacing(with: 162, where: rawIdx .> 162)
-        let safeIdx = clampedIdx.replacing(with: 0, where: uBits .< baseBits)
+        let idx = (uBits &- baseBits) &>> 47
         let centerMask = SIMD2<UInt64>(repeating: ~0x0000_7FFF_FFFF_FFFF)
         let centerHalf = SIMD2<UInt64>(repeating: 0x0000_4000_0000_0000)
         let center = unsafeBitCast((uBits & centerMask) | centerHalf, to: SIMD2<Double>.self)
 
         let pairTable = UnsafeRawPointer(Self.erfcInvTailTablePointer.pointer)
             .assumingMemoryBound(to: SIMD2<Double>.self)
-        let p0 = pairTable + (Int(truncatingIfNeeded: safeIdx[0]) &<< 2)
-        let p1 = pairTable + (Int(truncatingIfNeeded: safeIdx[1]) &<< 2)
+        let p0 = pairTable + (Int(truncatingIfNeeded: idx[0]) &<< 2)
+        let p1 = pairTable + (Int(truncatingIfNeeded: idx[1]) &<< 2)
         let s = u - center
         let s2 = s * s
         let s4 = s2 * s2
@@ -474,7 +476,6 @@ extension SIMDMath {
             .addingProduct(p1[2].addingProduct(p1[3], s2Lane1), s4Lane1)
         let t1Vec = SIMD2(p0[0][1], p1[0][1])
         let poly = SIMD2(ev0[0], ev1[0]).addingProduct(SIMD2(ev0[1], ev1[1]), s)
-        let (sumHi, sumLo) = fastTwoSum(u, -poly)
-        return sumHi + sumLo.addingProduct(SIMD2<Double>(repeating: 1.0) - t1Vec, uLo)
+        return (u - poly).addingProduct(SIMD2<Double>(repeating: 1.0) - t1Vec, uLo)
     }
 }

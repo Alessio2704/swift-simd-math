@@ -46,6 +46,7 @@ let package = Package(
         .target(
             name: "CBoostBaselineBridge",
             cxxSettings: [
+                .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
                 .unsafeFlags(["-O3"] + boostIncludeFlags)
             ],
             linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]

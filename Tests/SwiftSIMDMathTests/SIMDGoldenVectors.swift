@@ -1514,15 +1514,15 @@ extension SIMDUnaryOperation {
         UnaryGoldenVector(
             inputBits: 0x0007_EBC3_258C_F3A7, expectedBits: 0x0007_050E_BB07_96BA, maxULP: 2, label: "worst-2"),
         UnaryGoldenVector(
-            inputBits: 0x3F79_1CF5_6C09_AE00, expectedBits: 0x3F76_4192_85F3_E6B2, maxULP: 2, label: "worst-3"),
+            inputBits: 0x008B_E3C1_0FA8_EB35, expectedBits: 0x0088_B771_3ECE_441F, maxULP: 2, label: "worst-3"),
         UnaryGoldenVector(
-            inputBits: 0x3F8F_F830_5C9F_9580, expectedBits: 0x3F8C_5582_E742_166B, maxULP: 2, label: "worst-4"),
+            inputBits: 0x3F6F_F609_91CF_7000, expectedBits: 0x3F6C_532B_B4DC_D3EF, maxULP: 2, label: "worst-4"),
         UnaryGoldenVector(
-            inputBits: 0x8007_EBC3_258C_F3A7, expectedBits: 0x8007_050E_BB07_96BA, maxULP: 2, label: "worst-5"),
+            inputBits: 0x3F84_E3D6_D8D6_AC00, expectedBits: 0x3F82_8387_3A6B_5E60, maxULP: 2, label: "worst-5"),
         UnaryGoldenVector(
-            inputBits: 0xBF59_2F41_FC8A_1C00, expectedBits: 0xBF56_51BC_A92C_D646, maxULP: 2, label: "worst-6"),
+            inputBits: 0x8007_EBC3_258C_F3A7, expectedBits: 0x8007_050E_BB07_96BA, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
-            inputBits: 0xBFBE_FD6F_87E5_1B30, expectedBits: 0xBFBB_9204_6EFD_D0AC, maxULP: 2, label: "worst-7")
+            inputBits: 0xBFBF_884C_30EB_4D40, expectedBits: 0xBFBC_0E8A_B4BA_754A, maxULP: 2, label: "worst-7")
     ]
 
     private static let tgammaGoldenVectors: [UnaryGoldenVector] = [
