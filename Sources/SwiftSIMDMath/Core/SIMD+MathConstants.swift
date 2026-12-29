@@ -85,6 +85,9 @@ package struct SIMDThreshold: Sendable, Equatable {
     package static var zero: Self { Self(0.0) }
 
     @inlinable @inline(__always)
+    package static var one: Self { Self(1.0) }
+
+    @inlinable @inline(__always)
     package var bits: UInt64 { value.bitPattern }
 
     @inlinable @inline(__always)

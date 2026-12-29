@@ -240,6 +240,13 @@ enum SwiftBenchErfc: SIMDBenchUnaryKernel {
     @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.erfc(x) }
 }
 
+enum SwiftBenchErfinv: SIMDBenchUnaryKernel {
+    @inline(__always) static func apply(_ x: Double) -> Double { SIMDMath.erfinv(x) }
+    @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.erfinv(x) }
+    @inline(__always) static func apply(_ x: SIMD4<Double>) -> SIMD4<Double> { SIMDMath.erfinv(x) }
+    @inline(__always) static func apply(_ x: SIMD8<Double>) -> SIMD8<Double> { SIMDMath.erfinv(x) }
+}
+
 enum SwiftBenchTgamma: SIMDBenchUnaryKernel {
     @inline(__always) static func apply(_ x: Double) -> Double { SIMDMath.tgamma(x) }
     @inline(__always) static func apply(_ x: SIMD2<Double>) -> SIMD2<Double> { SIMDMath.tgamma(x) }

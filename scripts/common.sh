@@ -52,6 +52,25 @@ has_win_gmp_mpfr() {
         && [ -f "$WIN_DEPS_LIB/mpfr.lib" ] && [ -f "$WIN_DEPS_LIB/gmp.lib" ]
 }
 
+find_boost_header() {
+    local candidates=(
+        "/opt/homebrew/include/boost/math/special_functions.hpp"
+        "/usr/local/include/boost/math/special_functions.hpp"
+        "/usr/include/boost/math/special_functions.hpp"
+    )
+    if [ "$IS_WINDOWS" -eq 1 ]; then
+        candidates=("$WIN_DEPS_INCLUDE/boost/math/special_functions.hpp" "${candidates[@]}")
+    fi
+    local hdr
+    for hdr in "${candidates[@]}"; do
+        if [ -f "$hdr" ]; then
+            printf '%s\n' "$hdr"
+            return 0
+        fi
+    done
+    return 1
+}
+
 discover_tool_packages() {
     TOOL_PACKAGES=()
     if [ -d "$REPO_ROOT/Tools" ]; then
@@ -76,6 +95,10 @@ require_tool_deps() {
                 echo "error: GMP and GNU MPFR >= 4.2.0 via pkg-config are required (run ./scripts/setup.sh)" >&2
                 exit 1
             fi
+            if ! find_boost_header >/dev/null 2>&1; then
+                echo "error: Boost.Math headers are required for SIMDAudit (run ./scripts/setup.sh)" >&2
+                exit 1
+            fi
             ;;
         SIMDBench)
             if [ "$OS" = "Linux" ] && [ ! -f "/usr/local/include/$SLEEF_HEADER" ]; then
@@ -83,6 +106,10 @@ require_tool_deps() {
                 exit 1
             elif [ "$IS_WINDOWS" -eq 1 ] && [ ! -f "$WIN_DEPS_INCLUDE/$SLEEF_HEADER" ]; then
                 echo "error: $WIN_DEPS_INCLUDE/$SLEEF_HEADER is required on Windows (run ./scripts/setup.sh)" >&2
+                exit 1
+            fi
+            if ! find_boost_header >/dev/null 2>&1; then
+                echo "error: Boost.Math headers are required for SIMDBench (run ./scripts/setup.sh)" >&2
                 exit 1
             fi
             ;;

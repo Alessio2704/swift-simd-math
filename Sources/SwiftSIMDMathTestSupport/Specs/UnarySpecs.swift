@@ -36,6 +36,7 @@ extension SIMDUnaryOperation {
         case .atanh: Self.atanhSpec
         case .erf: Self.erfSpec
         case .erfc: Self.erfcSpec
+        case .erfinv: Self.erfinvSpec
         case .tgamma: Self.tgammaSpec
         case .lgamma: Self.lgammaSpec
         }
@@ -456,6 +457,41 @@ extension SIMDUnaryOperation {
             if x == -.infinity { return .exact(2.0) }
             if x == .infinity { return .positiveZero }
             if x == 0.0 || x.isSubnormal { return .exact(1.0) }
+            return .anyFinite
+        }
+    )
+
+    private static let erfinvSpec = SIMDUnarySpec(
+        maxULP: 2,
+        qualityBaseline: .boostMPFR,
+        performanceBaselineFamily: .boostMath,
+        domain: .unitOpen,
+        codomain: .unbounded,
+        coldPathContract: .finiteRegimes(
+            cold: [
+                .symmetricBetween(
+                    ErfInvConstants.centralBound,
+                    .one,
+                    logApproachHigh: true,
+                    name: "erfinvTail(0.5 < |x| < 1)"
+                )
+            ],
+            fast: [
+                .between(
+                    -ErfInvConstants.centralBound,
+                    ErfInvConstants.centralBound,
+                    closedLow: true,
+                    closedHigh: true,
+                    name: "erfinvCentral(|x| <= 0.5)"
+                )
+            ]
+        ),
+        ieee754Spec: UnaryIEEE754Spec(domain: .unitOpen) { x in
+            if x.isNaN || x.isInfinite || Swift.abs(x) > 1.0 { return .nan }
+            if x == -1.0 { return .negativeInfinity }
+            if x == 1.0 { return .positiveInfinity }
+            if x == 0.0 { return x.sign == .minus ? .negativeZero : .positiveZero }
+            if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         }
     )

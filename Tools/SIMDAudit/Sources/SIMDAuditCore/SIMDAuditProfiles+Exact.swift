@@ -15,7 +15,7 @@ extension SIMDUnaryOperation {
             .sinpi, .cospi, .tanpi,
             .cbrt, .rsqrt,
             .sinh, .cosh, .tanh, .asinh, .acosh, .atanh,
-            .erf, .erfc, .tgamma, .lgamma:
+            .erf, .erfc, .erfinv, .tgamma, .lgamma:
             nil
         }
     }

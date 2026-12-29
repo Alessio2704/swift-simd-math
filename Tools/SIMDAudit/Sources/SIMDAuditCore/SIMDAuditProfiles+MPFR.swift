@@ -35,7 +35,7 @@ extension SIMDUnaryOperation {
         case .erfc: { mpfr_ieee754_erfc($0) }
         case .tgamma: { mpfr_ieee754_tgamma($0) }
         case .lgamma: { mpfr_ieee754_lgamma($0) }
-        case .abs, .sign, .fract: nil
+        case .abs, .sign, .fract, .erfinv: nil
         }
     }
 }

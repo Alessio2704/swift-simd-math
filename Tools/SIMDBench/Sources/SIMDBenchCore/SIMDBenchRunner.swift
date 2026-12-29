@@ -400,6 +400,7 @@ extension SIMDBenchRunner {
         case .atanh: action.run(SwiftBenchAtanh.self)
         case .erf: action.run(SwiftBenchErf.self)
         case .erfc: action.run(SwiftBenchErfc.self)
+        case .erfinv: action.run(SwiftBenchErfinv.self)
         case .tgamma: action.run(SwiftBenchTgamma.self)
         case .lgamma: action.run(SwiftBenchLgamma.self)
         }

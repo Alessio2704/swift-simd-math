@@ -333,21 +333,25 @@ struct SIMDAuditLiveEndToEndTests {
                 #expect(u.auditProfile.qualityBaseline == u.spec.qualityBaseline)
                 #expect((u.mpfrOracle != nil) == (u.spec.qualityBaseline == .mpfr))
                 #expect((u.exactOracle != nil) == (u.spec.qualityBaseline == .exactIEEE754))
+                #expect((u.boostOracle != nil) == (u.spec.qualityBaseline == .boostMPFR))
 
             case .binary(let b):
                 #expect(b.auditProfile.qualityBaseline == b.spec.qualityBaseline)
                 #expect((b.mpfrOracle != nil) == (b.spec.qualityBaseline == .mpfr))
                 #expect((b.exactOracle != nil) == (b.spec.qualityBaseline == .exactIEEE754))
+                #expect((b.boostOracle != nil) == (b.spec.qualityBaseline == .boostMPFR))
 
             case .ternary(let t):
                 #expect(t.auditProfile.qualityBaseline == t.spec.qualityBaseline)
                 #expect((t.mpfrOracle != nil) == (t.spec.qualityBaseline == .mpfr))
                 #expect((t.exactOracle != nil) == (t.spec.qualityBaseline == .exactIEEE754))
+                #expect((t.boostOracle != nil) == (t.spec.qualityBaseline == .boostMPFR))
 
             case .dualUnary(let d):
                 #expect(d.auditProfile.qualityBaseline == d.spec.qualityBaseline)
                 #expect((d.mpfrOracle != nil) == (d.spec.qualityBaseline == .mpfr))
                 #expect((d.exactOracle != nil) == (d.spec.qualityBaseline == .exactIEEE754))
+                #expect((d.boostOracle != nil) == (d.spec.qualityBaseline == .boostMPFR))
             }
         }
     }

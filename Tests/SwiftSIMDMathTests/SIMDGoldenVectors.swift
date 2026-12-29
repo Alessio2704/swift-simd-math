@@ -38,6 +38,7 @@ extension SIMDUnaryOperation {
         case .atanh: Self.atanhGoldenVectors
         case .erf: Self.erfGoldenVectors
         case .erfc: Self.erfcGoldenVectors
+        case .erfinv: Self.erfinvGoldenVectors
         case .tgamma: Self.tgammaGoldenVectors
         case .lgamma: Self.lgammaGoldenVectors
         }
@@ -1457,6 +1458,71 @@ extension SIMDUnaryOperation {
             inputBits: 0xBFBC_D717_6C4D_C500, expectedBits: 0x3FF2_067D_0EE5_20AB, maxULP: 2, label: "worst-6"),
         UnaryGoldenVector(
             inputBits: 0xBFF1_8F77_4E53_D874, expectedBits: 0x3FFE_11E6_9B15_DD5B, maxULP: 2, label: "worst-7")
+    ]
+
+    private static let erfinvGoldenVectors: [UnaryGoldenVector] = [
+        UnaryGoldenVector(
+            inputBits: 0xBFEF_FFFF_FFFF_FFFF, expectedBits: 0xC017_744F_8F74_E94A, maxULP: 2, label: "anchor-0"),
+        UnaryGoldenVector(
+            inputBits: 0xBFE0_0000_0000_0000, expectedBits: 0xBFDE_861F_BB24_C00A, maxULP: 2, label: "anchor-1"),
+        UnaryGoldenVector(
+            inputBits: 0x8000_0000_0000_0001, expectedBits: 0x8000_0000_0000_0001, maxULP: 2, label: "anchor-2"),
+        UnaryGoldenVector(
+            inputBits: 0x8000_0000_0000_0000, expectedBits: 0x8000_0000_0000_0000, maxULP: 2, label: "anchor-3"),
+        UnaryGoldenVector(
+            inputBits: 0x0000_0000_0000_0000, expectedBits: 0x0000_0000_0000_0000, maxULP: 2, label: "anchor-4"),
+        UnaryGoldenVector(
+            inputBits: 0x3FE0_0000_0000_0000, expectedBits: 0x3FDE_861F_BB24_C00A, maxULP: 2, label: "anchor-5"),
+        UnaryGoldenVector(
+            inputBits: 0x3FEF_FFFF_FFFF_FFFF, expectedBits: 0x4017_744F_8F74_E94A, maxULP: 2, label: "anchor-6"),
+        UnaryGoldenVector(
+            inputBits: 0xBFE0_0000_0000_0001, expectedBits: 0xBFDE_861F_BB24_C00C, maxULP: 2, label: "anchor-7"),
+        UnaryGoldenVector(
+            inputBits: 0xBFDF_FFFF_FFFF_FFFF, expectedBits: 0xBFDE_861F_BB24_C009, maxULP: 2, label: "anchor-8"),
+        UnaryGoldenVector(
+            inputBits: 0x3FDF_FFFF_FFFF_FFFF, expectedBits: 0x3FDE_861F_BB24_C009, maxULP: 2, label: "anchor-9"),
+        UnaryGoldenVector(
+            inputBits: 0x3FE0_0000_0000_0001, expectedBits: 0x3FDE_861F_BB24_C00C, maxULP: 2, label: "anchor-10"),
+        UnaryGoldenVector(
+            inputBits: 0xBFEF_FFFF_FFFF_FF76, expectedBits: 0xC015_BC67_AAAB_F4ED, maxULP: 2, label: "anchor-11"),
+        UnaryGoldenVector(
+            inputBits: 0x3FE1_AF01_1EE9_FECD, expectedBits: 0x3FE1_311B_0827_AF75, maxULP: 2, label: "anchor-12"),
+        UnaryGoldenVector(
+            inputBits: 0x3FEF_FA80_D190_1615, expectedBits: 0x4003_3D69_3FBF_81CA, maxULP: 2, label: "anchor-13"),
+        UnaryGoldenVector(
+            inputBits: 0xBFEF_FFFF_FEE7_E90D, expectedBits: 0xC010_F4AA_A0B8_4AA5, maxULP: 2, label: "anchor-14"),
+        UnaryGoldenVector(
+            inputBits: 0xBFEF_FFFF_FFFB_75E4, expectedBits: 0xC012_C25D_45CA_CD39, maxULP: 2, label: "anchor-15"),
+        UnaryGoldenVector(
+            inputBits: 0xBFEE_484A_FB6D_864C, expectedBits: 0xBFF5_D447_C513_9C75, maxULP: 2, label: "anchor-16"),
+        UnaryGoldenVector(
+            inputBits: 0xBFD9_F9BD_C45F_CA14, expectedBits: 0xBFD8_1D48_D213_944A, maxULP: 2, label: "anchor-17"),
+        UnaryGoldenVector(
+            inputBits: 0xBFD8_9BED_88AF_6054, expectedBits: 0xBFD6_BAD4_6CDB_8BCB, maxULP: 2, label: "anchor-18"),
+        UnaryGoldenVector(
+            inputBits: 0xBFC5_57DA_0C5D_CB58, expectedBits: 0xBFC3_0E01_FA77_56EE, maxULP: 2, label: "anchor-19"),
+        UnaryGoldenVector(
+            inputBits: 0x3FC7_1767_1810_D6D0, expectedBits: 0x3FC4_A44C_06FD_4E1A, maxULP: 2, label: "anchor-20"),
+        UnaryGoldenVector(
+            inputBits: 0x3FD8_D8EE_2466_77BA, expectedBits: 0x3FD6_F83D_D05D_2FE2, maxULP: 2, label: "anchor-21"),
+        UnaryGoldenVector(
+            inputBits: 0x3FD5_D247_366B_3C50, expectedBits: 0x3FD3_F7D9_1CE2_9140, maxULP: 2, label: "anchor-22"),
+        UnaryGoldenVector(
+            inputBits: 0xBFE0_0000_0000_046A, expectedBits: 0xBFDE_861F_BB24_C9DC, maxULP: 2, label: "worst-0"),
+        UnaryGoldenVector(
+            inputBits: 0x3FE0_0000_0000_046A, expectedBits: 0x3FDE_861F_BB24_C9DC, maxULP: 2, label: "worst-1"),
+        UnaryGoldenVector(
+            inputBits: 0x0007_EBC3_258C_F3A7, expectedBits: 0x0007_050E_BB07_96BA, maxULP: 2, label: "worst-2"),
+        UnaryGoldenVector(
+            inputBits: 0x3F79_1CF5_6C09_AE00, expectedBits: 0x3F76_4192_85F3_E6B2, maxULP: 2, label: "worst-3"),
+        UnaryGoldenVector(
+            inputBits: 0x3F8F_F830_5C9F_9580, expectedBits: 0x3F8C_5582_E742_166B, maxULP: 2, label: "worst-4"),
+        UnaryGoldenVector(
+            inputBits: 0x8007_EBC3_258C_F3A7, expectedBits: 0x8007_050E_BB07_96BA, maxULP: 2, label: "worst-5"),
+        UnaryGoldenVector(
+            inputBits: 0xBF59_2F41_FC8A_1C00, expectedBits: 0xBF56_51BC_A92C_D646, maxULP: 2, label: "worst-6"),
+        UnaryGoldenVector(
+            inputBits: 0xBFBE_FD6F_87E5_1B30, expectedBits: 0xBFBB_9204_6EFD_D0AC, maxULP: 2, label: "worst-7")
     ]
 
     private static let tgammaGoldenVectors: [UnaryGoldenVector] = [

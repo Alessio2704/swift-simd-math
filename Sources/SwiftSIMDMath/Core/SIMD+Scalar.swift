@@ -1,4 +1,4 @@
-// MARK: - Scalar Double Overloads (43 Cataloged Operations)
+// MARK: - Scalar Double Overloads (Cataloged Operations)
 
 extension SIMDMath {
     // MARK: Unary
@@ -211,6 +211,13 @@ extension SIMDMath {
     @inline(__always)
     public static func erfc(_ x: Double) -> Double {
         erfc(SIMD2<Double>(repeating: x))[0]
+    }
+
+    /// Evaluates IEEE-754 `erfinv(x)` on scalar `Double`.
+    @inlinable
+    @inline(__always)
+    public static func erfinv(_ x: Double) -> Double {
+        erfinv(SIMD2<Double>(repeating: x))[0]
     }
 
     /// Evaluates IEEE-754 `tgamma(x)` on scalar `Double`.

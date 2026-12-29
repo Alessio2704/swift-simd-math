@@ -307,3 +307,44 @@ extension SIMDMathInvariantTests {
         }
     }
 }
+
+@Suite("SIMDMath Special-Function Cross Identities")
+struct SIMDMathSpecialIdentityTests {
+    @Test("erfinv satisfies round-trip and mixed-lane boundary parity across all widths")
+    func verifyErfInvIdentitiesAndMixedLanes() {
+        let erfPoints: [Double] = [-0.99, -0.875, -0.75, -0.5, -0.1, 0.0, 0.1, 0.5, 0.75, 0.875, 0.99]
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: erfPoints.count, by: lanes) {
+                let batch = (0..<lanes).map { lane in erfPoints[(lane + base) % erfPoints.count] }
+                let rt = SIMDUnaryOperation.erf.evaluateLanes(
+                    at: width, inputs: SIMDUnaryOperation.erfinv.evaluateLanes(at: width, inputs: batch))
+                for lane in 0..<lanes {
+                    #expect(
+                        abs(rt[lane] - batch[lane]) <= 1.0e-14,
+                        "\(width.swiftTypeName) erf(erfinv(\(batch[lane])))=\(rt[lane])")
+                }
+            }
+        }
+
+        let mixedPairs: [SIMD2<Double>] = [
+            SIMD2(0.25, 1.0),
+            SIMD2(0.75, -1.0),
+            SIMD2(0.75, 2.0),
+            SIMD2(0.75, 0.95),
+            SIMD2(0.25, 0.95),
+            SIMD2(-0.95, 0.75)
+        ]
+        for pair in mixedPairs {
+            let got = SIMDUnaryOperation.erfinv.evaluate(pair)
+            for lane in 0..<2 {
+                let expected = SIMDUnaryOperation.erfinv.evaluate(pair[lane])
+                if expected.isNaN {
+                    #expect(got[lane].isNaN)
+                } else {
+                    #expect(got[lane].bitPattern == expected.bitPattern)
+                }
+            }
+        }
+    }
+}

@@ -123,7 +123,7 @@ extension SIMDUnaryOperation {
         case .cos, .cospi, .abs, .cosh:
             UnaryInvariantSpec(monotonicity: nil, parity: .even)
 
-        case .asin, .atan, .cbrt, .sign, .sinh, .tanh, .asinh, .atanh, .erf:
+        case .asin, .atan, .cbrt, .sign, .sinh, .tanh, .asinh, .atanh, .erf, .erfinv:
             UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
 
         case .acos, .rsqrt, .erfc:

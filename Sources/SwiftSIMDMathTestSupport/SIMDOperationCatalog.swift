@@ -156,6 +156,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
     case atanh
     case erf
     case erfc
+    case erfinv
     case tgamma
     case lgamma
 
@@ -192,6 +193,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .atanh: SIMDMath.atanh(x)
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
+        case .erfinv: SIMDMath.erfinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -230,6 +232,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .atanh: SIMDMath.atanh(x)
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
+        case .erfinv: SIMDMath.erfinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -268,6 +271,7 @@ public enum SIMDUnaryOperation: String, CaseIterable, Sendable {
         case .atanh: SIMDMath.atanh(x)
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
+        case .erfinv: SIMDMath.erfinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }
@@ -437,6 +441,7 @@ extension SIMDUnaryOperation {
         case .atanh: SIMDMath.atanh(x)
         case .erf: SIMDMath.erf(x)
         case .erfc: SIMDMath.erfc(x)
+        case .erfinv: SIMDMath.erfinv(x)
         case .tgamma: SIMDMath.tgamma(x)
         case .lgamma: SIMDMath.lgamma(x)
         }

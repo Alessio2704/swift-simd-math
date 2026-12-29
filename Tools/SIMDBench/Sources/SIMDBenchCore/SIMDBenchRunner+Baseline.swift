@@ -1,4 +1,5 @@
 import CBaselineBridge
+import CBoostBaselineBridge
 package import SwiftSIMDMathTestSupport
 import _SIMDTesting
 
@@ -57,6 +58,9 @@ extension SIMDBenchRunner {
         case .erfc: makeBaseline(bridgeLoop: bench_baseline_buf_erfc)
         case .tgamma: makeBaseline(bridgeLoop: bench_baseline_buf_tgamma)
         case .lgamma: makeBaseline(bridgeLoop: bench_baseline_buf_lgamma)
+
+        case .erfinv:
+            preconditionFailure("Scalar-only op \(op.rawValue) has no vectorized baseline bridge")
         }
     }
 
@@ -188,9 +192,22 @@ extension SIMDBenchRunner {
     }
 
     static func scalarUnaryBaseline(
-        for op: SIMDUnaryOperation, inputs _: [Double]
+        for op: SIMDUnaryOperation, inputs: [Double]
     ) -> SIMDBenchBaseline<Double> {
-        preconditionFailure("No scalar-only baseline bridge registered for unary op: \(op.rawValue)")
+        let kind = op.spec.resolvedPerformanceBaseline
+        return switch op {
+        case .erfinv:
+            Self.makeScalarUnaryBaseline(kind: kind, inputs: inputs, bridgeLoop: bench_boost_buf_erfinv)
+
+        case .exp, .exp2, .exp10, .expm1,
+            .log, .log2, .log10, .log1p,
+            .sin, .cos, .tan, .asin, .acos, .atan,
+            .sinpi, .cospi, .tanpi,
+            .abs, .cbrt, .rsqrt, .sign, .fract,
+            .sinh, .cosh, .tanh, .asinh, .acosh, .atanh,
+            .erf, .erfc, .tgamma, .lgamma:
+            preconditionFailure("No scalar-only baseline bridge registered for unary op: \(op.rawValue)")
+        }
     }
 
     static func scalarDualUnaryBaseline(

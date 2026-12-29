@@ -3,10 +3,10 @@ import SwiftSIMDMathTestSupport
 import Testing
 import _SIMDTesting
 
-@Suite("SIMDBench Coverage, 43-Op Baseline Parity & Fault Injection")
+@Suite("SIMDBench Coverage, Baseline Parity & Fault Injection")
 struct SIMDBenchTests {
     @Test(
-        "All 43 operations pass baseline ULP and accumulator parity",
+        "All operations pass baseline ULP and accumulator parity",
         arguments: SIMDOperation.allCases
     )
     func verifyOperationParity(op: SIMDOperation) {
@@ -266,9 +266,16 @@ extension SIMDBenchTests {
         #expect(!SIMDBaseline.performance(.appleSIMD).isSupported(on: .linux))
         #expect(SIMDBaseline.performance(.boostMath).isSupported(on: .macOS))
         #expect(SIMDBaseline.performance(.boostMath).isSupported(on: .linux))
-        #expect(SIMDBenchRunner.scalarOnlyOperations().isEmpty)
-        #expect(SIMDBenchRunner.runScalarBaselines(mode: .coherent).isEmpty)
-        #expect(SIMDBenchRunner.runScalarBaselines(mode: .divergent).isEmpty)
+        let scalarOps = SIMDBenchRunner.scalarOnlyOperations()
+        #expect(scalarOps == [.unary(.erfinv)])
+        let coherentScalar = SIMDBenchRunner.runScalarBaselines(mode: .coherent)
+        let divergentScalar = SIMDBenchRunner.runScalarBaselines(mode: .divergent)
+        #expect(
+            coherentScalar.count == 1
+                && coherentScalar.allSatisfy { $0.parityPassed && $0.comparisonKind == .externalBaseline })
+        #expect(
+            divergentScalar.count == 1
+                && divergentScalar.allSatisfy { $0.parityPassed && $0.comparisonKind == .externalBaseline })
     }
 
     @Test("Scalar-only Stage 1 and Stage 2 scaling runners pass parity on mock bridges")

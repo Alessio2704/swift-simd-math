@@ -50,7 +50,7 @@ extension SIMDUnaryOperation {
             switch spec.qualityBaseline {
             case .mpfr: self.mpfrOracle
             case .exactIEEE754: self.exactOracle
-            case .boostMPFR: nil
+            case .boostMPFR: self.boostOracle
             }
         guard let oracle else {
             preconditionFailure("No \(spec.qualityBaseline.rawValue) oracle registered for \(self.rawValue)")
@@ -75,7 +75,7 @@ extension SIMDBinaryOperation {
             switch spec.qualityBaseline {
             case .mpfr: self.mpfrOracle
             case .exactIEEE754: self.exactOracle
-            case .boostMPFR: nil
+            case .boostMPFR: self.boostOracle
             }
         guard let oracle else {
             preconditionFailure("No \(spec.qualityBaseline.rawValue) oracle registered for \(self.rawValue)")
@@ -102,7 +102,7 @@ extension SIMDTernaryOperation {
             switch spec.qualityBaseline {
             case .mpfr: self.mpfrOracle
             case .exactIEEE754: self.exactOracle
-            case .boostMPFR: nil
+            case .boostMPFR: self.boostOracle
             }
         guard let oracle else {
             preconditionFailure("No \(spec.qualityBaseline.rawValue) oracle registered for \(self.rawValue)")
@@ -126,7 +126,7 @@ extension SIMDDualUnaryOperation {
             switch spec.qualityBaseline {
             case .mpfr: self.mpfrOracle
             case .exactIEEE754: self.exactOracle
-            case .boostMPFR: nil
+            case .boostMPFR: self.boostOracle
             }
         guard let oracle else {
             preconditionFailure("No \(spec.qualityBaseline.rawValue) oracle registered for \(self.rawValue)")

@@ -228,20 +228,43 @@ struct SIMDMathInvariantHarnessSelfTests {
         var regimeRng = DeterministicSplitMix64(seed: 0x1234_5678)
         let smallRegime = SIMDRegime.maxAbsBelow(SIMDThreshold(0x1.0p-450), name: "testSmall")
         let largeRegime = SIMDRegime.maxAbsAtLeast(SIMDThreshold(0x1.0p500), name: "testLarge")
+        let symLogRegime = SIMDRegime.symmetricBetween(
+            SIMDThreshold(0.5), .one, logApproachHigh: true, name: "testSymLog"
+        )
+        let symLinearRegime = SIMDRegime.symmetricBetween(
+            SIMDThreshold(0.5), .one, closedLow: true, name: "testSymLinear"
+        )
         for _ in 0..<16 {
             #expect(smallRegime.matches(smallRegime.sample(&regimeRng)))
             #expect(largeRegime.matches(largeRegime.sample(&regimeRng)))
+            #expect(symLogRegime.matches(symLogRegime.sample(&regimeRng)))
+            #expect(symLinearRegime.matches(symLinearRegime.sample(&regimeRng)))
         }
         #expect(SIMDUnaryOperation.sin.spec.kernelCutoffs.isEmpty)
         #expect(!SIMDUnaryOperation.sin.spec.allCutoffs.isEmpty)
+        #expect(SIMDUnaryOperation.erfinv.spec.kernelCutoffs.isEmpty)
+        #expect(!SIMDUnaryOperation.erfinv.spec.allCutoffs.isEmpty)
         #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.0.isEmpty)
         #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.1.isEmpty)
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.0.isEmpty)
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.1.isEmpty)
     }
 
-    @Test("Exact reference oracles and 43-op contracts are consistent")
+    @Test("Exact reference oracles and operation contracts are consistent")
     func verifySharedContractsAndOracles() {
+        func assertDisjointCutoffs(
+            _ explicit: [SIMDThresholdProbe],
+            _ derived: [SIMDThresholdProbe],
+            label: String
+        ) {
+            let explicitBits = Set(explicit.flatMap(\.probes).map(\.bitPattern))
+            let derivedBits = Set(derived.flatMap(\.probes).map(\.bitPattern))
+            #expect(
+                explicitBits.isDisjoint(with: derivedBits),
+                "\(label) duplicates cutoff(s) across kernelCutoffs and coldPathContract"
+            )
+        }
+
         #expect(SIMDExactReferenceOracles.abs(-0.0).bitPattern == (0.0).bitPattern)
         #expect(SIMDExactReferenceOracles.sign(-2.0) == -1.0 && SIMDExactReferenceOracles.sign(.nan) == 0.0)
         #expect(SIMDExactReferenceOracles.fract(-0.0).bitPattern == (0.0).bitPattern)
@@ -260,15 +283,50 @@ struct SIMDMathInvariantHarnessSelfTests {
             switch op {
             case .unary(let u):
                 #expect(!u.spec.criticalAnchors.isEmpty)
+                assertDisjointCutoffs(
+                    u.spec.kernelCutoffs,
+                    u.spec.coldPathContract.derivedCutoffs(),
+                    label: u.rawValue
+                )
 
             case .binary(let b):
                 #expect(!b.spec.criticalAnchors.isEmpty)
+                assertDisjointCutoffs(
+                    b.spec.kernelCutoffs.0,
+                    b.spec.coldPathContract.derivedCutoffs(axis: 0),
+                    label: "\(b.rawValue)[axis0]"
+                )
+                assertDisjointCutoffs(
+                    b.spec.kernelCutoffs.1,
+                    b.spec.coldPathContract.derivedCutoffs(axis: 1),
+                    label: "\(b.rawValue)[axis1]"
+                )
 
             case .ternary(let t):
                 #expect(!t.spec.criticalAnchors.isEmpty)
+                assertDisjointCutoffs(
+                    t.spec.kernelCutoffs.0,
+                    t.spec.coldPathContract.derivedCutoffs(axis: 0),
+                    label: "\(t.rawValue)[axis0]"
+                )
+                assertDisjointCutoffs(
+                    t.spec.kernelCutoffs.1,
+                    t.spec.coldPathContract.derivedCutoffs(axis: 1),
+                    label: "\(t.rawValue)[axis1]"
+                )
+                assertDisjointCutoffs(
+                    t.spec.kernelCutoffs.2,
+                    t.spec.coldPathContract.derivedCutoffs(axis: 2),
+                    label: "\(t.rawValue)[axis2]"
+                )
 
             case .dualUnary(let d):
                 #expect(!d.spec.criticalAnchors.isEmpty)
+                assertDisjointCutoffs(
+                    d.spec.kernelCutoffs,
+                    d.spec.coldPathContract.derivedCutoffs(),
+                    label: d.rawValue
+                )
             }
         }
     }

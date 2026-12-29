@@ -353,6 +353,45 @@ extension SIMDRegime where Input == Double {
             }
         )
     }
+
+    package static func symmetricBetween(
+        _ low: SIMDThreshold,
+        _ high: SIMDThreshold,
+        closedLow: Bool = false,
+        closedHigh: Bool = false,
+        logApproachHigh: Bool = false,
+        name: String
+    ) -> SIMDRegime<Double> {
+        let loBound = low.value
+        let hiBound = high.value
+        let lo = closedLow ? loBound : loBound.nextUp
+        let hi = closedHigh ? hiBound : hiBound.nextDown
+        let span = hiBound - loBound
+        let maxExp = span.exponent - 1
+        let minExp = Swift.min(maxExp, Swift.max(-1022, hiBound.exponent - 51))
+        return SIMDRegime(
+            name,
+            cutoffs: [[.symmetric(low), .symmetric(high)]],
+            sample: { rng in
+                let sign: Double = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+                let mag: Double
+                if logApproachHigh, span > 0.0 {
+                    let c = rng.nextExponentDouble(minExp: minExp, maxExp: maxExp, signed: false)
+                    mag = Swift.max(lo, Swift.min(hiBound - c, hi))
+                } else {
+                    let raw = lo + rng.nextUnitDouble() * (hi - lo)
+                    mag = Swift.max(lo, Swift.min(raw, hi))
+                }
+                return sign * mag
+            },
+            matches: { value in
+                let ax = Swift.abs(value)
+                let loOk = closedLow ? ax >= loBound : ax > loBound
+                let hiOk = closedHigh ? ax <= hiBound : ax < hiBound
+                return loOk && hiOk && value.isFinite
+            }
+        )
+    }
 }
 
 extension SIMDRegime where Input == (Double, Double) {

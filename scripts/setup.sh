@@ -39,7 +39,7 @@ if [ "$CI_MODE" -eq 0 ] && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >
     echo "✓ Configured git core.hooksPath = .githooks"
 fi
 
-# 2. Install missing dependencies (GMP, MPFR, inline SLEEF on Linux, SwiftLint & Periphery on macOS)
+# 2. Install missing dependencies (GMP, MPFR, Boost, inline SLEEF on Linux/Windows, SwiftLint & Periphery on macOS)
 install_macos() {
     if ! command -v brew >/dev/null 2>&1; then
         echo "error: Homebrew is required on macOS to install missing packages." >&2
@@ -55,11 +55,12 @@ install_macos() {
     if ! (command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr && pkg-config --atleast-version=4.2.0 mpfr); then
         brew list --formula mpfr >/dev/null 2>&1 || missing+=("mpfr")
     fi
+    find_boost_header >/dev/null 2>&1 || brew list --formula boost >/dev/null 2>&1 || missing+=("boost")
     command -v swiftlint >/dev/null 2>&1 || missing+=("swiftlint")
     command -v periphery >/dev/null 2>&1 || missing+=("periphery")
 
     if [ "${#missing[@]}" -eq 0 ]; then
-        echo "✓ All macOS dependencies already installed (pkg-config, gmp, mpfr, swiftlint, periphery)"
+        echo "✓ All macOS dependencies already installed (pkg-config, gmp, mpfr, boost, swiftlint, periphery)"
     else
         echo "Installing missing Homebrew packages: ${missing[*]}"
         if [ "$CI_MODE" -eq 1 ]; then
@@ -131,21 +132,31 @@ install_linux() {
         sudo_cmd="sudo"
     fi
 
-    if has_pkg_config_gmp_mpfr; then
-        echo "✓ System GMP and MPFR development libraries already installed"
+    local has_boost=0
+    if find_boost_header >/dev/null 2>&1; then
+        has_boost=1
+    fi
+    local has_cxx=0
+    if command -v g++ >/dev/null 2>&1 || command -v clang++ >/dev/null 2>&1; then
+        has_cxx=1
+    fi
+
+    if has_pkg_config_gmp_mpfr && [ "$has_boost" -eq 1 ] && [ "$has_cxx" -eq 1 ]; then
+        echo "✓ System GMP, MPFR, Boost, and C++ toolchain already installed"
     else
         if command -v apt-get >/dev/null 2>&1; then
-            echo "Installing pkg-config, libgmp-dev, and libmpfr-dev via apt-get..."
+            echo "Installing pkg-config, g++, libgmp-dev, libmpfr-dev, and libboost-dev via apt-get..."
             apt_update_once "$sudo_cmd"
-            $sudo_cmd apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=3 install -y --no-install-recommends pkg-config libgmp-dev libmpfr-dev
+            $sudo_cmd apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=3 install -y --no-install-recommends \
+                pkg-config g++ libgmp-dev libmpfr-dev libboost-dev
         elif command -v dnf >/dev/null 2>&1; then
-            echo "Installing pkgconf-pkg-config, gmp-devel, and mpfr-devel via dnf..."
-            $sudo_cmd dnf install -y pkgconf-pkg-config gmp-devel mpfr-devel
+            echo "Installing pkgconf-pkg-config, gcc-c++, gmp-devel, mpfr-devel, and boost-devel via dnf..."
+            $sudo_cmd dnf install -y pkgconf-pkg-config gcc-c++ gmp-devel mpfr-devel boost-devel
         elif command -v yum >/dev/null 2>&1; then
-            echo "Installing pkgconfig, gmp-devel, and mpfr-devel via yum..."
-            $sudo_cmd yum install -y pkgconfig gmp-devel mpfr-devel
+            echo "Installing pkgconfig, gcc-c++, gmp-devel, mpfr-devel, and boost-devel via yum..."
+            $sudo_cmd yum install -y pkgconfig gcc-c++ gmp-devel mpfr-devel boost-devel
         else
-            echo "error: Unsupported Linux package manager. Please install pkg-config, GMP, and MPFR dev packages manually." >&2
+            echo "error: Unsupported Linux package manager. Please install pkg-config, g++, GMP, MPFR, and Boost dev packages manually." >&2
             exit 1
         fi
     fi
@@ -215,6 +226,34 @@ install_windows() {
         echo "✓ Installed prebuilt GMP and MPFR into $WIN_DEPS_ROOT"
     else
         echo "✓ Prebuilt GMP and MPFR already installed ($WIN_DEPS_ROOT)"
+    fi
+
+    if [ ! -f "$WIN_DEPS_INCLUDE/boost/math/special_functions.hpp" ]; then
+        local base_url="https://mirror.msys2.org/mingw/${msys_repo}/"
+        echo "Fetching MSYS2 ${msys_repo} Boost headers..."
+        local listing
+        listing="$(curl -fsSL --retry 3 "$base_url")"
+        local boost_pkg
+        boost_pkg="$(printf '%s\n' "$listing" | grep -oE "mingw-w64-clang-${msys_arch}-boost-[0-9][^\"]+\\.pkg\\.tar\\.zst" | sort -V | tail -n 1)"
+        if [ -z "$boost_pkg" ]; then
+            echo "error: Could not find prebuilt boost package in ${base_url}" >&2
+            exit 1
+        fi
+        local tmp_dir
+        tmp_dir="$(mktemp -d)"
+        local extract_dir="$tmp_dir/extract"
+        mkdir -p "$extract_dir"
+        curl -fsSL --retry 3 "${base_url}${boost_pkg}" -o "$tmp_dir/$boost_pkg"
+        if [ -x "/c/Windows/System32/tar.exe" ]; then
+            /c/Windows/System32/tar.exe -xf "$(to_native_path "$tmp_dir/$boost_pkg")" -C "$(to_native_path "$extract_dir")"
+        else
+            tar --zstd -xf "$tmp_dir/$boost_pkg" -C "$extract_dir"
+        fi
+        cp -rf "$extract_dir/$msys_repo/include/boost" "$WIN_DEPS_INCLUDE/"
+        rm -rf "$tmp_dir"
+        echo "✓ Installed Boost headers into $WIN_DEPS_INCLUDE/boost"
+    else
+        echo "✓ Boost headers already installed ($WIN_DEPS_INCLUDE/boost)"
     fi
 
     # Build SLEEF 3.9.0 inline header
@@ -324,6 +363,14 @@ if [ "$OS" = "Linux" ]; then
         echo "✗ SLEEF:      $sleef_header_path not found on Linux" >&2
         exit 1
     fi
+fi
+
+boost_header=""
+if boost_header="$(find_boost_header)"; then
+    echo "✓ Boost:      $boost_header"
+else
+    echo "✗ Boost:      boost/math/special_functions.hpp not found (run ./scripts/setup.sh)" >&2
+    exit 1
 fi
 
 if command -v swiftlint >/dev/null 2>&1; then

@@ -23,6 +23,12 @@ let baseSwiftSettings: [SwiftSetting] = [
     ]
 #endif
 
+#if os(macOS)
+    let boostIncludeFlags = ["-isystem", "/opt/homebrew/include", "-isystem", "/usr/local/include"]
+#else
+    let boostIncludeFlags: [String] = []
+#endif
+
 let package = Package(
     name: "simd-bench",
     platforms: [
@@ -38,9 +44,17 @@ let package = Package(
             linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
         ),
         .target(
+            name: "CBoostBaselineBridge",
+            cxxSettings: [
+                .unsafeFlags(["-O3"] + boostIncludeFlags)
+            ],
+            linkerSettings: [.linkedLibrary("m", .when(platforms: [.linux]))]
+        ),
+        .target(
             name: "SIMDBenchCore",
             dependencies: [
                 "CBaselineBridge",
+                "CBoostBaselineBridge",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
                 .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
@@ -66,5 +80,6 @@ let package = Package(
             ],
             swiftSettings: swiftSettings
         )
-    ]
+    ],
+    cxxLanguageStandard: .cxx17
 )

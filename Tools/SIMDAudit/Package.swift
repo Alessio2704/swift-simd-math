@@ -12,6 +12,12 @@ let baseSwiftSettings: [SwiftSetting] = [
     let swiftSettings = baseSwiftSettings
 #endif
 
+#if os(macOS)
+    let boostIncludeFlags = ["-isystem", "/opt/homebrew/include", "-isystem", "/usr/local/include"]
+#else
+    let boostIncludeFlags: [String] = []
+#endif
+
 let package = Package(
     name: "simd-audit",
     platforms: [
@@ -48,9 +54,22 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CBoostMPFRBridge",
+            dependencies: ["CGMP", "CMPFR"],
+            cxxSettings: [
+                .unsafeFlags(["-O3"] + boostIncludeFlags)
+            ],
+            linkerSettings: [
+                .linkedLibrary("mpfr", .when(platforms: [.windows])),
+                .linkedLibrary("gmp", .when(platforms: [.windows])),
+                .linkedLibrary("m", .when(platforms: [.linux]))
+            ]
+        ),
+        .target(
             name: "SIMDAuditCore",
             dependencies: [
                 "CMPFRBridge",
+                "CBoostMPFRBridge",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
                 .product(name: "_SIMDTesting", package: "swift-simd-math"),
                 .product(name: "_SwiftSIMDMathTestSupport", package: "swift-simd-math")
@@ -70,6 +89,7 @@ let package = Package(
             name: "SIMDAuditTests",
             dependencies: [
                 "CMPFRBridge",
+                "CBoostMPFRBridge",
                 "SIMDAuditCore",
                 .product(name: "SwiftSIMDMath", package: "swift-simd-math"),
                 .product(name: "_SIMDTesting", package: "swift-simd-math"),
@@ -77,5 +97,6 @@ let package = Package(
             ],
             swiftSettings: swiftSettings
         )
-    ]
+    ],
+    cxxLanguageStandard: .cxx17
 )
