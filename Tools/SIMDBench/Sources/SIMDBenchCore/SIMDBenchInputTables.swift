@@ -226,7 +226,7 @@ extension SIMDBenchInputTables {
         fastComplement: @escaping (Int, inout DeterministicSplitMix64) -> Input,
         domainStrata: [(inout DeterministicSplitMix64) -> Input]
     ) -> [(inout DeterministicSplitMix64) -> Input] {
-        guard case let .finiteRegimes(cold, fast, _) = contract, !cold.isEmpty || !fast.isEmpty else {
+        guard !contract.divergentBenchRegimes.isEmpty, case let .finiteRegimes(cold, fast, _) = contract else {
             return domainStrata.map { Self.wrapSafe($0, isValid: isValid) }
         }
         var samplers: [(inout DeterministicSplitMix64) -> Input] = fast.map { regime in

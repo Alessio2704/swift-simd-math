@@ -283,25 +283,6 @@ public enum SIMDBenchParity: Sendable {
         outcome.parityPassed && outcome.hasValidTimings && outcome.ratio >= minRatio
     }
 
-    public static func evaluateOutcome(
-        _ outcome: SIMDBenchmarkOutcome,
-        operation: SIMDOperation,
-        minRatio: Double,
-        trivialMinRatio: Double = SIMDBenchRunner.defaultTrivialMinRatio,
-        scalingMinRatio: Double = SIMDBenchRunner.defaultScalingMinRatio
-    ) -> Bool {
-        Self.evaluateOutcome(
-            outcome,
-            minRatio: Self.effectiveMinRatio(
-                for: operation,
-                comparisonKind: outcome.comparisonKind,
-                minRatio: minRatio,
-                trivialMinRatio: trivialMinRatio,
-                scalingMinRatio: scalingMinRatio
-            )
-        )
-    }
-
     public static func isLowHeadroom(
         _ outcome: SIMDBenchmarkOutcome,
         operation: SIMDOperation,

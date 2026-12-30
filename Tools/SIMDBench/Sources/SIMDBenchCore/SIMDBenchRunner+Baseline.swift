@@ -182,22 +182,6 @@ extension SIMDBenchRunner {
         }
     }
 
-    package static func makeScalarDualUnaryBaseline(
-        kind: SIMDPerformanceBaseline,
-        inputs: [Double],
-        bridgeLoop: @escaping BaselineDualUnaryBridgeLoop
-    ) -> SIMDBenchBaseline<SIMDBenchDualOutput<Double>> {
-        let mask = Int64(inputs.count - 1)
-        let initial = Self.measureScalarBaselineDualUnary(
-            iterations: 1, tableMask: mask, inputs: inputs, bridgeLoop: bridgeLoop
-        ).accumulator
-        return SIMDBenchBaseline(kind: kind, initialOutput: initial) { iterations in
-            Self.measureScalarBaselineDualUnary(
-                iterations: iterations, tableMask: mask, inputs: inputs, bridgeLoop: bridgeLoop
-            )
-        }
-    }
-
     static func scalarUnaryBaseline(
         for op: SIMDUnaryOperation, inputs: [Double]
     ) -> SIMDBenchBaseline<Double> {
@@ -287,24 +271,6 @@ extension SIMDBenchRunner {
                 }.seconds
             }
         return (accumulator: out, seconds: seconds)
-    }
-
-    private static func measureScalarBaselineDualUnary(
-        iterations: Int,
-        tableMask: Int64,
-        inputs: [Double],
-        bridgeLoop: BaselineDualUnaryBridgeLoop
-    ) -> (accumulator: SIMDBenchDualOutput<Double>, seconds: Double) {
-        var firstOut = 0.0
-        var secondOut = 0.0
-        let seconds =
-            inputs.withUnsafeBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return 1.0e-9 }
-                return SIMDBenchClock.measureSeconds {
-                    bridgeLoop(1, Int64(iterations), tableMask, base, &firstOut, &secondOut)
-                }.seconds
-            }
-        return (accumulator: SIMDBenchDualOutput(first: firstOut, second: secondOut), seconds: seconds)
     }
 
     private static func measureScalarBaselineBinary(

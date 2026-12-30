@@ -276,9 +276,6 @@ struct SIMDMathInvariantHarnessSelfTests {
 
         for op in SIMDOperation.allCases {
             let meta = op.specMetadata
-            let quality = SIMDBaseline.quality(meta.qualityBaseline)
-            let performance = SIMDBaseline.performance(meta.resolvedPerformanceBaseline)
-            #expect(quality.isSupported() && performance.isSupported())
             #expect(meta.maxULP <= meta.qualityBaseline.maxAllowedContractULP)
             switch op {
             case .unary(let u):
@@ -387,10 +384,143 @@ struct SIMDMathSpecialOrFiniteMatcherTests {
         #expect(Set(trivialOps) == expectedTrivial)
         #expect(trivialOps.count + algorithmicOps.count == SIMDOperation.allCases.count)
         for op in trivialOps {
-            #expect(op.hardwareComplexity == .hardwareTrivial)
+            #expect(op.specMetadata.hardwareComplexity == .hardwareTrivial)
         }
         for op in algorithmicOps {
-            #expect(op.hardwareComplexity == .algorithmic)
+            #expect(op.specMetadata.hardwareComplexity == .algorithmic)
+        }
+    }
+}
+
+@Suite("SIMDMath Test Harness Self-Tests: SIMDRegime Factories & Catalog Contracts")
+struct SIMDRegimeContractSelfTests {
+    @Test("All SIMDRegime unary and binary factories produce matching samples and respect bounds and options")
+    func verifyRegimeFactories() {
+        var rng = DeterministicSplitMix64(seed: 0x9E37_79B9_7F4A_7C15)
+
+        let symAboveOpen = SIMDRegime.symmetricAbove(SIMDThreshold(10.0), name: "symAboveOpen")
+        let symAboveBounded = SIMDRegime.symmetricAbove(SIMDThreshold(10.0), max: SIMDThreshold(100.0), name: "symAB")
+        let symAboveDeg = SIMDRegime.symmetricAbove(SIMDThreshold(10.0), max: SIMDThreshold(5.0), name: "symADeg")
+        #expect(!symAboveOpen.matches(9.999) && !symAboveOpen.matches(.infinity) && !symAboveOpen.matches(.nan))
+        for _ in 0..<16 {
+            let s1 = symAboveOpen.sample(&rng)
+            #expect(symAboveOpen.matches(s1) && Swift.abs(s1) >= 10.0)
+            let s2 = symAboveBounded.sample(&rng)
+            #expect(symAboveBounded.matches(s2) && Swift.abs(s2) >= 10.0 && Swift.abs(s2) <= 100.0)
+            let s3 = symAboveDeg.sample(&rng)
+            #expect(symAboveDeg.matches(s3) && Swift.abs(s3) == 10.0)
+        }
+
+        let aboveOpen = SIMDRegime.above(SIMDThreshold(4.0), name: "aboveOpen")
+        let aboveBounded = SIMDRegime.above(SIMDThreshold(4.0), max: SIMDThreshold(64.0), name: "aboveBounded")
+        let aboveDeg = SIMDRegime.above(SIMDThreshold(4.0), max: SIMDThreshold(2.0), name: "aboveDeg")
+        #expect(aboveOpen.cutoffs.first?.count == 1 && aboveBounded.cutoffs.first?.count == 2)
+        #expect(!aboveOpen.matches(Double(4.0).nextDown) && !aboveOpen.matches(.infinity) && !aboveOpen.matches(.nan))
+        for _ in 0..<16 {
+            let s1 = aboveOpen.sample(&rng)
+            #expect(aboveOpen.matches(s1) && s1 >= 4.0)
+            let s2 = aboveBounded.sample(&rng)
+            #expect(aboveBounded.matches(s2) && s2 >= 4.0 && s2 <= 64.0)
+            #expect(aboveDeg.sample(&rng) == 4.0)
+        }
+
+        let belowWide = SIMDRegime.below(SIMDThreshold(10.0), name: "belowWide")
+        let belowNarrow = SIMDRegime.below(
+            SIMDThreshold(5.0), min: SIMDThreshold(-5.0), closedHigh: true, avoidNegativeIntegers: true,
+            name: "belowNarrow"
+        )
+        #expect(!belowWide.matches(10.0) && !belowWide.matches(-.infinity) && !belowWide.matches(.nan))
+        #expect(belowNarrow.matches(5.0) && !belowNarrow.matches(Double(5.0).nextUp))
+        for _ in 0..<16 {
+            let s1 = belowWide.sample(&rng)
+            #expect(belowWide.matches(s1) && s1 < 10.0)
+            let s2 = belowNarrow.sample(&rng)
+            #expect(belowNarrow.matches(s2) && s2 >= -5.0 && s2 <= 5.0)
+            #expect(s2 > 0.0 || s2 != s2.rounded(.down))
+        }
+
+        let betLoClosed = SIMDRegime.between(
+            SIMDThreshold(1.0), SIMDThreshold(2.0), closedLow: true, closedHigh: false, name: "betLo"
+        )
+        let betHiClosed = SIMDRegime.between(
+            SIMDThreshold(1.0), SIMDThreshold(2.0), closedLow: false, closedHigh: true, name: "betHi"
+        )
+        #expect(betLoClosed.matches(1.0) && !betLoClosed.matches(2.0))
+        #expect(!betHiClosed.matches(1.0) && betHiClosed.matches(2.0))
+        for _ in 0..<16 {
+            #expect(betLoClosed.matches(betLoClosed.sample(&rng)))
+            #expect(betHiClosed.matches(betHiClosed.sample(&rng)))
+        }
+
+        let symBetLog = SIMDRegime.symmetricBetween(
+            SIMDThreshold(0.5), .one, closedLow: false, closedHigh: true, logApproachHigh: true, name: "symBetLog"
+        )
+        let symBetLin = SIMDRegime.symmetricBetween(
+            SIMDThreshold(0.5), .one, closedLow: true, closedHigh: false, logApproachHigh: false, name: "symBetLin"
+        )
+        #expect(!symBetLog.matches(0.5) && symBetLog.matches(-1.0))
+        #expect(symBetLin.matches(-0.5) && !symBetLin.matches(1.0))
+        for _ in 0..<16 {
+            #expect(symBetLog.matches(symBetLog.sample(&rng)))
+            #expect(symBetLin.matches(symBetLin.sample(&rng)))
+        }
+
+        let pairBelow = SIMDRegime.maxAbsBelow(SIMDThreshold(0x1.0p-450), name: "pairBelow")
+        let pairAbove = SIMDRegime.maxAbsAtLeast(SIMDThreshold(0x1.0p500), name: "pairAbove")
+        #expect(!pairBelow.matches((0x1.0p-450, 0.0)) && !pairBelow.matches((.nan, 0.0)))
+        #expect(!pairAbove.matches((0x1.0p499, 0.0)) && !pairAbove.matches((.infinity, 0.0)))
+        for _ in 0..<16 {
+            #expect(pairBelow.matches(pairBelow.sample(&rng)))
+            #expect(pairAbove.matches(pairAbove.sample(&rng)))
+        }
+    }
+
+    @Test("Every declared SIMDRegime across all 52 catalog operations produces matching in-domain samples")
+    func verifyAllCatalogRegimesMatchAndStayInDomain() {
+        var rng = DeterministicSplitMix64(seed: 0x243F_6A88_85A3_08D3)
+        for op in SIMDUnaryOperation.allCases {
+            for regime in op.spec.coldPathContract.allFiniteRegimes {
+                for _ in 0..<32 {
+                    let x = regime.sample(&rng)
+                    #expect(regime.matches(x), "\(op.rawValue)/\(regime.name) produced non-matching \(x)")
+                    #expect(op.spec.domain.contains(x), "\(op.rawValue)/\(regime.name) out-of-domain \(x)")
+                }
+            }
+        }
+        for op in SIMDDualUnaryOperation.allCases {
+            for regime in op.spec.coldPathContract.allFiniteRegimes {
+                for _ in 0..<32 {
+                    let x = regime.sample(&rng)
+                    #expect(regime.matches(x), "\(op.rawValue)/\(regime.name) produced non-matching \(x)")
+                    #expect(op.spec.domain.contains(x), "\(op.rawValue)/\(regime.name) out-of-domain \(x)")
+                }
+            }
+        }
+        for op in SIMDBinaryOperation.allCases {
+            for regime in op.spec.coldPathContract.allFiniteRegimes {
+                for _ in 0..<32 {
+                    let p = regime.sample(&rng)
+                    #expect(regime.matches(p), "\(op.rawValue)/\(regime.name) produced non-matching \(p)")
+                    #expect(
+                        op.spec.domains.0.contains(p.0) && op.spec.domains.1.contains(p.1),
+                        "\(op.rawValue)/\(regime.name) out-of-domain \(p)"
+                    )
+                }
+            }
+        }
+        for op in SIMDTernaryOperation.allCases {
+            for regime in op.spec.coldPathContract.allFiniteRegimes {
+                for _ in 0..<32 {
+                    let t = regime.sample(&rng)
+                    #expect(regime.matches(t), "\(op.rawValue)/\(regime.name) produced non-matching \(t)")
+                    #expect(
+                        op.spec.domains.0.contains(t.0)
+                            && op.spec.domains.1.contains(t.1)
+                            && op.spec.domains.2.contains(t.2),
+                        "\(op.rawValue)/\(regime.name) out-of-domain \(t)"
+                    )
+                }
+            }
         }
     }
 }

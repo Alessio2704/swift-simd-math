@@ -92,6 +92,16 @@ package struct SIMDBenchBaseline<Output: SIMDBenchOutput> {
     package let kind: SIMDPerformanceBaseline
     package let initialOutput: Output
     package let measure: (_ iterations: Int) -> (accumulator: Output, seconds: Double)
+
+    package init(
+        kind: SIMDPerformanceBaseline,
+        initialOutput: Output,
+        measure: @escaping (_ iterations: Int) -> (accumulator: Output, seconds: Double)
+    ) {
+        self.kind = kind
+        self.initialOutput = initialOutput
+        self.measure = measure
+    }
 }
 
 package protocol SIMDBenchDoubleVector: SIMD, SIMDBenchScalableOutput

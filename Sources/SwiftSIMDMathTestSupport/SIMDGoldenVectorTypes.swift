@@ -42,7 +42,6 @@ public struct BinaryGoldenVector: Sendable {
 
     public var firstInput: Double { Double(bitPattern: firstInputBits) }
     public var secondInput: Double { Double(bitPattern: secondInputBits) }
-    public var expected: Double { Double(bitPattern: expectedBits) }
 }
 
 /// A single ternary mathematical test vector certified against exact IEEE-754 Binary64 bit patterns.
@@ -73,7 +72,6 @@ public struct TernaryGoldenVector: Sendable {
     public var firstInput: Double { Double(bitPattern: firstInputBits) }
     public var secondInput: Double { Double(bitPattern: secondInputBits) }
     public var thirdInput: Double { Double(bitPattern: thirdInputBits) }
-    public var expected: Double { Double(bitPattern: expectedBits) }
 }
 
 /// A single dual-output unary test vector certified against the configured accuracy oracle.
@@ -99,6 +97,4 @@ public struct DualUnaryGoldenVector: Sendable {
     }
 
     public var input: Double { Double(bitPattern: inputBits) }
-    public var expectedFirst: Double { Double(bitPattern: expectedFirstBits) }
-    public var expectedSecond: Double { Double(bitPattern: expectedSecondBits) }
 }

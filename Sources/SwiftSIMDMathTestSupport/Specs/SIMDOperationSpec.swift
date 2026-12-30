@@ -45,12 +45,6 @@ public enum SIMDQualityBaseline: String, Sendable, CaseIterable, Equatable {
     /// Exact algebraic / IEEE-754-2019 specification (`SIMDExactReferenceOracles`).
     case exactIEEE754
 
-    public var supportedPlatforms: Set<SIMDTargetPlatform> {
-        switch self {
-        case .mpfr, .boostMPFR, .exactIEEE754: Set(SIMDTargetPlatform.allCases)
-        }
-    }
-
     public var displayTag: String {
         switch self {
         case .mpfr: "MPFR"
@@ -83,14 +77,6 @@ public enum SIMDPerformanceBaseline: String, Sendable, CaseIterable, Equatable {
     case neon = "NEON"
     case avx2 = "AVX2"
     case boostMath = "Boost"
-
-    public var supportedPlatforms: Set<SIMDTargetPlatform> {
-        switch self {
-        case .appleSIMD: [.macOS]
-        case .sleef, .neon, .avx2: [.linux, .windows]
-        case .boostMath: Set(SIMDTargetPlatform.allCases)
-        }
-    }
 
     public var vectorization: SIMDPerformanceBaselineVectorization {
         switch self {
@@ -133,23 +119,6 @@ public enum SIMDPerformanceBaselineFamily: String, Sendable, CaseIterable, Equat
         case .boostMath:
             .boostMath
         }
-    }
-}
-
-/// Unified external baseline descriptor covering both quality (accuracy) and performance tools.
-public enum SIMDBaseline: Sendable, Equatable {
-    case quality(SIMDQualityBaseline)
-    case performance(SIMDPerformanceBaseline)
-
-    public var supportedPlatforms: Set<SIMDTargetPlatform> {
-        switch self {
-        case .quality(let baseline): baseline.supportedPlatforms
-        case .performance(let baseline): baseline.supportedPlatforms
-        }
-    }
-
-    public func isSupported(on platform: SIMDTargetPlatform = .current) -> Bool {
-        supportedPlatforms.contains(platform)
     }
 }
 

@@ -402,7 +402,10 @@ extension SIMDScalarDomain {
             for exp in 0...1023 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
 
         case .nonPoleReal, .nonHalfIntegerReal:
-            for exp in -1074...1023 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
+            for exp in -1074...1023 {
+                let pos = rng.nextFiniteDouble(exponent: exp)
+                if self.contains(pos) { samples.append(pos) }
+            }
             for exp in -1074...51 {
                 let neg = -rng.nextFiniteDouble(exponent: exp)
                 if self.contains(neg) { samples.append(neg) }

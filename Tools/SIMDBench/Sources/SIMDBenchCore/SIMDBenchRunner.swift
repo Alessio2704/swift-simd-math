@@ -67,14 +67,6 @@ extension SIMDBenchRunner {
 
     public static func runBenchmark(
         _ op: SIMDOperation,
-        width: SIMDVectorWidth = .lanes8,
-        mode: SIMDBenchMode = .coherent
-    ) -> SIMDBenchmarkOutcome {
-        Self.runBenchmark(op, width: .vector(width), mode: mode)
-    }
-
-    public static func runBenchmark(
-        _ op: SIMDOperation,
         width: SIMDEvaluationWidth,
         mode: SIMDBenchMode = .coherent
     ) -> SIMDBenchmarkOutcome {

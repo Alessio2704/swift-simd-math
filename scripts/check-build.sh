@@ -62,19 +62,31 @@ fi
 
 PERIPHERY_FAILED=0
 
-run_periphery_scan() {
-    local label="$1"
-    local pkg_dir="$2"
-    local index_store="$3"
+run_periphery_public_lib_scan() {
+    local index_store="$1"
 
     if command -v periphery >/dev/null 2>&1; then
-        echo "Running Periphery unused code analysis ($label)..."
-        if [ -f "$pkg_dir/.periphery.yml" ]; then
-            (cd "$pkg_dir" && periphery scan --index-store-path "$index_store" --skip-build) || PERIPHERY_FAILED=1
-        else
-            (cd "$pkg_dir" && periphery scan --index-store-path "$index_store" --skip-build \
-                --strict --retain-assign-only-properties --report-include "Sources/**" --report-include "Tests/**") || PERIPHERY_FAILED=1
-        fi
+        echo "Running Periphery unused code analysis (SwiftSIMDMath public library)..."
+        (cd "$REPO_ROOT" && periphery scan --config "$REPO_ROOT/.periphery.yml" \
+            --index-store-path "$index_store" --skip-build \
+            --report-include "Sources/SwiftSIMDMath/**" --report-include "Tests/**") || PERIPHERY_FAILED=1
+    elif [ "$OS" = "Darwin" ]; then
+        echo "error: periphery is required on macOS (run ./scripts/setup.sh)" >&2
+        exit 1
+    fi
+}
+
+run_periphery_cross_package_scan() {
+    if command -v periphery >/dev/null 2>&1; then
+        echo "Running Periphery cross-package unused code analysis (support libs & tools)..."
+        (cd "$REPO_ROOT" && periphery scan --config "$REPO_ROOT/.periphery-internal.yml" \
+            "${PERIPHERY_INDEX_ARGS[@]}" --skip-build \
+            --report-include "Sources/SwiftSIMDMathTestSupport/**" \
+            --report-include "Sources/_SIMDTesting/**" \
+            --report-include "Tools/*/Sources/**" \
+            --index-exclude "**/*SelfTests.swift" \
+            --index-exclude "Tools/*/Tests/**" \
+            --index-exclude "Tests/_SIMDTestingTests/**") || PERIPHERY_FAILED=1
     elif [ "$OS" = "Darwin" ]; then
         echo "error: periphery is required on macOS (run ./scripts/setup.sh)" >&2
         exit 1
@@ -86,9 +98,9 @@ if [ -n "$SCRATCH_BASE" ]; then
     ROOT_SCRATCH="$SCRATCH_BASE/root"
 fi
 ROOT_INDEX_STORE="${ROOT_SCRATCH:-$REPO_ROOT/.build}/periphery-index"
+PERIPHERY_INDEX_ARGS=(--index-store-path "$ROOT_INDEX_STORE")
 
 build_package_with_index "$REPO_ROOT" "$ROOT_SCRATCH" "$ROOT_INDEX_STORE"
-run_periphery_scan "SwiftSIMDMath" "$REPO_ROOT" "$ROOT_INDEX_STORE"
 
 for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
     tool_name="$(basename "$tool_dir")"
@@ -100,10 +112,13 @@ for tool_dir in ${TOOL_PACKAGES[@]+"${TOOL_PACKAGES[@]}"}; do
         tool_scratch="$SCRATCH_BASE/tools/$tool_name"
     fi
     tool_index_store="${tool_scratch:-$tool_dir/.build}/periphery-index"
+    PERIPHERY_INDEX_ARGS+=(--index-store-path "$tool_index_store")
 
     build_package_with_index "$tool_dir" "$tool_scratch" "$tool_index_store"
-    run_periphery_scan "Tools/$tool_name" "$tool_dir" "$tool_index_store"
 done
+
+run_periphery_public_lib_scan "$ROOT_INDEX_STORE"
+run_periphery_cross_package_scan
 
 if [ "$PERIPHERY_FAILED" -ne 0 ]; then
     echo "error: Periphery detected unused code." >&2

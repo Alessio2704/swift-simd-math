@@ -10,7 +10,7 @@ struct SIMDBenchTests {
         arguments: SIMDOperation.allCases
     )
     func verifyOperationParity(op: SIMDOperation) {
-        let outcome = SIMDBenchRunner.runBenchmark(op)
+        let outcome = SIMDBenchRunner.runBenchmark(op, width: .vector(.lanes8))
         #expect(
             outcome.parityPassed,
             "\(op.rawValue) failed parity (ULP=\(outcome.maxInitULP), accRel=\(outcome.maxAccRelDiff))"
@@ -234,38 +234,22 @@ extension SIMDBenchTests {
             label: "0.90", baseline: .appleSIMD, iters: 100_000,
             swiftMOps: 90.0, baselineMOps: 100.0, ratio: 0.90, parityPassed: true
         )
-        #expect(
+        func eval(_ outcome: SIMDBenchmarkOutcome, _ op: SIMDOperation) -> Bool {
             SIMDBenchParity.evaluateOutcome(
-                outcome082, operation: .ternary(.smoothstep), minRatio: 0.90, trivialMinRatio: 0.75
+                outcome,
+                minRatio: SIMDBenchParity.effectiveMinRatio(
+                    for: op, comparisonKind: outcome.comparisonKind, minRatio: 0.90, trivialMinRatio: 0.75
+                )
             )
-        )
-        #expect(
-            SIMDBenchParity.evaluateOutcome(
-                outcome082, operation: .unary(.abs), minRatio: 0.90, trivialMinRatio: 0.75
-            )
-        )
-        #expect(
-            !SIMDBenchParity.evaluateOutcome(
-                outcome074, operation: .ternary(.clamp), minRatio: 0.90, trivialMinRatio: 0.75
-            )
-        )
-        #expect(
-            !SIMDBenchParity.evaluateOutcome(
-                outcome082, operation: .unary(.lgamma), minRatio: 0.90, trivialMinRatio: 0.75
-            )
-        )
-        #expect(
-            SIMDBenchParity.evaluateOutcome(
-                outcome090, operation: .unary(.exp), minRatio: 0.90, trivialMinRatio: 0.75
-            )
-        )
+        }
+        #expect(eval(outcome082, .ternary(.smoothstep)))
+        #expect(eval(outcome082, .unary(.abs)))
+        #expect(!eval(outcome074, .ternary(.clamp)))
+        #expect(!eval(outcome082, .unary(.lgamma)))
+        #expect(eval(outcome090, .unary(.exp)))
         #expect(SIMDPerformanceBaseline.appleSIMD.vectorization == .vectorized)
         #expect(SIMDPerformanceBaseline.sleef.vectorization == .vectorized)
         #expect(SIMDPerformanceBaseline.boostMath.vectorization == .scalarOnly)
-        #expect(SIMDBaseline.performance(.appleSIMD).isSupported(on: .macOS))
-        #expect(!SIMDBaseline.performance(.appleSIMD).isSupported(on: .linux))
-        #expect(SIMDBaseline.performance(.boostMath).isSupported(on: .macOS))
-        #expect(SIMDBaseline.performance(.boostMath).isSupported(on: .linux))
         let scalarOps = SIMDBenchRunner.scalarOnlyOperations()
         let expectedScalarOps: [SIMDOperation] = [
             .unary(.erfinv), .unary(.erfcinv),
@@ -372,18 +356,18 @@ extension SIMDBenchTests {
     @Test("Scalar-only dual-unary Stage 1 and Stage 2 scaling runners pass parity on mock bridges")
     func verifyScalarOnlyDualUnaryStage1AndStage2Runners() {
         let xs: [Double] = [0.5, 1.0, 1.5, 2.0]
-        let dualUnaryBase = SIMDBenchRunner.makeScalarDualUnaryBaseline(
-            kind: .boostMath, inputs: xs
-        ) { _, iters, mask, p, firstOut, secondOut in
+        let dualUnaryBase = SIMDBenchBaseline<SIMDBenchDualOutput<Double>>(
+            kind: .boostMath,
+            initialOutput: SIMDBenchDualOutput(first: xs[0] * 2.0, second: xs[0] * 3.0)
+        ) { iters in
             var firstAcc = 0.0
             var secondAcc = 0.0
-            for i in 0..<Int(iters) {
-                let x = p[i & Int(mask)]
+            for i in 0..<iters {
+                let x = xs[i & 3]
                 firstAcc += x * 2.0
                 secondAcc += x * 3.0
             }
-            firstOut.pointee = firstAcc
-            secondOut.pointee = secondAcc
+            return (SIMDBenchDualOutput(first: firstAcc, second: secondAcc), 0.001)
         }
         let cfg = SIMDBenchRunConfig(operationName: "mockDualScalar", mode: .coherent, isScalarOnlyBaseline: true)
         let dOut = SIMDBenchRunner.runTrials(

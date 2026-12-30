@@ -77,10 +77,6 @@ public enum SIMDOperation: CaseIterable, Hashable, Sendable, CustomStringConvert
         }
     }
 
-    public var hardwareComplexity: SIMDHardwareComplexity {
-        specMetadata.hardwareComplexity
-    }
-
     public var isHardwareTrivial: Bool {
         specMetadata.isHardwareTrivial
     }

@@ -4,52 +4,77 @@ import Testing
 
 @Suite("SIMDAuditDomainSamplers: Reproducibility & Domain Invariants")
 struct SIMDAuditDomainSamplersTests {
-    @Test("stratifiedExponents covers full subnormal-to-max exponent range and respects signed flag")
-    func verifyStratifiedExponentsCoverage() {
-        let positiveOnly = SIMDAuditDomainSamplers.stratifiedExponents(
-            seed: 0x1111, count: 400, minExp: -1074, maxExp: 1023, signed: false,
-            anchors: [Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 1.0]
-        )
-        let positiveRepeat = SIMDAuditDomainSamplers.stratifiedExponents(
-            seed: 0x1111, count: 400, minExp: -1074, maxExp: 1023, signed: false,
-            anchors: [Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 1.0]
-        )
-        #expect(positiveOnly.map(\.bitPattern) == positiveRepeat.map(\.bitPattern))
-        #expect(positiveOnly.allSatisfy { $0.isFinite && $0 >= 0.0 })
-        #expect(positiveOnly.contains { $0.isSubnormal })
-        #expect(positiveOnly.contains { $0 >= Double(sign: .plus, exponent: 1023, significand: 1.0) })
-
-        let signedSamples = SIMDAuditDomainSamplers.stratifiedExponents(
-            seed: 0x2222, count: 400, minExp: -20, maxExp: 20, signed: true, anchors: [0.0]
-        )
-        #expect(signedSamples.contains { $0 < 0.0 })
-        #expect(signedSamples.contains { $0 > 0.0 })
+    @Test("Every SIMDScalarDomain.sampleAudit is bitwise reproducible and stays strictly in-domain")
+    func verifyScalarDomainSampleAuditReproducibilityAndBounds() {
+        for (index, domain) in SIMDScalarDomain.allCases.enumerated() {
+            let seed = 0x517C_C1B7_2722_0A95 &+ UInt64(index)
+            let first = domain.sampleAudit(
+                count: 600, seed: seed, focusRange: nil, anchors: domain.derivedBoundaryAnchors
+            )
+            let second = domain.sampleAudit(
+                count: 600, seed: seed, focusRange: nil, anchors: domain.derivedBoundaryAnchors
+            )
+            #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(domain) sampleAudit not reproducible")
+            #expect(
+                first.allSatisfy { domain.contains($0) },
+                "\(domain) sampleAudit emitted out-of-domain value"
+            )
+        }
     }
 
-    @Test(
-        "Interval, atLeastOneAndEdge, and nonPoleReals samplers respect domain bounds and exclude poles"
-    )
-    func verifyDomainSpecializedSamplers() {
-        let openUnit = SIMDAuditDomainSamplers.unitIntervalAndEdges(
-            seed: 0x3333, count: 500, includeEndpoints: false, anchors: [-1.0, 0.0, 1.0]
-        )
-        #expect(openUnit.allSatisfy { $0 > -1.0 && $0 < 1.0 })
-
-        let closedUnit = SIMDAuditDomainSamplers.unitIntervalAndEdges(
-            seed: 0x4444, count: 500, includeEndpoints: true, anchors: [-1.0, 0.0, 1.0]
-        )
-        #expect(closedUnit.allSatisfy { $0 >= -1.0 && $0 <= 1.0 })
-        #expect(closedUnit.contains(1.0) && closedUnit.contains(-1.0))
-
-        let acosh = SIMDAuditDomainSamplers.atLeastOneAndEdge(seed: 0x5555, count: 400, anchors: [1.0, 2.0])
-        #expect(acosh.allSatisfy { $0 >= 1.0 && $0.isFinite })
-
-        let gamma = SIMDAuditDomainSamplers.nonPoleReals(
-            seed: 0x6666, count: 400, minX: -170.0, maxX: 170.0, anchors: [-5.5, -0.5, 0.5, 1.0]
-        )
-        #expect(gamma.allSatisfy { $0 > 0.0 || $0 != $0.rounded(.down) })
-        #expect(gamma.contains { $0 < 0.0 })
-        #expect(gamma.contains { $0 > 0.0 })
+    @Test("Every catalog operation sampleGenerator is bitwise reproducible and stays in-domain")
+    func verifyOperationSampleGeneratorsReproducibilityAndBounds() {
+        let budget = 512
+        for op in SIMDUnaryOperation.allCases {
+            let first = op.auditProfile.sampleGenerator(budget)
+            let second = op.auditProfile.sampleGenerator(budget)
+            #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(op.rawValue) not reproducible")
+            #expect(
+                first.allSatisfy { op.spec.domain.contains($0) },
+                "\(op.rawValue) emitted out-of-domain sample"
+            )
+        }
+        for op in SIMDDualUnaryOperation.allCases {
+            let first = op.auditProfile.sampleGenerator(budget)
+            let second = op.auditProfile.sampleGenerator(budget)
+            #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(op.rawValue) not reproducible")
+            #expect(
+                first.allSatisfy { op.spec.domain.contains($0) },
+                "\(op.rawValue) emitted out-of-domain sample"
+            )
+        }
+        for op in SIMDBinaryOperation.allCases {
+            let first = op.auditProfile.sampleGenerator(budget)
+            let second = op.auditProfile.sampleGenerator(budget)
+            #expect(
+                first.map { ($0.0.bitPattern, $0.1.bitPattern) }.elementsEqual(
+                    second.map { ($0.0.bitPattern, $0.1.bitPattern) }, by: ==
+                ),
+                "\(op.rawValue) not reproducible"
+            )
+            #expect(
+                first.allSatisfy { op.spec.domains.0.contains($0.0) && op.spec.domains.1.contains($0.1) },
+                "\(op.rawValue) emitted out-of-domain sample"
+            )
+        }
+        for op in SIMDTernaryOperation.allCases {
+            let first = op.auditProfile.sampleGenerator(budget)
+            let second = op.auditProfile.sampleGenerator(budget)
+            #expect(
+                first.map { ($0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern) }.elementsEqual(
+                    second.map { ($0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern) }, by: ==
+                ),
+                "\(op.rawValue) not reproducible"
+            )
+            #expect(
+                first.allSatisfy { sample in
+                    op.spec.domains.0.contains(sample.0)
+                        && op.spec.domains.1.contains(sample.1)
+                        && op.spec.domains.2.contains(sample.2)
+                },
+                "\(op.rawValue) emitted out-of-domain sample"
+            )
+        }
     }
 
     @Test("Every catalog operation sampleGenerator satisfies requested count even for odd/non-divisible budgets")
@@ -85,28 +110,22 @@ struct SIMDAuditDomainSamplersTests {
             return biased - 1023
         }
 
-        let unitOpen = SIMDAuditDomainSamplers.unitIntervalAndEdges(
-            seed: 0x101, count: 2500, includeEndpoints: false, anchors: [0.0]
-        )
+        let unitOpen = SIMDUnaryOperation.atanh.auditProfile.sampleGenerator(2500)
         #expect(Set(-1074...(-1)).isSubset(of: Set(unitOpen.filter { $0 > 0.0 }.map(unbiasedExponent))))
         #expect(Set(-1074...(-1)).isSubset(of: Set(unitOpen.filter { $0 < 0.0 }.map(unbiasedExponent))))
 
-        let unitClosed = SIMDAuditDomainSamplers.unitIntervalAndEdges(
-            seed: 0x102, count: 2500, includeEndpoints: true, anchors: [-1.0, 1.0]
-        )
+        let unitClosed = SIMDUnaryOperation.asin.auditProfile.sampleGenerator(2500)
         #expect(Set(-1074...(-1)).isSubset(of: Set(unitClosed.filter { $0 > 0.0 }.map(unbiasedExponent))))
         #expect(Set(-1074...(-1)).isSubset(of: Set(unitClosed.filter { $0 < 0.0 }.map(unbiasedExponent))))
 
-        let acosh = SIMDAuditDomainSamplers.atLeastOneAndEdge(seed: 0x103, count: 1500, anchors: [1.0])
+        let acosh = SIMDUnaryOperation.acosh.auditProfile.sampleGenerator(2500)
         #expect(Set(0...1023).isSubset(of: Set(acosh.filter { $0 >= 1.0 && $0.isFinite }.map(unbiasedExponent))))
 
         let log1p = SIMDUnaryOperation.log1p.auditProfile.sampleGenerator(5000)
         #expect(Set(-1074...1023).isSubset(of: Set(log1p.filter { $0 > 0.0 && $0.isFinite }.map(unbiasedExponent))))
         #expect(Set(-1074...(-1)).isSubset(of: Set(log1p.filter { $0 < 0.0 && $0 > -1.0 }.map(unbiasedExponent))))
 
-        let gamma = SIMDAuditDomainSamplers.nonPoleReals(
-            seed: 0x105, count: 5000, minX: -175.0, maxX: 171.624, anchors: [1.0]
-        )
+        let gamma = SIMDUnaryOperation.tgamma.auditProfile.sampleGenerator(5000)
         #expect(Set(-1074...1023).isSubset(of: Set(gamma.filter { $0 > 0.0 && $0.isFinite }.map(unbiasedExponent))))
         #expect(Set(-1074...51).isSubset(of: Set(gamma.filter { $0 < 0.0 && $0.isFinite }.map(unbiasedExponent))))
     }

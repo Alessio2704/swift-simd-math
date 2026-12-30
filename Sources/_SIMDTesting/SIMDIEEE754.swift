@@ -3,7 +3,6 @@
 /// Namespace for canonical IEEE-754 Binary64 bit patterns, ULP distance, and special-value matchers
 /// shared across contracts, specs, tests, and audit tools.
 public enum SIMDIEEE754: Sendable {
-    public static let canonicalQuietNaNBits: UInt64 = 0x7FF8_0000_0000_0000
     public static let canonicalSignalingNaNBits: UInt64 = 0x7FF0_0000_0000_0001
     public static let canonicalSignalingNaN = Double(bitPattern: Self.canonicalSignalingNaNBits)
 
@@ -54,13 +53,8 @@ public enum SIMDIEEE754: Sendable {
 
 // MARK: - IEEE-754 Special-Value State-Space Partition & Expectations
 
-/// Exhaustive IEEE-754 input class partition (the base 10-class `IEEE754Class` or a spec-mandated refinement).
-public protocol IEEE754InputClass: CaseIterable, RawRepresentable, Sendable where RawValue == String {
-    var representative: Double { get }
-}
-
 /// Mutually exclusive, collectively exhaustive 10-class partition of all 2^64 IEEE-754 `Double` bit patterns.
-public enum IEEE754Class: String, IEEE754InputClass {
+public enum IEEE754Class: String, CaseIterable, Sendable {
     case negativeInfinity
     case negativeNormal
     case negativeSubnormal

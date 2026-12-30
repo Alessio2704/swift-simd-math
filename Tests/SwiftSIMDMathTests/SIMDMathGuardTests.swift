@@ -254,6 +254,14 @@ struct SIMDMathCatalogCoverageTests {
         let discovery = try Self.discoverBranchedOperations(in: swiftFiles)
         try Self.verifyNoForgedThresholdsInSpecs(sourcesDir: sourcesDir)
 
+        for op in SIMDOperation.allCases {
+            let meta = op.specMetadata
+            #expect(
+                meta.maxULP <= meta.qualityBaseline.maxAllowedContractULP,
+                "\(op.rawValue) maxULP (\(meta.maxULP)) exceeds \(meta.qualityBaseline.displayTag) ceiling (\(meta.qualityBaseline.maxAllowedContractULP))"
+            )
+        }
+
         for category in SIMDOperationCategory.allCases {
             switch category {
             case .unary:

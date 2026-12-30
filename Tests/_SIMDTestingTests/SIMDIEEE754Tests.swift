@@ -102,7 +102,7 @@ struct SIMDIEEE754Tests {
         #expect(!SIMDIEEE754.matchesReference(-0.0, expectedBits: (0.0).bitPattern, maxULP: 4))
 
         // NaN (quiet & signaling) and signed infinities
-        let qNaNBits = SIMDIEEE754.canonicalQuietNaNBits
+        let qNaNBits = Double.nan.bitPattern
         let sNaN = SIMDIEEE754.canonicalSignalingNaN
         #expect(SIMDIEEE754.matchesReference(.nan, expectedBits: qNaNBits, maxULP: 0))
         #expect(SIMDIEEE754.matchesReference(sNaN, expectedBits: qNaNBits, maxULP: 0))
