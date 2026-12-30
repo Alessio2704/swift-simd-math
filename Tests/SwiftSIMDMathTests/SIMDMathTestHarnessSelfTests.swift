@@ -256,35 +256,6 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.1.isEmpty)
     }
 
-    @Test("Every SIMDScalarDomain coherent lane and divergentBenchmarkStrata sample stays in-domain")
-    func verifyScalarDomainBenchmarkSamplers() {
-        var benchRng = DeterministicSplitMix64(seed: 0xBEEF_0001)
-        for domain in SIMDScalarDomain.allCases {
-            for lane in 0..<8 {
-                let coherent = domain.sampleCoherentBenchmarkLane(lane: lane, rng: &benchRng)
-                #expect(
-                    domain.contains(coherent),
-                    "\(domain) sampleCoherentBenchmarkLane(lane: \(lane)) emitted out-of-domain \(coherent)"
-                )
-            }
-            let strata = domain.divergentBenchmarkStrata
-            #expect(!strata.isEmpty, "\(domain) divergentBenchmarkStrata empty")
-            #expect(
-                Set(strata.map(\.name)).count == strata.count && strata.allSatisfy { !$0.name.isEmpty },
-                "\(domain) divergentBenchmarkStrata names must be non-empty and unique"
-            )
-            for stratum in strata {
-                for _ in 0..<32 {
-                    let drawn = stratum.sample(&benchRng)
-                    #expect(
-                        domain.contains(drawn),
-                        "\(domain) stratum '\(stratum.name)' emitted out-of-domain \(drawn)"
-                    )
-                }
-            }
-        }
-    }
-
     @Test("Exact reference oracles and operation contracts are consistent")
     func verifySharedContractsAndOracles() {
         func assertDisjointCutoffs(
@@ -360,6 +331,79 @@ struct SIMDMathInvariantHarnessSelfTests {
                     label: d.rawValue
                 )
             }
+        }
+    }
+}
+
+@Suite("SIMDMath Test Harness Self-Tests: Scalar Domain Samplers")
+struct SIMDScalarDomainSamplerSelfTests {
+    @Test("Every SIMDScalarDomain coherent lane and divergentBenchmarkStrata sample stays in-domain")
+    func verifyScalarDomainBenchmarkSamplers() {
+        var benchRng = DeterministicSplitMix64(seed: 0xBEEF_0001)
+        for domain in SIMDScalarDomain.allCases {
+            for lane in 0..<8 {
+                let coherent = domain.sampleCoherentBenchmarkLane(lane: lane, rng: &benchRng)
+                #expect(
+                    domain.contains(coherent),
+                    "\(domain) sampleCoherentBenchmarkLane(lane: \(lane)) emitted out-of-domain \(coherent)"
+                )
+            }
+            let strata = domain.divergentBenchmarkStrata
+            #expect(!strata.isEmpty, "\(domain) divergentBenchmarkStrata empty")
+            #expect(
+                Set(strata.map(\.name)).count == strata.count && strata.allSatisfy { !$0.name.isEmpty },
+                "\(domain) divergentBenchmarkStrata names must be non-empty and unique"
+            )
+            for stratum in strata {
+                for _ in 0..<32 {
+                    let drawn = stratum.sample(&benchRng)
+                    #expect(
+                        domain.contains(drawn),
+                        "\(domain) stratum '\(stratum.name)' emitted out-of-domain \(drawn)"
+                    )
+                }
+            }
+        }
+    }
+
+    @Test("Every SIMDScalarDomain sampleFullDomain stays in-domain and covers all mixture regions")
+    func verifyScalarDomainFullDomainMixture() {
+        var rng = DeterministicSplitMix64(seed: 0xD0A1_1111)
+        var samplesByDomain: [SIMDScalarDomain: [Double]] = [:]
+        for domain in SIMDScalarDomain.allCases {
+            var draws: [Double] = []
+            draws.reserveCapacity(512)
+            for _ in 0..<512 {
+                let sample = domain.sampleFullDomain(rng: &rng)
+                #expect(domain.contains(sample), "\(domain) sampleFullDomain emitted out-of-domain \(sample)")
+                draws.append(sample)
+            }
+            samplesByDomain[domain] = draws
+        }
+
+        if let unit = samplesByDomain[.unitOpen] {
+            #expect(unit.contains { Swift.abs($0) < 1.0e-4 }, ".unitOpen missed near-zero bucket")
+            #expect(unit.contains { Swift.abs($0) > 0.2 && Swift.abs($0) < 0.8 }, ".unitOpen missed interior bucket")
+            #expect(unit.contains { Swift.abs($0) > 0.9999 }, ".unitOpen missed near-±1 bucket")
+        }
+        if let prob = samplesByDomain[.probabilityOpen] {
+            #expect(prob.contains { $0 < 1.0e-6 }, ".probabilityOpen missed near-0 bucket")
+            #expect(prob.contains { $0 > 0.2 && $0 < 0.8 }, ".probabilityOpen missed interior bucket")
+            #expect(prob.contains { $0 > 0.999999 }, ".probabilityOpen missed near-1 bucket")
+        }
+        if let zeroTwo = samplesByDomain[.zeroToTwoOpen] {
+            #expect(zeroTwo.contains { $0 < 1.0e-4 }, ".zeroToTwoOpen missed near-0 bucket")
+            #expect(zeroTwo.contains { $0 > 0.5 && $0 < 1.5 }, ".zeroToTwoOpen missed interior bucket")
+            #expect(zeroTwo.contains { $0 > 1.9999 }, ".zeroToTwoOpen missed near-2 bucket")
+        }
+        if let gtNegOne = samplesByDomain[.greaterThanMinusOne] {
+            #expect(gtNegOne.contains { $0 < -0.99 }, ".greaterThanMinusOne missed near--1 bucket")
+            #expect(gtNegOne.contains { $0 > -0.8 && $0 < 0.0 }, ".greaterThanMinusOne missed (-1, 0) bucket")
+            #expect(gtNegOne.contains { $0 > 100.0 }, ".greaterThanMinusOne missed large positive bucket")
+        }
+        if let geOne = samplesByDomain[.atLeastOne] {
+            #expect(geOne.contains { $0 < 1.01 }, ".atLeastOne missed near-1 bucket")
+            #expect(geOne.contains { $0 > 1.0e6 }, ".atLeastOne missed large bucket")
         }
     }
 }

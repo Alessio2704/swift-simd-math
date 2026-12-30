@@ -388,7 +388,125 @@ extension SIMDScalarDomain {
 
 // MARK: - Accuracy & Invariant Sampling
 
+/// Weighted sampling bucket inside a domain's full-domain random mixture distribution.
+private struct SIMDDomainSampleBucket: Sendable {
+    let name: String
+    let weight: UInt64
+    let sample: @Sendable (inout DeterministicSplitMix64) -> Double
+
+    init(
+        _ name: String,
+        weight: UInt64 = 1,
+        sample: @escaping @Sendable (inout DeterministicSplitMix64) -> Double
+    ) {
+        self.name = name
+        self.weight = weight
+        self.sample = sample
+    }
+}
+
+private struct FullDomainDistribution: Sendable {
+    let totalWeight: UInt64
+    let buckets: [SIMDDomainSampleBucket]
+
+    init(_ buckets: [SIMDDomainSampleBucket]) {
+        precondition(!buckets.isEmpty, "FullDomainDistribution must declare at least one bucket")
+        precondition(
+            Set(buckets.map(\.name)).count == buckets.count
+                && buckets.allSatisfy { !$0.name.isEmpty && $0.weight > 0 },
+            "FullDomainDistribution buckets must have unique non-empty names and positive weights"
+        )
+        self.buckets = buckets
+        self.totalWeight = buckets.reduce(0) { sum, bucket in sum + bucket.weight }
+    }
+}
+
 extension SIMDScalarDomain {
+    private static let allFiniteDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("logUniform(±2^-1074..2^1023)") { rng in
+            rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
+        }
+    ])
+
+    private static let positiveDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("logUniform(2^-1074..2^1023)") { rng in
+            rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: false)
+        }
+    ])
+
+    private static let greaterThanMinusOneDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("logNearMinusOne(-1+2^-52..-1)", weight: 1) { rng in
+            -1.0 + rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
+        },
+        SIMDDomainSampleBucket("uniform(-1, 0]", weight: 1) { rng in -rng.nextUnitDouble() },
+        SIMDDomainSampleBucket("logUniform(2^-1074..2^1023)", weight: 2) { rng in
+            rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: false)
+        }
+    ])
+
+    private static let unitDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("uniform(-1, 1)", weight: 2) { rng in rng.nextSignedUnitDouble() },
+        SIMDDomainSampleBucket("logNearZero(±2^-52..-1)", weight: 1) { rng in
+            Self.randomSign(&rng) * rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
+        },
+        SIMDDomainSampleBucket("logNearUnitEdge(±(1-2^-52..-1))", weight: 1) { rng in
+            let delta = rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
+            return Self.randomSign(&rng) * (1.0 - delta)
+        }
+    ])
+
+    private static let probabilityDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("uniform(0, 1)", weight: 2) { rng in rng.nextUnitDouble() },
+        SIMDDomainSampleBucket("logNearZero(2^-1074..-1)", weight: 1) { rng in
+            rng.nextExponentDouble(minExp: -1074, maxExp: -1, signed: false)
+        },
+        SIMDDomainSampleBucket("logNearOne(1-2^-53..-1)", weight: 1) { rng in
+            let delta = rng.nextExponentDouble(minExp: -53, maxExp: -1, signed: false)
+            return Swift.min(1.0 - delta, Double(1.0).nextDown)
+        }
+    ])
+
+    private static let zeroToTwoOpenDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("uniform(0, 2)", weight: 2) { rng in rng.nextUnitDouble() * 2.0 },
+        SIMDDomainSampleBucket("logNearZero(2^-52..-1)", weight: 1) { rng in
+            rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
+        },
+        SIMDDomainSampleBucket("logNearTwo(2-2^-52..-1)", weight: 1) { rng in
+            2.0 - rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
+        }
+    ])
+
+    private static let atLeastOneDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("logNearOne(1+2^-52..2^4)", weight: 1) { rng in
+            1.0 + rng.nextExponentDouble(minExp: -52, maxExp: 4, signed: false)
+        },
+        SIMDDomainSampleBucket("logUniform(2^0..2^1023)", weight: 3) { rng in
+            rng.nextExponentDouble(minExp: 0, maxExp: 1023, signed: false)
+        }
+    ])
+
+    private static let nonPoleDistribution = FullDomainDistribution([
+        SIMDDomainSampleBucket("moderate(±2^-40..2^8)", weight: 1) { rng in
+            rng.nextExponentDouble(minExp: -40, maxExp: 8, signed: true)
+        },
+        SIMDDomainSampleBucket("logUniform(±2^-1074..2^1023)", weight: 3) { rng in
+            rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
+        }
+    ])
+
+    private var fullDomainDistribution: FullDomainDistribution {
+        switch self {
+        case .allFinite, .powerOperand: Self.allFiniteDistribution
+        case .positive, .nonNegative: Self.positiveDistribution
+        case .greaterThanMinusOne: Self.greaterThanMinusOneDistribution
+        case .unitClosed, .unitOpen: Self.unitDistribution
+        case .probabilityClosed, .probabilityOpen: Self.probabilityDistribution
+        case .zeroToTwoOpen: Self.zeroToTwoOpenDistribution
+        case .atLeastOne: Self.atLeastOneDistribution
+        case .nonPoleReal, .nonHalfIntegerReal: Self.nonPoleDistribution
+        }
+    }
+
     /// Draws a single wide, pole-safe in-domain sample across the full dynamic range
     /// (used by `SIMDMathGuardTests` to measure cancellation-regime rarity).
     package func sampleFullDomain(rng: inout DeterministicSplitMix64) -> Double {
@@ -522,51 +640,17 @@ extension SIMDScalarDomain {
     }
 
     private func drawFullDomainCandidate(rng: inout DeterministicSplitMix64) -> Double {
-        let pick = rng.nextUInt64() & 3
-        switch self {
-        case .allFinite, .powerOperand:
-            return rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
-
-        case .positive, .nonNegative:
-            return rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: false)
-
-        case .greaterThanMinusOne:
-            if pick == 0 {
-                return -1.0 + rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
-            }
-            if pick == 1 {
-                return -rng.nextUnitDouble()
-            }
-            return rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: false)
-
-        case .unitClosed, .unitOpen:
-            if pick < 2 {
-                return rng.nextSignedUnitDouble()
-            }
-            let delta = rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
-            let mag = pick == 2 ? delta : (1.0 - delta)
-            return (rng.nextUInt64() & 1) == 0 ? mag : -mag
-
-        case .probabilityClosed, .probabilityOpen:
-            if pick < 2 { return rng.nextUnitDouble() }
-            if pick == 2 { return rng.nextExponentDouble(minExp: -1074, maxExp: -1, signed: false) }
-            let delta = rng.nextExponentDouble(minExp: -53, maxExp: -1, signed: false)
-            return Swift.min(1.0 - delta, Double(1.0).nextDown)
-
-        case .zeroToTwoOpen:
-            if pick < 2 { return rng.nextUnitDouble() * 2.0 }
-            let delta = rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
-            return pick == 2 ? delta : (2.0 - delta)
-
-        case .atLeastOne:
-            if pick == 0 { return 1.0 + rng.nextExponentDouble(minExp: -52, maxExp: 4, signed: false) }
-            return rng.nextExponentDouble(minExp: 0, maxExp: 1023, signed: false)
-
-        case .nonPoleReal, .nonHalfIntegerReal:
-            if pick == 0 {
-                return rng.nextExponentDouble(minExp: -40, maxExp: 8, signed: true)
-            }
-            return rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
+        let dist = self.fullDomainDistribution
+        if dist.buckets.count == 1 {
+            return dist.buckets[0].sample(&rng)
         }
+        var roll = rng.nextUInt64() % dist.totalWeight
+        for bucket in dist.buckets {
+            if roll < bucket.weight {
+                return bucket.sample(&rng)
+            }
+            roll -= bucket.weight
+        }
+        return dist.buckets[dist.buckets.count - 1].sample(&rng)
     }
 }
