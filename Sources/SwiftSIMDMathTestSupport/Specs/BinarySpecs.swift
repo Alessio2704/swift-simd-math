@@ -270,60 +270,59 @@ extension SIMDBinaryOperation {
     }
 
     private static func makeGammaInvSpec(isUpper: Bool) -> SIMDBinarySpec {
-        SIMDBinarySpec(
+        let smallShape = SIMDRegime<(Double, Double)>(
+            "gammaInvSmallShape(shape < 0.05, lower tail)",
+            sample: { rng in
+                let a = 0.005 + rng.nextUnitDouble() * 0.045
+                let u = isUpper ? (0.88 + rng.nextUnitDouble() * 0.11) : (0.01 + rng.nextUnitDouble() * 0.11)
+                return (u, a)
+            },
+            matches: { u, a in
+                u > 0 && u < 1 && a > 0 && a < 0.05 && (isUpper ? u > 0.8 : u < 0.2)
+            }
+        )
+        let expRegime = SIMDRegime<(Double, Double)>(
+            "gammaInvExp(shape == 1)",
+            sample: { rng in
+                (0.01 + rng.nextUnitDouble() * 0.98, 1.0)
+            },
+            matches: { u, a in
+                u > 0 && u < 1 && a == 1.0
+            }
+        )
+        let generalRegime = SIMDRegime<(Double, Double)>(
+            "gammaInvGeneral(shape != 1)",
+            sample: { rng in
+                let u = 0.01 + rng.nextUnitDouble() * 0.98
+                let a =
+                    (rng.nextUInt64() & 1) == 0
+                    ? (0.2 + rng.nextUnitDouble() * 0.7)
+                    : (1.1 + rng.nextUnitDouble() * 200.0)
+                return (u, a)
+            },
+            matches: { u, a in
+                u > 0 && u < 1 && a > 0 && a != 1.0 && a.isFinite
+                    && !(a < 0.05 && (isUpper ? u > 0.8 : u < 0.2))
+            }
+        )
+        let contract: SIMDColdPathContract<(Double, Double)> = .finiteRegimes(
+            cold: [smallShape],
+            fast: [expRegime, generalRegime]
+        )
+        let ieee754 = BinaryIEEE754Spec(domains: (.probabilityOpen, .positive)) { u, a in
+            if u.isNaN || a.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || a.isInfinite { return .nan }
+            if u == 0.0 { return isUpper ? .positiveInfinity : .positiveZero }
+            if u == 1.0 { return isUpper ? .positiveZero : .positiveInfinity }
+            return .anyFinite
+        }
+        return SIMDBinarySpec(
             maxULP: 128,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
             domains: (.probabilityOpen, .positive),
             codomain: .nonNegative,
-            coldPathContract: .finiteRegimes(
-                cold: [
-                    SIMDRegime(
-                        "gammaInvSmallShape(shape < 0.05, lower tail)",
-                        sample: { rng in
-                            let a = 0.005 + rng.nextUnitDouble() * 0.045
-                            let u =
-                                isUpper ? (0.88 + rng.nextUnitDouble() * 0.11) : (0.01 + rng.nextUnitDouble() * 0.11)
-                            return (u, a)
-                        },
-                        matches: { u, a in
-                            u > 0 && u < 1 && a > 0 && a < 0.05 && (isUpper ? u > 0.8 : u < 0.2)
-                        }
-                    )
-                ],
-                fast: [
-                    SIMDRegime(
-                        "gammaInvExp(shape == 1)",
-                        sample: { rng in
-                            (0.01 + rng.nextUnitDouble() * 0.98, 1.0)
-                        },
-                        matches: { u, a in
-                            u > 0 && u < 1 && a == 1.0
-                        }
-                    ),
-                    SIMDRegime(
-                        "gammaInvGeneral(shape != 1)",
-                        sample: { rng in
-                            let u = 0.01 + rng.nextUnitDouble() * 0.98
-                            let a =
-                                (rng.nextUInt64() & 1) == 0
-                                ? (0.2 + rng.nextUnitDouble() * 0.7)
-                                : (1.1 + rng.nextUnitDouble() * 200.0)
-                            return (u, a)
-                        },
-                        matches: { u, a in
-                            u > 0 && u < 1 && a > 0 && a != 1.0 && a.isFinite
-                                && !(a < 0.05 && (isUpper ? u > 0.8 : u < 0.2))
-                        }
-                    )
-                ]
-            ),
-            ieee754Spec: BinaryIEEE754Spec(domains: (.probabilityOpen, .positive)) { u, a in
-                if u.isNaN || a.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || a.isInfinite { return .nan }
-                if u == 0.0 { return isUpper ? .positiveInfinity : .positiveZero }
-                if u == 1.0 { return isUpper ? .positiveZero : .positiveInfinity }
-                return .anyFinite
-            }
+            coldPathContract: contract,
+            ieee754Spec: ieee754
         )
     }
 }

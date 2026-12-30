@@ -121,95 +121,90 @@ extension SIMDTernaryOperation {
         }
     )
 
-    private static let betaInvSpec = SIMDTernarySpec(
-        maxULP: 128,
-        qualityBaseline: .boostMPFR,
-        performanceBaselineFamily: .boostMath,
-        domains: (.probabilityOpen, .positive, .positive),
-        codomain: .closed(0.0...1.0),
-        coldPathContract: .finiteRegimes(
-            cold: [
-                SIMDRegime(
-                    "betaInvTinyShape(min(a, b) < 0.05)",
-                    sample: { rng in
-                        let u = 0.05 + rng.nextUnitDouble() * 0.9
-                        if (rng.nextUInt64() & 1) == 0 {
-                            let a = 1.0e-4 + rng.nextUnitDouble() * 0.039
-                            let b = 1.0e-4 + rng.nextUnitDouble() * 0.039
-                            return (u, a, b)
-                        }
-                        let lo = 1.0e-4 + rng.nextUnitDouble() * 0.039
-                        let hi = 0.5 + rng.nextUnitDouble() * 9.5
-                        return (rng.nextUInt64() & 2) == 0 ? (u, lo, hi) : (u, hi, lo)
-                    },
-                    matches: { u, a, b in
-                        u > 0 && u < 1 && a > 0 && b > 0 && a.isFinite && b.isFinite && Swift.min(a, b) < 0.05
-                    }
-                ),
-                SIMDRegime(
-                    "betaInvLargeAB(min(a, b) >= 100)",
-                    cutoffs: [
-                        [],
-                        [.oneSided(BetaConstants.largeShapeBound)],
-                        [.oneSided(BetaConstants.largeShapeBound)]
-                    ],
-                    sample: { rng in
-                        let a =
-                            BetaConstants.largeShapeBound.value
-                            + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
-                        let b =
-                            BetaConstants.largeShapeBound.value
-                            + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
-                        let u = 0.02 + rng.nextUnitDouble() * 0.96
-                        return (u, a, b)
-                    },
-                    matches: { u, a, b in
-                        u > 0 && u < 1 && Swift.min(a, b) >= BetaConstants.largeShapeBound.value
-                            && a.isFinite && b.isFinite
-                    }
-                )
+    private static let betaInvSpec: SIMDTernarySpec = Self.makeBetaInvSpec()
+
+    private static func makeBetaInvSpec() -> SIMDTernarySpec {
+        let tinyShape = SIMDRegime<(Double, Double, Double)>(
+            "betaInvTinyShape(min(a, b) < 0.05)",
+            sample: { rng in
+                let u = 0.05 + rng.nextUnitDouble() * 0.9
+                if (rng.nextUInt64() & 1) == 0 {
+                    let a = 1.0e-4 + rng.nextUnitDouble() * 0.039
+                    let b = 1.0e-4 + rng.nextUnitDouble() * 0.039
+                    return (u, a, b)
+                }
+                let lo = 1.0e-4 + rng.nextUnitDouble() * 0.039
+                let hi = 0.5 + rng.nextUnitDouble() * 9.5
+                return (rng.nextUInt64() & 2) == 0 ? (u, lo, hi) : (u, hi, lo)
+            },
+            matches: { u, a, b in
+                u > 0 && u < 1 && a > 0 && b > 0 && a.isFinite && b.isFinite && Swift.min(a, b) < 0.05
+            }
+        )
+        let largeAB = SIMDRegime<(Double, Double, Double)>(
+            "betaInvLargeAB(min(a, b) >= 100)",
+            cutoffs: [
+                [],
+                [.oneSided(BetaConstants.largeShapeBound)],
+                [.oneSided(BetaConstants.largeShapeBound)]
             ],
-            fast: [
-                SIMDRegime(
-                    "betaInvA1(a == 1)",
-                    sample: { rng in
-                        (0.02 + rng.nextUnitDouble() * 0.96, 1.0, 0.5 + rng.nextUnitDouble() * 20.0)
-                    },
-                    matches: { u, a, b in
-                        u > 0 && u < 1 && a == 1.0 && b >= 0.05 && b < BetaConstants.largeShapeBound.value
-                    }
-                ),
-                SIMDRegime(
-                    "betaInvB1(b == 1)",
-                    sample: { rng in
-                        let a =
-                            (rng.nextUInt64() & 1) == 0
-                            ? (0.2 + rng.nextUnitDouble() * 0.7)
-                            : (1.1 + rng.nextUnitDouble() * 20.0)
-                        return (0.02 + rng.nextUnitDouble() * 0.96, a, 1.0)
-                    },
-                    matches: { u, a, b in
-                        u > 0 && u < 1 && a >= 0.05 && a != 1.0 && a < BetaConstants.largeShapeBound.value && b == 1.0
-                    }
-                ),
-                SIMDRegime(
-                    "betaInvGeneral(a != 1, b != 1)",
-                    sample: { rng in
-                        let u = 0.02 + rng.nextUnitDouble() * 0.96
-                        let a = 1.5 + rng.nextUnitDouble() * 20.0
-                        let b = 1.5 + rng.nextUnitDouble() * 20.0
-                        return (u, a, b)
-                    },
-                    matches: { u, a, b in
-                        u > 0 && u < 1 && a != 1.0 && b != 1.0
-                            && Swift.min(a, b) >= 0.05
-                            && Swift.min(a, b) < BetaConstants.largeShapeBound.value
-                            && a.isFinite && b.isFinite
-                    }
-                )
-            ]
-        ),
-        ieee754Spec: TernaryIEEE754Spec(domains: (.probabilityOpen, .positive, .positive)) { u, a, b in
+            sample: { rng in
+                let a =
+                    BetaConstants.largeShapeBound.value
+                    + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
+                let b =
+                    BetaConstants.largeShapeBound.value
+                    + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
+                let u = 0.02 + rng.nextUnitDouble() * 0.96
+                return (u, a, b)
+            },
+            matches: { u, a, b in
+                u > 0 && u < 1 && Swift.min(a, b) >= BetaConstants.largeShapeBound.value
+                    && a.isFinite && b.isFinite
+            }
+        )
+        let a1 = SIMDRegime<(Double, Double, Double)>(
+            "betaInvA1(a == 1)",
+            sample: { rng in
+                (0.02 + rng.nextUnitDouble() * 0.96, 1.0, 0.5 + rng.nextUnitDouble() * 20.0)
+            },
+            matches: { u, a, b in
+                u > 0 && u < 1 && a == 1.0 && b >= 0.05 && b < BetaConstants.largeShapeBound.value
+            }
+        )
+        let b1 = SIMDRegime<(Double, Double, Double)>(
+            "betaInvB1(b == 1)",
+            sample: { rng in
+                let a =
+                    (rng.nextUInt64() & 1) == 0
+                    ? (0.2 + rng.nextUnitDouble() * 0.7)
+                    : (1.1 + rng.nextUnitDouble() * 20.0)
+                return (0.02 + rng.nextUnitDouble() * 0.96, a, 1.0)
+            },
+            matches: { u, a, b in
+                u > 0 && u < 1 && a >= 0.05 && a != 1.0 && a < BetaConstants.largeShapeBound.value && b == 1.0
+            }
+        )
+        let general = SIMDRegime<(Double, Double, Double)>(
+            "betaInvGeneral(a != 1, b != 1)",
+            sample: { rng in
+                let u = 0.02 + rng.nextUnitDouble() * 0.96
+                let a = 1.5 + rng.nextUnitDouble() * 20.0
+                let b = 1.5 + rng.nextUnitDouble() * 20.0
+                return (u, a, b)
+            },
+            matches: { u, a, b in
+                u > 0 && u < 1 && a != 1.0 && b != 1.0
+                    && Swift.min(a, b) >= 0.05
+                    && Swift.min(a, b) < BetaConstants.largeShapeBound.value
+                    && a.isFinite && b.isFinite
+            }
+        )
+        let contract: SIMDColdPathContract<(Double, Double, Double)> = .finiteRegimes(
+            cold: [tinyShape, largeAB],
+            fast: [a1, b1, general]
+        )
+        let ieee754 = TernaryIEEE754Spec(domains: (.probabilityOpen, .positive, .positive)) { u, a, b in
             if u.isNaN || a.isNaN || b.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || b <= 0.0 || a.isInfinite
                 || b.isInfinite
             {
@@ -219,5 +214,14 @@ extension SIMDTernaryOperation {
             if u == 1.0 { return .exact(1.0) }
             return .anyFinite
         }
-    )
+        return SIMDTernarySpec(
+            maxULP: 128,
+            qualityBaseline: .boostMPFR,
+            performanceBaselineFamily: .boostMath,
+            domains: (.probabilityOpen, .positive, .positive),
+            codomain: .closed(0.0...1.0),
+            coldPathContract: contract,
+            ieee754Spec: ieee754
+        )
+    }
 }

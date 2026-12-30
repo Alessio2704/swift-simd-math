@@ -1,0 +1,5 @@
+strict: true
+retain_assign_only_properties: true
+report_include:
+  - Sources/**
+  - Tests/**
