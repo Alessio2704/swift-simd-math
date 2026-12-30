@@ -9,10 +9,10 @@ struct SIMDAuditDomainSamplersTests {
         for (index, domain) in SIMDScalarDomain.allCases.enumerated() {
             let seed = 0x517C_C1B7_2722_0A95 &+ UInt64(index)
             let first = domain.sampleAudit(
-                count: 600, seed: seed, focusRange: nil, anchors: domain.derivedBoundaryAnchors
+                count: 600, seed: seed, focusRange: nil, anchors: domain.inDomainPointsOfInterest
             )
             let second = domain.sampleAudit(
-                count: 600, seed: seed, focusRange: nil, anchors: domain.derivedBoundaryAnchors
+                count: 600, seed: seed, focusRange: nil, anchors: domain.inDomainPointsOfInterest
             )
             #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(domain) sampleAudit not reproducible")
             #expect(

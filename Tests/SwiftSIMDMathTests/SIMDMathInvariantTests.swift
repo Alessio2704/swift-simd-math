@@ -19,8 +19,8 @@ struct SIMDMathInvariantTests {
         Self.verifyUnaryCodomain(op, inputs: samples, codomain: op.spec.codomain)
 
         if let mono = inv.monotonicity {
-            #expect(!op.spec.criticalAnchors.isEmpty, "\(op) monotonic op must declare criticalAnchors")
-            for anchor in op.spec.criticalAnchors where op.spec.domain.contains(anchor) {
+            #expect(!op.spec.pointsOfInterest.isEmpty, "\(op) monotonic op must declare pointsOfInterest")
+            for anchor in op.spec.pointsOfInterest where op.spec.domain.contains(anchor) {
                 let window = SIMDIEEE754.anchorULPNeighborhood(
                     around: anchor, denseRadius: 32, includePrimeStrides: true
                 ).filter { op.spec.domain.contains($0) }.sorted()
@@ -145,12 +145,12 @@ struct SIMDMathInvariantTests {
         arguments: SIMDDualUnaryOperation.allCases
     )
     func verifyDualUnaryInvariants(op: SIMDDualUnaryOperation) {
-        #expect(!op.spec.criticalAnchors.isEmpty, "\(op) criticalAnchors must not be empty")
+        #expect(!op.spec.pointsOfInterest.isEmpty, "\(op) pointsOfInterest must not be empty")
         var inputs = SIMDInvariantSampleFactory.dualUnarySamples(
             for: op.spec, seed: 0xD400_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
         #expect(!inputs.isEmpty, "\(op) dual-unary samples must not be empty")
-        for anchor in op.spec.criticalAnchors {
+        for anchor in op.spec.pointsOfInterest {
             inputs.append(
                 contentsOf: SIMDIEEE754.anchorULPNeighborhood(
                     around: anchor, denseRadius: 32, includePrimeStrides: true
@@ -273,7 +273,7 @@ extension SIMDMathInvariantTests {
         samples: [Double]
     ) {
         var valid = Self.strideSelect(samples.filter { op.spec.domain.contains($0) }, maxCount: 256)
-        valid.append(contentsOf: op.spec.criticalAnchors.filter { op.spec.domain.contains($0) })
+        valid.append(contentsOf: op.spec.pointsOfInterest.filter { op.spec.domain.contains($0) })
         guard !valid.isEmpty else { return }
 
         let k = Int(Swift.max(op.spec.maxULP, 4))
@@ -483,7 +483,7 @@ extension SIMDMathInvariantTests {
             count: 256,
             seed: 0xC300_5555,
             focusRange: op.spec.allCutoffs.1.derivedFocusRange,
-            anchors: op.spec.criticalAnchors.map(\.1)
+            anchors: op.spec.pointsOfInterest.map(\.1)
         ).filter { $0 > 0.0 && $0.isFinite }
         guard !shapes.isEmpty else { return }
         for width in SIMDEvaluationWidth.allCases {

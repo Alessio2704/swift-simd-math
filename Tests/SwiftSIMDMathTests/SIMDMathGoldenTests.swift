@@ -59,7 +59,7 @@ struct SIMDMathGoldenTests {
     // MARK: - Compile-Time Exhaustive Category Coverage & Drift Guards (Zero default: Branches)
 
     @Test(
-        "Golden corpus stays in sync with shared criticalAnchors and contractMaxULP",
+        "Golden corpus stays in sync with shared pointsOfInterest and contractMaxULP",
         arguments: SIMDOperation.allCases
     )
     func verifyGoldenCorpusSyncWithContracts(op: SIMDOperation) {
@@ -73,10 +73,10 @@ struct SIMDMathGoldenTests {
                 "\(u) golden maxULP drifted from contractMaxULP (\(u.spec.maxULP)). \(regenHint)"
             )
             let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
-            let expectedAnchors = Set(u.spec.criticalAnchors.map(\.bitPattern))
+            let expectedAnchors = Set(u.spec.pointsOfInterest.map(\.bitPattern))
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(u) golden anchors drifted from criticalAnchors. \(regenHint)"
+                "\(u) golden anchors drifted from pointsOfInterest. \(regenHint)"
             )
 
         case .binary(let b):
@@ -88,10 +88,10 @@ struct SIMDMathGoldenTests {
             let emittedAnchors = Set(
                 vectors.filter { $0.label.hasPrefix("anchor-") }.map { "\($0.firstInputBits):\($0.secondInputBits)" }
             )
-            let expectedAnchors = Set(b.spec.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern)" })
+            let expectedAnchors = Set(b.spec.pointsOfInterest.map { "\($0.0.bitPattern):\($0.1.bitPattern)" })
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(b) golden anchors drifted from criticalAnchors. \(regenHint)"
+                "\(b) golden anchors drifted from pointsOfInterest. \(regenHint)"
             )
 
         case .ternary(let t):
@@ -106,11 +106,11 @@ struct SIMDMathGoldenTests {
                 }
             )
             let expectedAnchors = Set(
-                t.spec.criticalAnchors.map { "\($0.0.bitPattern):\($0.1.bitPattern):\($0.2.bitPattern)" }
+                t.spec.pointsOfInterest.map { "\($0.0.bitPattern):\($0.1.bitPattern):\($0.2.bitPattern)" }
             )
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(t) golden anchors drifted from criticalAnchors. \(regenHint)"
+                "\(t) golden anchors drifted from pointsOfInterest. \(regenHint)"
             )
 
         case .dualUnary(let d):
@@ -120,10 +120,10 @@ struct SIMDMathGoldenTests {
                 "\(d) golden maxULP drifted from contractMaxULP (\(d.spec.maxULP)). \(regenHint)"
             )
             let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
-            let expectedAnchors = Set(d.spec.criticalAnchors.map(\.bitPattern))
+            let expectedAnchors = Set(d.spec.pointsOfInterest.map(\.bitPattern))
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(d) golden anchors drifted from criticalAnchors. \(regenHint)"
+                "\(d) golden anchors drifted from pointsOfInterest. \(regenHint)"
             )
         }
     }

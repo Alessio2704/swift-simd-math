@@ -265,22 +265,22 @@ struct CMPFRBridgeConcurrencyTests {
         for op in SIMDOperation.allCases {
             switch op {
             case .unary(let u):
-                for anchor in u.spec.criticalAnchors {
+                for anchor in u.spec.pointsOfInterest {
                     bits.append(u.auditProfile.referenceEvaluator(anchor).bitPattern)
                 }
 
             case .binary(let b):
-                for (a, c) in b.spec.criticalAnchors {
+                for (a, c) in b.spec.pointsOfInterest {
                     bits.append(b.auditProfile.referenceEvaluator((a, c)).bitPattern)
                 }
 
             case .ternary(let t):
-                for (a, lo, hi) in t.spec.criticalAnchors {
+                for (a, lo, hi) in t.spec.pointsOfInterest {
                     bits.append(t.auditProfile.referenceEvaluator((a, lo, hi)).bitPattern)
                 }
 
             case .dualUnary(let d):
-                for anchor in d.spec.criticalAnchors {
+                for anchor in d.spec.pointsOfInterest {
                     let pair = d.auditProfile.referenceEvaluator(anchor)
                     bits.append(pair.first.bitPattern)
                     bits.append(pair.second.bitPattern)

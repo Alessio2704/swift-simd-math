@@ -62,7 +62,7 @@ extension SIMDUnaryOperation {
             nearZeroNegativeAbsTolerance: spec.nearZeroNegativeAbsTolerance,
             referenceEvaluator: oracle,
             sampleGenerator: { count in SIMDAuditDomainSamplers.unarySamples(for: spec, count: count, seed: seed) },
-            goldenAnchors: spec.criticalAnchors
+            goldenAnchors: spec.pointsOfInterest
         )
     }
 }
@@ -89,7 +89,7 @@ extension SIMDBinaryOperation {
             sampleGenerator: { count in
                 SIMDAuditDomainSamplers.binarySamples(for: spec, count: count, seed: seed, isPow: isPow)
             },
-            goldenAnchors: spec.criticalAnchors
+            goldenAnchors: spec.pointsOfInterest
         )
     }
 }
@@ -113,7 +113,7 @@ extension SIMDTernaryOperation {
             maxULP: spec.maxULP,
             referenceEvaluator: oracle,
             sampleGenerator: { count in SIMDAuditDomainSamplers.ternarySamples(for: spec, count: count, seed: seed) },
-            goldenAnchors: spec.criticalAnchors
+            goldenAnchors: spec.pointsOfInterest
         )
     }
 }
@@ -137,7 +137,7 @@ extension SIMDDualUnaryOperation {
             maxULP: spec.maxULP,
             referenceEvaluator: oracle,
             sampleGenerator: { count in SIMDAuditDomainSamplers.dualUnarySamples(for: spec, count: count, seed: seed) },
-            goldenAnchors: spec.criticalAnchors
+            goldenAnchors: spec.pointsOfInterest
         )
     }
 }

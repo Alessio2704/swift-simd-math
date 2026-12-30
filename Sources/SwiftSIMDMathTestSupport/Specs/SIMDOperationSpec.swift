@@ -485,7 +485,7 @@ extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Resu
         expectation: (Double) -> ExpectedIEEE754Result
     ) {
         let inputs = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domain.ieee754ExtraProbeValues
+            IEEE754Class.allCases.map(\.representative) + domain.ieee754BoundaryAndPoleProbes
         )
         self.classMatrixCases = inputs.map { ($0, expectation($0)) }
     }
@@ -496,7 +496,7 @@ extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Resu
         oracle: (Double) -> Double
     ) {
         let inputs = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domain.ieee754ExtraProbeValues
+            IEEE754Class.allCases.map(\.representative) + domain.ieee754BoundaryAndPoleProbes
         )
         self.classMatrixCases = inputs.map { x in
             (x, ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: maxULP))
@@ -510,10 +510,10 @@ extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE75
         expectation: (Double, Double) -> ExpectedIEEE754Result
     ) {
         let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754ExtraProbeValues
+            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754BoundaryAndPoleProbes
         )
         let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754ExtraProbeValues
+            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754BoundaryAndPoleProbes
         )
         var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
         matrix.reserveCapacity(aValues.count * bValues.count)
@@ -531,10 +531,10 @@ extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE75
         oracle: (Double, Double) -> Double
     ) {
         let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754ExtraProbeValues
+            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754BoundaryAndPoleProbes
         )
         let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754ExtraProbeValues
+            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754BoundaryAndPoleProbes
         )
         var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
         matrix.reserveCapacity(aValues.count * bValues.count)
@@ -588,17 +588,17 @@ extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE7
                 for hi in base { append(x, lo, hi) }
             }
         }
-        for x in domains.0.ieee754ExtraProbeValues {
+        for x in domains.0.ieee754BoundaryAndPoleProbes {
             for lo in base {
                 for hi in base { append(x, lo, hi) }
             }
         }
-        for lo in domains.1.ieee754ExtraProbeValues {
+        for lo in domains.1.ieee754BoundaryAndPoleProbes {
             for x in base {
                 for hi in base { append(x, lo, hi) }
             }
         }
-        for hi in domains.2.ieee754ExtraProbeValues {
+        for hi in domains.2.ieee754BoundaryAndPoleProbes {
             for x in base {
                 for lo in base { append(x, lo, hi) }
             }
@@ -638,10 +638,10 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
         kernelCutoffs + coldPathContract.derivedCutoffs()
     }
 
-    public var criticalAnchors: [Double] {
+    public var pointsOfInterest: [Double] {
         let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
         return SIMDDomainAnchorUtilities.dedupeDoubles(
-            domain.derivedBoundaryAnchors + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
+            domain.inDomainPointsOfInterest + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
         )
     }
 
@@ -705,14 +705,14 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
         )
     }
 
-    public var criticalAnchors: [(Double, Double)] {
-        let repA = domains.0.defaultRepresentative
-        let repB = domains.1.defaultRepresentative
+    public var pointsOfInterest: [(Double, Double)] {
+        let repA = domains.0.safeInteriorPoint
+        let repB = domains.1.safeInteriorPoint
         let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.0.derivedBoundaryAnchors + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
+            domains.0.inDomainPointsOfInterest + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
         )
         let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.1.derivedBoundaryAnchors + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
+            domains.1.inDomainPointsOfInterest + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
         )
         let derived = aValues.map { ($0, repB) } + bValues.map { (repA, $0) }
         return SIMDDomainAnchorUtilities.dedupePairs(derived + coldPathContract.allFiniteRegimes.flatMap(\.anchors))
@@ -765,18 +765,18 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
         )
     }
 
-    public var criticalAnchors: [(Double, Double, Double)] {
-        let rep0 = domains.0.defaultRepresentative
-        let rep1 = domains.1.defaultRepresentative
-        let rep2 = domains.2.defaultRepresentative
+    public var pointsOfInterest: [(Double, Double, Double)] {
+        let rep0 = domains.0.safeInteriorPoint
+        let rep1 = domains.1.safeInteriorPoint
+        let rep2 = domains.2.safeInteriorPoint
         let v0 = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.0.derivedBoundaryAnchors + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
+            domains.0.inDomainPointsOfInterest + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
         )
         let v1 = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.1.derivedBoundaryAnchors + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
+            domains.1.inDomainPointsOfInterest + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
         )
         let v2 = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.2.derivedBoundaryAnchors + allCutoffs.2.flatMap(\.probes).filter { domains.2.contains($0) }
+            domains.2.inDomainPointsOfInterest + allCutoffs.2.flatMap(\.probes).filter { domains.2.contains($0) }
         )
         let derived =
             v0.map { ($0, rep1, rep2) }
@@ -828,10 +828,10 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
         kernelCutoffs + coldPathContract.derivedCutoffs()
     }
 
-    public var criticalAnchors: [Double] {
+    public var pointsOfInterest: [Double] {
         let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
         return SIMDDomainAnchorUtilities.dedupeDoubles(
-            domain.derivedBoundaryAnchors + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
+            domain.inDomainPointsOfInterest + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
         )
     }
 

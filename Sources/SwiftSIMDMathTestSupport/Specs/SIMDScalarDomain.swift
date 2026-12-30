@@ -6,8 +6,9 @@ public import _SIMDTesting
 
 /// Mathematical domain of a scalar `Double` parameter across all operation arities.
 ///
-/// Drives automatic IEEE-754 boundary/interior probes (replacing manual `extraPoles`),
-/// derived `boundaryAnchors`, multi-decade audit sampling, and `SIMDBench` coherent/divergent tables.
+/// Drives automatic IEEE-754 boundary/pole probes (`ieee754BoundaryAndPoleProbes`),
+/// strictly in-domain points of interest (`inDomainPointsOfInterest`), multi-decade audit sampling,
+/// and `SIMDBench` coherent/divergent tables.
 public enum SIMDScalarDomain: String, Sendable, CaseIterable {
     /// All finite `Double` values `(-∞, +∞)`.
     case allFinite
@@ -57,9 +58,9 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
         }
     }
 
-    /// Domain-specific boundary and interior values appended to `IEEE754Class.allCases`
+    /// Domain-specific boundary, out-of-domain, and pole probes appended to `IEEE754Class.allCases`
     /// whenever `±2.5` does not exercise interior/boundary transitions.
-    public var ieee754ExtraProbeValues: [Double] {
+    public var ieee754BoundaryAndPoleProbes: [Double] {
         switch self {
         case .allFinite, .positive, .nonNegative:
             []
@@ -96,8 +97,8 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
         }
     }
 
-    /// Strictly interior finite representative guaranteed to satisfy `contains(defaultRepresentative)`.
-    public var defaultRepresentative: Double {
+    /// Strictly interior finite value guaranteed to satisfy `contains(safeInteriorPoint)`.
+    public var safeInteriorPoint: Double {
         switch self {
         case .allFinite, .powerOperand, .positive, .nonNegative, .greaterThanMinusOne,
             .unitClosed, .unitOpen, .probabilityClosed, .probabilityOpen,
@@ -112,8 +113,9 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
         }
     }
 
-    /// Finite in-domain boundary and interior anchors derived directly from the domain contract.
-    public var derivedBoundaryAnchors: [Double] {
+    /// Strictly in-domain finite points of interest where floating-point or mathematical transitions occur
+    /// (subnormals, boundaries, cancellation/rounding edges).
+    public var inDomainPointsOfInterest: [Double] {
         let raw: [Double] =
             switch self {
             case .allFinite, .powerOperand:
@@ -210,7 +212,7 @@ extension SIMDScalarDomain {
 
     package func sampleFullDomain(rng: inout DeterministicSplitMix64) -> Double {
         let candidate = self.avoidPoleIfNeeded(self.sampleWideAuditCandidate(rng: &rng))
-        return self.contains(candidate) ? candidate : self.defaultRepresentative
+        return self.contains(candidate) ? candidate : self.safeInteriorPoint
     }
 
     public func sampleAudit(
@@ -480,7 +482,7 @@ extension SIMDScalarDomain {
 // MARK: - Threshold Probes & Stable Anchor Deduplication
 
 /// Kernel piecewise cutoff whose immediate IEEE-754 neighbors (`nextDown`, exact, `nextUp`)
-/// are automatically injected into `criticalAnchors`.
+/// are automatically injected into `pointsOfInterest`.
 public struct SIMDThresholdProbe: Sendable, Equatable {
     private enum Kind: Sendable, Equatable {
         case oneSided(Double)

@@ -197,11 +197,11 @@ struct SIMDMathInvariantHarnessSelfTests {
                 && !SIMDScalarDomain.nonHalfIntegerReal.contains(-1.5))
 
         for domain in SIMDScalarDomain.allCases {
-            #expect(domain.contains(domain.defaultRepresentative), "\(domain) defaultRepresentative invalid")
-            #expect(!domain.derivedBoundaryAnchors.isEmpty, "\(domain) derivedBoundaryAnchors empty")
+            #expect(domain.contains(domain.safeInteriorPoint), "\(domain) safeInteriorPoint invalid")
+            #expect(!domain.inDomainPointsOfInterest.isEmpty, "\(domain) inDomainPointsOfInterest empty")
             #expect(
-                domain.derivedBoundaryAnchors.allSatisfy { domain.contains($0) },
-                "\(domain) derivedBoundaryAnchors contains out-of-domain value")
+                domain.inDomainPointsOfInterest.allSatisfy { domain.contains($0) },
+                "\(domain) inDomainPointsOfInterest contains out-of-domain value")
         }
         #expect(SIMDThreshold(708.0).bits == 0x4086_2000_0000_0000)
         #expect(SIMDThreshold(bitPattern: 0x419F_FFFF_FFFF_FFFF).value == Double(bitPattern: 0x419F_FFFF_FFFF_FFFF))
@@ -214,8 +214,8 @@ struct SIMDMathInvariantHarnessSelfTests {
             SIMDThresholdProbe.symmetric(SIMDThreshold(2.0)).probes
                 == [(-2.0).nextDown, -2.0, (-2.0).nextUp, Double(2.0).nextDown, 2.0, Double(2.0).nextUp])
         #expect(SIMDScalarDomain.powerOperand.contains(-1.0e200))
-        #expect(SIMDScalarDomain.powerOperand.ieee754ExtraProbeValues.contains(-1.0))
-        #expect(SIMDScalarDomain.powerOperand.ieee754ExtraProbeValues.contains(2.0))
+        #expect(SIMDScalarDomain.powerOperand.ieee754BoundaryAndPoleProbes.contains(-1.0))
+        #expect(SIMDScalarDomain.powerOperand.ieee754BoundaryAndPoleProbes.contains(2.0))
         #expect([SIMDThresholdProbe]().derivedFocusRange == nil)
         #expect([SIMDThresholdProbe.symmetric(SIMDThreshold(1.0e20))].derivedFocusRange == nil)
         #expect([SIMDThresholdProbe.oneSided(SIMDThreshold(6.0))].derivedFocusRange == (-12.0)...12.0)
@@ -280,7 +280,7 @@ struct SIMDMathInvariantHarnessSelfTests {
             #expect(meta.maxULP <= meta.qualityBaseline.maxAllowedContractULP)
             switch op {
             case .unary(let u):
-                #expect(!u.spec.criticalAnchors.isEmpty)
+                #expect(!u.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     u.spec.kernelCutoffs,
                     u.spec.coldPathContract.derivedCutoffs(),
@@ -288,7 +288,7 @@ struct SIMDMathInvariantHarnessSelfTests {
                 )
 
             case .binary(let b):
-                #expect(!b.spec.criticalAnchors.isEmpty)
+                #expect(!b.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     b.spec.kernelCutoffs.0,
                     b.spec.coldPathContract.derivedCutoffs(axis: 0),
@@ -301,7 +301,7 @@ struct SIMDMathInvariantHarnessSelfTests {
                 )
 
             case .ternary(let t):
-                #expect(!t.spec.criticalAnchors.isEmpty)
+                #expect(!t.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     t.spec.kernelCutoffs.0,
                     t.spec.coldPathContract.derivedCutoffs(axis: 0),
@@ -319,7 +319,7 @@ struct SIMDMathInvariantHarnessSelfTests {
                 )
 
             case .dualUnary(let d):
-                #expect(!d.spec.criticalAnchors.isEmpty)
+                #expect(!d.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     d.spec.kernelCutoffs,
                     d.spec.coldPathContract.derivedCutoffs(),

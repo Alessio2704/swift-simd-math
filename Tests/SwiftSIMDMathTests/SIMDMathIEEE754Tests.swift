@@ -74,7 +74,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: u.rawValue,
                 matrixInputs: u.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: u.spec.criticalAnchors,
+                regimeAnchors: u.spec.pointsOfInterest,
                 evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
                 bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
             )
@@ -83,7 +83,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: b.rawValue,
                 matrixInputs: b.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: b.spec.criticalAnchors.map { BinaryInput(a: $0.0, b: $0.1) },
+                regimeAnchors: b.spec.pointsOfInterest.map { BinaryInput(a: $0.0, b: $0.1) },
                 evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
                 bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
             )
@@ -92,7 +92,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: t.rawValue,
                 matrixInputs: t.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: t.spec.criticalAnchors.map { anchor in
+                regimeAnchors: t.spec.pointsOfInterest.map { anchor in
                     TernaryInput(x: anchor.0, lower: anchor.1, upper: anchor.2)
                 },
                 evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
@@ -103,7 +103,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: d.rawValue,
                 matrixInputs: d.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: d.spec.criticalAnchors,
+                regimeAnchors: d.spec.pointsOfInterest,
                 evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
                 bitIdentical: { lhs, rhs in
                     SIMDIEEE754.bitIdenticalOrBothNaN(lhs.first, rhs.first)
