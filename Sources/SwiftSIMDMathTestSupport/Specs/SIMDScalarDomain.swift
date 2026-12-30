@@ -9,18 +9,32 @@ public import _SIMDTesting
 /// Drives automatic IEEE-754 boundary/interior probes (replacing manual `extraPoles`),
 /// derived `boundaryAnchors`, multi-decade audit sampling, and `SIMDBench` coherent/divergent tables.
 public enum SIMDScalarDomain: String, Sendable, CaseIterable {
+    /// All finite `Double` values `(-∞, +∞)`.
     case allFinite
+    /// All finite `Double` values, plus extra IEEE-754 probes at integer/half-integer parity and extreme
+    /// magnitudes (`±0.5, ±1, ±2, ±3, ±1e200`) for `pow` base/exponent edge cases.
     case powerOperand
+    /// Strictly positive finite reals `(0, +∞)`.
     case positive
+    /// Non-negative finite reals `[0, +∞)`.
     case nonNegative
+    /// Finite reals strictly greater than `-1`, `(-1, +∞)` (e.g., `log1p`).
     case greaterThanMinusOne
+    /// Closed signed unit interval `[-1, 1]` (e.g., `asin`, `acos`).
     case unitClosed
+    /// Open signed unit interval `(-1, 1)` (e.g., `atanh`, `erfinv`).
     case unitOpen
+    /// Closed probability interval `[0, 1]` (e.g., `lerp`, `regularizedIncompleteBeta`).
     case probabilityClosed
+    /// Open probability interval `(0, 1)` (e.g., inverse incomplete gamma/beta).
     case probabilityOpen
+    /// Open interval `(0, 2)` matching the codomain of `erfc` (used by `erfcinv`).
     case zeroToTwoOpen
+    /// Finite reals `>= 1`, `[1, +∞)` (e.g., `acosh`).
     case atLeastOne
+    /// All finite reals except non-positive integers `0, -1, -2, ...` (poles of `tgamma` / `lgamma`).
     case nonPoleReal
+    /// All finite reals except half-integers `k + 0.5` for integer `k` (poles of `tanPi`).
     case nonHalfIntegerReal
 
     public func contains(_ x: Double) -> Bool {
