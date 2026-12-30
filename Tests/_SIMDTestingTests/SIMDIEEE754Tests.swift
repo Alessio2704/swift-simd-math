@@ -1,7 +1,7 @@
 import Testing
 import _SIMDTesting
 
-@Suite("IEEE-754 Binary64 Partition, Matchers & Domain Samplers")
+@Suite("IEEE-754 Binary64 Partition, Matchers & ULP Probes")
 struct SIMDIEEE754Tests {
     @Test("IEEE754Class 10-class representatives belong strictly to their stated classes")
     func verifyIEEE754ClassRepresentatives() {
@@ -145,48 +145,42 @@ struct SIMDIEEE754Tests {
         #expect(!crossZero.isSpecialMismatch && crossZero.ulp == 2)
     }
 
-    @Test("DeterministicSplitMix64 is reproducible and stays within declared numeric bounds")
-    func verifySplitMix64ReproducibilityAndBounds() {
-        var rngA = DeterministicSplitMix64(seed: 0xDEAD_BEEF_1234_5678)
-        var rngB = DeterministicSplitMix64(seed: 0xDEAD_BEEF_1234_5678)
-
-        for _ in 0..<256 {
-            #expect(rngA.nextUInt64() == rngB.nextUInt64())
-            let unit = rngA.nextUnitDouble()
-            #expect(unit >= 0.0 && unit < 1.0)
-            let signedUnit = rngA.nextSignedUnitDouble()
-            #expect(signedUnit >= -1.0 && signedUnit < 1.0)
-            _ = rngB.nextUnitDouble()
-            _ = rngB.nextSignedUnitDouble()
-        }
-    }
-
-    @Test("denseULPWindow and anchorULPNeighborhood cover centers, subnormals, signs, and non-finite inputs")
-    func verifyDomainSamplers() {
-        let zeroWindow = SIMDDomainSamplers.anchorULPNeighborhood(
+    @Test("denseULPWindow and anchorULPNeighborhood cover centers, subnormals, exact radii, and clamping")
+    func verifyULPNeighborhoodProbes() {
+        let zeroWindow = SIMDIEEE754.anchorULPNeighborhood(
             around: 0.0, denseRadius: 32, includePrimeStrides: true)
+        #expect(zeroWindow.count == 65 + 2 * 402)
         #expect(zeroWindow.contains(0.0))
         #expect(zeroWindow.contains(Double.leastNonzeroMagnitude))
         #expect(zeroWindow.contains(-Double.leastNonzeroMagnitude))
         #expect(zeroWindow.contains { $0 < 0.0 } && zeroWindow.contains { $0 > 0.0 })
 
-        let window = SIMDDomainSamplers.denseULPWindow(around: 1.0, radius: 4)
+        let window = SIMDIEEE754.denseULPWindow(around: 1.0, radius: 4)
         #expect(window.count == 9)
         #expect(window.first == 1.0)
         #expect(window.contains((1.0).nextUp))
         #expect(window.contains((1.0).nextDown))
 
-        #expect(SIMDDomainSamplers.denseULPWindow(around: .infinity, radius: 4) == [.infinity])
-        #expect(SIMDDomainSamplers.denseULPWindow(around: .nan, radius: 4).first?.isNaN == true)
+        #expect(SIMDIEEE754.denseULPWindow(around: .infinity, radius: 4) == [.infinity])
+        #expect(SIMDIEEE754.denseULPWindow(around: .nan, radius: 4).first?.isNaN == true)
 
-        let narrow = SIMDDomainSamplers.anchorULPNeighborhood(
+        let narrow = SIMDIEEE754.anchorULPNeighborhood(
             around: 1.0, denseRadius: 8, includePrimeStrides: false)
         #expect(narrow.count == 17)
 
-        let wideZero = SIMDDomainSamplers.anchorULPNeighborhood(
+        let wideExactRadius = SIMDIEEE754.anchorULPNeighborhood(
             around: 0.0, denseRadius: 8, includePrimeStrides: true)
-        #expect(wideZero.count > 800)
-        #expect(wideZero.allSatisfy { $0.isFinite })
-        #expect(wideZero.contains { $0 < 0.0 } && wideZero.contains { $0 > 0.0 })
+        #expect(wideExactRadius.count == 17 + 2 * 402)
+        #expect(wideExactRadius.allSatisfy { $0.isFinite })
+        #expect(wideExactRadius.contains { $0 < 0.0 } && wideExactRadius.contains { $0 > 0.0 })
+
+        for extreme in [Double.greatestFiniteMagnitude, -Double.greatestFiniteMagnitude] {
+            for includeStrides in [false, true] {
+                let probe = SIMDIEEE754.anchorULPNeighborhood(
+                    around: extreme, denseRadius: 8, includePrimeStrides: includeStrides)
+                #expect(probe.contains(extreme))
+                #expect(probe.allSatisfy { $0.isFinite && Swift.abs($0) <= Double.greatestFiniteMagnitude })
+            }
+        }
     }
 }

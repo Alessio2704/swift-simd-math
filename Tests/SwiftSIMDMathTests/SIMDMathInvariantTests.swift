@@ -21,7 +21,7 @@ struct SIMDMathInvariantTests {
         if let mono = inv.monotonicity {
             #expect(!op.spec.criticalAnchors.isEmpty, "\(op) monotonic op must declare criticalAnchors")
             for anchor in op.spec.criticalAnchors where op.spec.domain.contains(anchor) {
-                let window = SIMDDomainSamplers.anchorULPNeighborhood(
+                let window = SIMDIEEE754.anchorULPNeighborhood(
                     around: anchor, denseRadius: 32, includePrimeStrides: true
                 ).filter { op.spec.domain.contains($0) }.sorted()
                 Self.verifyUnaryCodomain(op, inputs: window, codomain: op.spec.codomain)
@@ -152,7 +152,7 @@ struct SIMDMathInvariantTests {
         #expect(!inputs.isEmpty, "\(op) dual-unary samples must not be empty")
         for anchor in op.spec.criticalAnchors {
             inputs.append(
-                contentsOf: SIMDDomainSamplers.anchorULPNeighborhood(
+                contentsOf: SIMDIEEE754.anchorULPNeighborhood(
                     around: anchor, denseRadius: 32, includePrimeStrides: true
                 ).filter { op.spec.domain.contains($0) })
         }

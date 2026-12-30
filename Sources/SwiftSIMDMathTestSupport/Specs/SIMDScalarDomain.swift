@@ -206,11 +206,11 @@ extension SIMDScalarDomain {
         anchors: [Double]
     ) -> [Double] {
         var samples: [Double] = []
-        samples.reserveCapacity(count + anchors.count * 17)
+        samples.reserveCapacity(count + anchors.count * 65)
         let wideAnchors = count >= 1000
         for anchor in anchors where self.contains(anchor) {
-            let window = SIMDDomainSamplers.anchorULPNeighborhood(
-                around: anchor, denseRadius: 8, includePrimeStrides: wideAnchors
+            let window = SIMDIEEE754.anchorULPNeighborhood(
+                around: anchor, denseRadius: 32, includePrimeStrides: wideAnchors
             )
             samples.append(contentsOf: window.filter { self.contains($0) })
         }
