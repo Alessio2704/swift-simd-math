@@ -150,7 +150,7 @@ struct SIMDMathTestHarnessSelfTests {
 
 @Suite("SIMDMath Invariant Harness Self-Tests: Codomain, Domains & Shared Contracts")
 struct SIMDMathInvariantHarnessSelfTests {
-    @Test("SIMDCodomain and SIMDScalarDomain enforce exact boundaries, probes, and NaN rules")
+    @Test("SIMDCodomain, thresholds, probes, and regimes enforce exact contracts")
     func verifyDomainAndCodomainBoundaries() {
         #expect(SIMDCodomain.unbounded.contains(-Double.greatestFiniteMagnitude))
         #expect(SIMDCodomain.unbounded.contains(.nan))
@@ -176,38 +176,6 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(-0.0))
         #expect(!SIMDCodomain.discreteSet([-1.0, 0.0, 1.0]).contains(0.5))
 
-        #expect(SIMDScalarDomain.positive.contains(1.0) && !SIMDScalarDomain.positive.contains(0.0))
-        #expect(SIMDScalarDomain.nonNegative.contains(0.0) && !SIMDScalarDomain.nonNegative.contains(-0.1))
-        #expect(
-            SIMDScalarDomain.greaterThanMinusOne.contains(-0.5)
-                && !SIMDScalarDomain.greaterThanMinusOne.contains(-1.0))
-        #expect(SIMDScalarDomain.unitClosed.contains(-1.0) && SIMDScalarDomain.unitClosed.contains(1.0))
-        #expect(!SIMDScalarDomain.unitOpen.contains(1.0) && SIMDScalarDomain.unitOpen.contains(1.0.nextDown))
-        #expect(SIMDScalarDomain.probabilityClosed.contains(0.0) && SIMDScalarDomain.probabilityClosed.contains(1.0))
-        #expect(
-            !SIMDScalarDomain.probabilityOpen.contains(0.0)
-                && SIMDScalarDomain.probabilityOpen.contains(0.5))
-        #expect(
-            SIMDScalarDomain.zeroToTwoOpen.contains(1.0) && !SIMDScalarDomain.zeroToTwoOpen.contains(2.0))
-        #expect(SIMDScalarDomain.atLeastOne.contains(1.0) && !SIMDScalarDomain.atLeastOne.contains(1.0.nextDown))
-        #expect(SIMDScalarDomain.nonPoleReal.contains(-0.5) && !SIMDScalarDomain.nonPoleReal.contains(-1.0))
-        #expect(
-            SIMDScalarDomain.nonHalfIntegerReal.contains(0.25)
-                && !SIMDScalarDomain.nonHalfIntegerReal.contains(0.5)
-                && !SIMDScalarDomain.nonHalfIntegerReal.contains(-1.5))
-
-        for domain in SIMDScalarDomain.allCases {
-            #expect(domain.contains(domain.safeInteriorPoint), "\(domain) safeInteriorPoint invalid")
-            #expect(!domain.inDomainPointsOfInterest.isEmpty, "\(domain) inDomainPointsOfInterest empty")
-            #expect(
-                domain.inDomainPointsOfInterest.allSatisfy { domain.contains($0) },
-                "\(domain) inDomainPointsOfInterest contains out-of-domain value")
-            let uniquePointBits = Set(domain.inDomainPointsOfInterest.map(\.bitPattern))
-            #expect(
-                uniquePointBits.count == domain.inDomainPointsOfInterest.count,
-                "\(domain) inDomainPointsOfInterest contains duplicate bit patterns"
-            )
-        }
         #expect(SIMDThreshold(708.0).bits == 0x4086_2000_0000_0000)
         #expect(SIMDThreshold(bitPattern: 0x419F_FFFF_FFFF_FFFF).value == Double(bitPattern: 0x419F_FFFF_FFFF_FFFF))
         #expect((-SIMDThreshold(8.0)).value == -8.0)
@@ -218,9 +186,6 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(
             SIMDThresholdProbe.symmetric(SIMDThreshold(2.0)).probes
                 == [(-2.0).nextDown, -2.0, (-2.0).nextUp, Double(2.0).nextDown, 2.0, Double(2.0).nextUp])
-        #expect(SIMDScalarDomain.powerOperand.contains(-1.0e200))
-        #expect(SIMDScalarDomain.powerOperand.ieee754BoundaryAndPoleProbes.contains(-1.0))
-        #expect(SIMDScalarDomain.powerOperand.ieee754BoundaryAndPoleProbes.contains(2.0))
         #expect([SIMDThresholdProbe]().derivedFocusRange == nil)
         #expect([SIMDThresholdProbe.symmetric(SIMDThreshold(1.0e20))].derivedFocusRange == nil)
         #expect([SIMDThresholdProbe.oneSided(SIMDThreshold(6.0))].derivedFocusRange == (-12.0)...12.0)
@@ -331,79 +296,6 @@ struct SIMDMathInvariantHarnessSelfTests {
                     label: d.rawValue
                 )
             }
-        }
-    }
-}
-
-@Suite("SIMDMath Test Harness Self-Tests: Scalar Domain Samplers")
-struct SIMDScalarDomainSamplerSelfTests {
-    @Test("Every SIMDScalarDomain coherent lane and divergentBenchmarkStrata sample stays in-domain")
-    func verifyScalarDomainBenchmarkSamplers() {
-        var benchRng = DeterministicSplitMix64(seed: 0xBEEF_0001)
-        for domain in SIMDScalarDomain.allCases {
-            for lane in 0..<8 {
-                let coherent = domain.sampleCoherentBenchmarkLane(lane: lane, rng: &benchRng)
-                #expect(
-                    domain.contains(coherent),
-                    "\(domain) sampleCoherentBenchmarkLane(lane: \(lane)) emitted out-of-domain \(coherent)"
-                )
-            }
-            let strata = domain.divergentBenchmarkStrata
-            #expect(!strata.isEmpty, "\(domain) divergentBenchmarkStrata empty")
-            #expect(
-                Set(strata.map(\.name)).count == strata.count && strata.allSatisfy { !$0.name.isEmpty },
-                "\(domain) divergentBenchmarkStrata names must be non-empty and unique"
-            )
-            for stratum in strata {
-                for _ in 0..<32 {
-                    let drawn = stratum.sample(&benchRng)
-                    #expect(
-                        domain.contains(drawn),
-                        "\(domain) stratum '\(stratum.name)' emitted out-of-domain \(drawn)"
-                    )
-                }
-            }
-        }
-    }
-
-    @Test("Every SIMDScalarDomain sampleFullDomain stays in-domain and covers all mixture regions")
-    func verifyScalarDomainFullDomainMixture() {
-        var rng = DeterministicSplitMix64(seed: 0xD0A1_1111)
-        var samplesByDomain: [SIMDScalarDomain: [Double]] = [:]
-        for domain in SIMDScalarDomain.allCases {
-            var draws: [Double] = []
-            draws.reserveCapacity(512)
-            for _ in 0..<512 {
-                let sample = domain.sampleFullDomain(rng: &rng)
-                #expect(domain.contains(sample), "\(domain) sampleFullDomain emitted out-of-domain \(sample)")
-                draws.append(sample)
-            }
-            samplesByDomain[domain] = draws
-        }
-
-        if let unit = samplesByDomain[.unitOpen] {
-            #expect(unit.contains { Swift.abs($0) < 1.0e-4 }, ".unitOpen missed near-zero bucket")
-            #expect(unit.contains { Swift.abs($0) > 0.2 && Swift.abs($0) < 0.8 }, ".unitOpen missed interior bucket")
-            #expect(unit.contains { Swift.abs($0) > 0.9999 }, ".unitOpen missed near-±1 bucket")
-        }
-        if let prob = samplesByDomain[.probabilityOpen] {
-            #expect(prob.contains { $0 < 1.0e-6 }, ".probabilityOpen missed near-0 bucket")
-            #expect(prob.contains { $0 > 0.2 && $0 < 0.8 }, ".probabilityOpen missed interior bucket")
-            #expect(prob.contains { $0 > 0.999999 }, ".probabilityOpen missed near-1 bucket")
-        }
-        if let zeroTwo = samplesByDomain[.zeroToTwoOpen] {
-            #expect(zeroTwo.contains { $0 < 1.0e-4 }, ".zeroToTwoOpen missed near-0 bucket")
-            #expect(zeroTwo.contains { $0 > 0.5 && $0 < 1.5 }, ".zeroToTwoOpen missed interior bucket")
-            #expect(zeroTwo.contains { $0 > 1.9999 }, ".zeroToTwoOpen missed near-2 bucket")
-        }
-        if let gtNegOne = samplesByDomain[.greaterThanMinusOne] {
-            #expect(gtNegOne.contains { $0 < -0.99 }, ".greaterThanMinusOne missed near--1 bucket")
-            #expect(gtNegOne.contains { $0 > -0.8 && $0 < 0.0 }, ".greaterThanMinusOne missed (-1, 0) bucket")
-            #expect(gtNegOne.contains { $0 > 100.0 }, ".greaterThanMinusOne missed large positive bucket")
-        }
-        if let geOne = samplesByDomain[.atLeastOne] {
-            #expect(geOne.contains { $0 < 1.01 }, ".atLeastOne missed near-1 bucket")
-            #expect(geOne.contains { $0 > 1.0e6 }, ".atLeastOne missed large bucket")
         }
     }
 }

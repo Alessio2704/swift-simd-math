@@ -554,14 +554,16 @@ extension SIMDScalarDomain {
         switch self {
         case .nonPoleReal:
             if x <= 0.0, x == x.rounded(.down) {
-                return x + 0.125
+                let nudged = x + 0.125
+                return self.contains(nudged) ? nudged : Double(bitPattern: x.bitPattern ^ 1)
             }
             return x
 
         case .nonHalfIntegerReal:
             let frac = x - (x - 0.5).rounded(.toNearestOrAwayFromZero) - 0.5
             if Swift.abs(frac) == 0.0 {
-                return x + 0.0625
+                let nudged = x + 0.0625
+                return self.contains(nudged) ? nudged : Double(bitPattern: x.bitPattern ^ 1)
             }
             return x
 
@@ -629,11 +631,13 @@ extension SIMDScalarDomain {
 
         case .nonPoleReal, .nonHalfIntegerReal:
             for exp in -1074...1023 {
-                let pos = rng.nextFiniteDouble(exponent: exp)
+                let raw = rng.nextFiniteDouble(exponent: exp)
+                let pos = self.contains(raw) ? raw : Double(bitPattern: raw.bitPattern ^ 1)
                 if self.contains(pos) { samples.append(pos) }
             }
             for exp in -1074...51 {
-                let neg = -rng.nextFiniteDouble(exponent: exp)
+                let raw = -rng.nextFiniteDouble(exponent: exp)
+                let neg = self.contains(raw) ? raw : Double(bitPattern: raw.bitPattern ^ 1)
                 if self.contains(neg) { samples.append(neg) }
             }
         }
