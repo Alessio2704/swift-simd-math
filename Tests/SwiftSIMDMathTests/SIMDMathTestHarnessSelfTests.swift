@@ -202,6 +202,11 @@ struct SIMDMathInvariantHarnessSelfTests {
             #expect(
                 domain.inDomainPointsOfInterest.allSatisfy { domain.contains($0) },
                 "\(domain) inDomainPointsOfInterest contains out-of-domain value")
+            let uniquePointBits = Set(domain.inDomainPointsOfInterest.map(\.bitPattern))
+            #expect(
+                uniquePointBits.count == domain.inDomainPointsOfInterest.count,
+                "\(domain) inDomainPointsOfInterest contains duplicate bit patterns"
+            )
         }
         #expect(SIMDThreshold(708.0).bits == 0x4086_2000_0000_0000)
         #expect(SIMDThreshold(bitPattern: 0x419F_FFFF_FFFF_FFFF).value == Double(bitPattern: 0x419F_FFFF_FFFF_FFFF))

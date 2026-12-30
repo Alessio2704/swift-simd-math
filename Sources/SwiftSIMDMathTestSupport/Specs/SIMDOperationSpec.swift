@@ -925,3 +925,50 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
                 actual.second, expectedBits: vector.expectedSecondBits, maxULP: vector.maxULP)
     }
 }
+
+// MARK: - Stable Anchor Deduplication
+
+private enum SIMDDomainAnchorUtilities {
+    static func fnv1a64(_ text: String) -> UInt64 {
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x0100_0000_01B3
+        }
+        return hash
+    }
+
+    static func dedupeDoubles(_ values: [Double]) -> [Double] {
+        var seen = Set<UInt64>()
+        seen.reserveCapacity(values.count)
+        var out: [Double] = []
+        out.reserveCapacity(values.count)
+        for val in values where seen.insert(val.bitPattern).inserted {
+            out.append(val)
+        }
+        return out
+    }
+
+    static func dedupePairs(_ values: [(Double, Double)]) -> [(Double, Double)] {
+        var seen = Set<String>()
+        seen.reserveCapacity(values.count)
+        var out: [(Double, Double)] = []
+        out.reserveCapacity(values.count)
+        for pair in values where seen.insert("\(pair.0.bitPattern):\(pair.1.bitPattern)").inserted {
+            out.append(pair)
+        }
+        return out
+    }
+
+    static func dedupeTriplets(_ values: [(Double, Double, Double)]) -> [(Double, Double, Double)] {
+        var seen = Set<String>()
+        seen.reserveCapacity(values.count)
+        var out: [(Double, Double, Double)] = []
+        out.reserveCapacity(values.count)
+        for trip in values {
+            let key = "\(trip.0.bitPattern):\(trip.1.bitPattern):\(trip.2.bitPattern)"
+            if seen.insert(key).inserted { out.append(trip) }
+        }
+        return out
+    }
+}

@@ -114,76 +114,74 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
     /// Strictly in-domain finite points of interest where floating-point or mathematical transitions occur
     /// (subnormals, boundaries, cancellation/rounding edges).
     public var inDomainPointsOfInterest: [Double] {
-        let raw: [Double] =
-            switch self {
-            case .allFinite, .powerOperand:
-                [
-                    -Double.greatestFiniteMagnitude, -Double.leastNormalMagnitude,
-                    -Double.leastNonzeroMagnitude, -0.0, 0.0,
-                    Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
-                    0.5, 1.0, Double.greatestFiniteMagnitude
-                ]
+        switch self {
+        case .allFinite, .powerOperand:
+            [
+                -Double.greatestFiniteMagnitude, -Double.leastNormalMagnitude,
+                -Double.leastNonzeroMagnitude, -0.0, 0.0,
+                Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
+                0.5, 1.0, Double.greatestFiniteMagnitude
+            ]
 
-            case .positive:
-                [
-                    Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
-                    0.5, Double(1.0).nextDown, 1.0, Double(1.0).nextUp, 2.0, Double.greatestFiniteMagnitude
-                ]
+        case .positive:
+            [
+                Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
+                0.5, Double(1.0).nextDown, 1.0, Double(1.0).nextUp, 2.0, Double.greatestFiniteMagnitude
+            ]
 
-            case .nonNegative:
-                [
-                    0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
-                    0.5, 1.0, Double.greatestFiniteMagnitude
-                ]
+        case .nonNegative:
+            [
+                0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
+                0.5, 1.0, Double.greatestFiniteMagnitude
+            ]
 
-            case .greaterThanMinusOne:
-                [
-                    (-1.0).nextUp, -0.5, -Double.leastNonzeroMagnitude, -0.0, 0.0,
-                    Double.leastNonzeroMagnitude, 0.5, 1.0, Double.greatestFiniteMagnitude
-                ]
+        case .greaterThanMinusOne:
+            [
+                (-1.0).nextUp, -0.5, -Double.leastNonzeroMagnitude, -0.0, 0.0,
+                Double.leastNonzeroMagnitude, 0.5, 1.0, Double.greatestFiniteMagnitude
+            ]
 
-            case .unitClosed:
-                [-1.0, (-1.0).nextUp, -0.5, -0.0, 0.0, 0.5, Double(1.0).nextDown, 1.0]
+        case .unitClosed:
+            [-1.0, (-1.0).nextUp, -0.5, -0.0, 0.0, 0.5, Double(1.0).nextDown, 1.0]
 
-            case .unitOpen:
-                [(-1.0).nextUp, -0.5, -Double.leastNonzeroMagnitude, -0.0, 0.0, 0.5, Double(1.0).nextDown]
+        case .unitOpen:
+            [(-1.0).nextUp, -0.5, -Double.leastNonzeroMagnitude, -0.0, 0.0, 0.5, Double(1.0).nextDown]
 
-            case .probabilityClosed:
-                [0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, Double(1.0).nextDown, 1.0]
+        case .probabilityClosed:
+            [0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, Double(1.0).nextDown, 1.0]
 
-            case .probabilityOpen:
-                [
-                    Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 1.0e-100, 1.0e-15, 1.0e-6,
-                    0.25, 0.5, 0.75, 1.0 - 1.0e-6, 1.0 - 1.0e-15, Double(1.0).nextDown
-                ]
+        case .probabilityOpen:
+            [
+                Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 1.0e-100, 1.0e-15, 1.0e-6,
+                0.25, 0.5, 0.75, 1.0 - 1.0e-6, 1.0 - 1.0e-15, Double(1.0).nextDown
+            ]
 
-            case .zeroToTwoOpen:
-                [
-                    Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
-                    Double(0.5).nextDown, 0.5, Double(0.5).nextUp,
-                    Double(1.0).nextDown, 1.0, Double(1.0).nextUp,
-                    Double(1.5).nextDown, 1.5, Double(1.5).nextUp, Double(2.0).nextDown
-                ]
+        case .zeroToTwoOpen:
+            [
+                Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
+                Double(0.5).nextDown, 0.5, Double(0.5).nextUp,
+                Double(1.0).nextDown, 1.0, Double(1.0).nextUp,
+                Double(1.5).nextDown, 1.5, Double(1.5).nextUp, Double(2.0).nextDown
+            ]
 
-            case .atLeastOne:
-                [1.0, Double(1.0).nextUp, 1.5, 2.0, Double.greatestFiniteMagnitude]
+        case .atLeastOne:
+            [1.0, Double(1.0).nextUp, 1.5, 2.0, Double.greatestFiniteMagnitude]
 
-            case .nonPoleReal:
-                [
-                    -10.5, -2.5, -1.5, -0.5, -Double.leastNonzeroMagnitude,
-                    Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
-                    0.5, 1.0, 1.5, 2.0, 10.0
-                ]
+        case .nonPoleReal:
+            [
+                -10.5, -2.5, -1.5, -0.5, -Double.leastNonzeroMagnitude,
+                Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
+                0.5, 1.0, 1.5, 2.0, 10.0
+            ]
 
-            case .nonHalfIntegerReal:
-                [
-                    -0x1.0p53, -0x1.0p52 - 1.0, -0x1.0p52, -0x1.0p52 + 0.25,
-                    -2.25, -1.25, -1.0, -0.25, -Double.leastNonzeroMagnitude, -0.0, 0.0,
-                    Double.leastNonzeroMagnitude, 0.25, 1.0, 1.25, 2.25,
-                    0x1.0p52 - 0.25, 0x1.0p52, 0x1.0p52 + 1.0, 0x1.0p53
-                ]
-            }
-        return SIMDDomainAnchorUtilities.dedupeDoubles(raw.filter { contains($0) })
+        case .nonHalfIntegerReal:
+            [
+                -0x1.0p53, -0x1.0p52 - 1.0, -0x1.0p52,
+                -2.25, -1.25, -1.0, -0.25, -Double.leastNonzeroMagnitude, -0.0, 0.0,
+                Double.leastNonzeroMagnitude, 0.25, 1.0, 1.25, 2.25,
+                0x1.0p52, 0x1.0p52 + 1.0, 0x1.0p53
+            ]
+        }
     }
 }
 
@@ -474,52 +472,5 @@ extension SIMDScalarDomain {
             }
             return rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: true)
         }
-    }
-}
-
-// MARK: - Stable Anchor Deduplication
-
-enum SIMDDomainAnchorUtilities {
-    static func fnv1a64(_ text: String) -> UInt64 {
-        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-        for byte in text.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 0x0100_0000_01B3
-        }
-        return hash
-    }
-
-    static func dedupeDoubles(_ values: [Double]) -> [Double] {
-        var seen = Set<UInt64>()
-        seen.reserveCapacity(values.count)
-        var out: [Double] = []
-        out.reserveCapacity(values.count)
-        for val in values where seen.insert(val.bitPattern).inserted {
-            out.append(val)
-        }
-        return out
-    }
-
-    static func dedupePairs(_ values: [(Double, Double)]) -> [(Double, Double)] {
-        var seen = Set<String>()
-        seen.reserveCapacity(values.count)
-        var out: [(Double, Double)] = []
-        out.reserveCapacity(values.count)
-        for pair in values where seen.insert("\(pair.0.bitPattern):\(pair.1.bitPattern)").inserted {
-            out.append(pair)
-        }
-        return out
-    }
-
-    static func dedupeTriplets(_ values: [(Double, Double, Double)]) -> [(Double, Double, Double)] {
-        var seen = Set<String>()
-        seen.reserveCapacity(values.count)
-        var out: [(Double, Double, Double)] = []
-        out.reserveCapacity(values.count)
-        for trip in values {
-            let key = "\(trip.0.bitPattern):\(trip.1.bitPattern):\(trip.2.bitPattern)"
-            if seen.insert(key).inserted { out.append(trip) }
-        }
-        return out
     }
 }
