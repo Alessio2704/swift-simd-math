@@ -189,9 +189,9 @@ extension SIMDBenchInputTables {
             }
             last = candidate
         }
-        if let fast = contract.allFiniteRegimes.first(where: { r in !cold.contains(where: { $0.name == r.name }) }) {
+        if case let .finiteRegimes(_, fast, _) = contract, let firstFast = fast.first {
             for _ in 0..<Self.maxFilterAttempts {
-                let candidate = fast.sample(&rng)
+                let candidate = firstFast.sample(&rng)
                 if !cold.contains(where: { $0.matches(candidate) }), isValid(candidate) {
                     return candidate
                 }
@@ -226,7 +226,7 @@ extension SIMDBenchInputTables {
         fastComplement: @escaping (Int, inout DeterministicSplitMix64) -> Input,
         domainStrata: [(inout DeterministicSplitMix64) -> Input]
     ) -> [(inout DeterministicSplitMix64) -> Input] {
-        guard case let .finiteRegimes(cold, fast) = contract, !cold.isEmpty || !fast.isEmpty else {
+        guard case let .finiteRegimes(cold, fast, _) = contract, !cold.isEmpty || !fast.isEmpty else {
             return domainStrata.map { Self.wrapSafe($0, isValid: isValid) }
         }
         var samplers: [(inout DeterministicSplitMix64) -> Input] = fast.map { regime in
@@ -268,7 +268,7 @@ extension SIMDBenchInputTables {
     ) -> [SIMD8<Double>] {
         var rng = DeterministicSplitMix64(seed: Self.seed(for: name, salt: 0xC04E_0001))
         let fastPrimary: SIMDRegime<Double>? =
-            if case .finiteRegimes(_, let fast) = contract, let first = fast.first { first } else { nil }
+            if case .finiteRegimes(_, let fast, _) = contract, let first = fast.first { first } else { nil }
         let safeCheck: (Double) -> Bool = { x in
             let adjusted = Self.avoidTrigPole(x, isTan: isTan, isTanPi: isTanPi)
             let inputOk = maxInputAbs.map { Swift.abs(adjusted) < $0 } ?? true

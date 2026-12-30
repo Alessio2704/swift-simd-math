@@ -57,7 +57,7 @@ if [ ! -f "$CODECOV_JSON" ]; then
 fi
 
 python3 - "$CODECOV_JSON" "$MIN_LINE_PCT" "$MIN_REGION_PCT" <<'PY'
-import json, pathlib, sys
+import json, pathlib, re, shutil, subprocess, sys
 
 summary_path, min_line, min_region = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
 data = json.loads(pathlib.Path(summary_path).read_text())
@@ -85,11 +85,42 @@ for f in kernels:
         failed.append((name, lp, rp))
     print(f"{name:<32} | {lp:7.2f}% | {rp:8.2f}% | {missed:12d}  [{status}]")
 
+# Gate 3: zero unexecuted named Swift functions in Sources/SwiftSIMDMath/Kernels/
+zero_funcs = []
+for fn in data["data"][0].get("functions", []):
+    fn_files = [p for p in fn.get("filenames", []) if "/Sources/SwiftSIMDMath/Kernels/" in p and p.endswith(".swift")]
+    if not fn_files or fn.get("count", 0) != 0:
+        continue
+    mangled = fn.get("name", "")
+    # Keep named Swift func / static func symbols (end in F or FZ); skip compiler-synthesized closures/thunks.
+    if not re.search(r"FZ?$", mangled):
+        continue
+    zero_funcs.append((pathlib.Path(fn_files[0]).name, mangled))
+
+if zero_funcs:
+    demangle = shutil.which("swift")
+    demangled_map = {}
+    if demangle:
+        try:
+            out = subprocess.check_output(
+                [demangle, "demangle", "--simplified"],
+                input="\n".join(m for _, m in zero_funcs),
+                text=True,
+            )
+            for (_, m), d in zip(zero_funcs, out.splitlines()):
+                demangled_map[m] = d.strip() or m
+        except Exception:
+            pass
+    print("\nUnexecuted named kernel functions (must be covered via spec cold regimes or removed):", file=sys.stderr)
+    for fname, mangled in sorted(zero_funcs):
+        print(f"  - {fname}: {demangled_map.get(mangled, mangled)}", file=sys.stderr)
+
 if failed:
     print(f"\nCoverage gate FAILED (floors: lines >= {min_line:.0f}%, regions >= {min_region:.0f}%):", file=sys.stderr)
     for name, lp, rp in failed:
         print(f"  - {name}: lines={lp:.2f}%, regions={rp:.2f}%", file=sys.stderr)
+if failed or zero_funcs:
     sys.exit(1)
 
-print(f"\n✓ Kernel coverage gate passed (floors: lines >= {min_line:.0f}%, regions >= {min_region:.0f}%).")
+print(f"\n✓ Kernel coverage gate passed (floors: lines >= {min_line:.0f}%, regions >= {min_region:.0f}%, 0 unexecuted named functions).")
 PY

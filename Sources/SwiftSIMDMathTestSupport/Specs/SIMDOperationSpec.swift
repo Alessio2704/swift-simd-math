@@ -446,8 +446,13 @@ public enum SIMDColdPathContract<Input: Sendable>: Sendable {
     case branchless
     /// Cold path exists only for non-finite or accumulator-overflowing outputs (`±Inf`, `NaN`, or `>= 1e307`).
     case nonFiniteOrOverflowOnly
-    /// Finite, accumulator-safe cold and/or fast piecewise regimes that divergent benchmark tables must cover.
-    case finiteRegimes(cold: [SIMDRegime<Input>] = [], fast: [SIMDRegime<Input>] = [])
+    /// Finite, accumulator-safe cold, fast, and rare cancellation regimes.
+    /// `cold` + `fast` drive divergent benchmark tables; `cancellation` drives audit/golden/coverage without skewing bench mix.
+    case finiteRegimes(
+        cold: [SIMDRegime<Input>] = [],
+        fast: [SIMDRegime<Input>] = [],
+        cancellation: [SIMDRegime<Input>] = []
+    )
 
     public var isBranchless: Bool {
         if case .branchless = self { return true }
@@ -455,12 +460,22 @@ public enum SIMDColdPathContract<Input: Sendable>: Sendable {
     }
 
     public var coldRegimes: [SIMDRegime<Input>] {
-        if case .finiteRegimes(let cold, _) = self { return cold }
+        if case .finiteRegimes(let cold, _, _) = self { return cold }
+        return []
+    }
+
+    public var cancellationRegimes: [SIMDRegime<Input>] {
+        if case .finiteRegimes(_, _, let cancellation) = self { return cancellation }
+        return []
+    }
+
+    public var divergentBenchRegimes: [SIMDRegime<Input>] {
+        if case let .finiteRegimes(cold, fast, _) = self { return cold + fast }
         return []
     }
 
     public var allFiniteRegimes: [SIMDRegime<Input>] {
-        if case let .finiteRegimes(cold, fast) = self { return cold + fast }
+        if case let .finiteRegimes(cold, fast, cancellation) = self { return cold + fast + cancellation }
         return []
     }
 

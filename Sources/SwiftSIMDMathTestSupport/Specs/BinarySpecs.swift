@@ -187,6 +187,24 @@ extension SIMDBinaryOperation {
                         return a > 0 && b > 0 && !isOneLarge && !isBothLarge
                     }
                 )
+            ],
+            cancellation: [
+                SIMDRegime(
+                    "lbetaNearZero(|lbeta(a, b)| < 0.025)",
+                    sample: { rng in
+                        if (rng.nextUInt64() & 1) == 0 {
+                            let a = 0.5
+                            let b = 3.36 + rng.nextUnitDouble() * 0.04
+                            return (rng.nextUInt64() & 2) == 0 ? (a, b) : (b, a)
+                        }
+                        let a = 0.25
+                        let b = 171.0 + rng.nextUnitDouble() * 4.0
+                        return (rng.nextUInt64() & 2) == 0 ? (a, b) : (b, a)
+                    },
+                    matches: { a, b in
+                        a > 0 && b > 0 && !(a == 1.0 && b == 1.0) && Swift.abs(SIMDMath.lbeta(a, b)) < 0.025
+                    }
+                )
             ]
         ),
         ieee754Spec: BinaryIEEE754Spec(domains: (.positive, .positive)) { a, b in
@@ -259,6 +277,20 @@ extension SIMDBinaryOperation {
             domains: (.probabilityOpen, .positive),
             codomain: .nonNegative,
             coldPathContract: .finiteRegimes(
+                cold: [
+                    SIMDRegime(
+                        "gammaInvSmallShape(shape < 0.05, lower tail)",
+                        sample: { rng in
+                            let a = 0.005 + rng.nextUnitDouble() * 0.045
+                            let u =
+                                isUpper ? (0.88 + rng.nextUnitDouble() * 0.11) : (0.01 + rng.nextUnitDouble() * 0.11)
+                            return (u, a)
+                        },
+                        matches: { u, a in
+                            u > 0 && u < 1 && a > 0 && a < 0.05 && (isUpper ? u > 0.8 : u < 0.2)
+                        }
+                    )
+                ],
                 fast: [
                     SIMDRegime(
                         "gammaInvExp(shape == 1)",
@@ -281,6 +313,7 @@ extension SIMDBinaryOperation {
                         },
                         matches: { u, a in
                             u > 0 && u < 1 && a > 0 && a != 1.0 && a.isFinite
+                                && !(a < 0.05 && (isUpper ? u > 0.8 : u < 0.2))
                         }
                     )
                 ]

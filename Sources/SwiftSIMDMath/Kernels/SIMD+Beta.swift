@@ -446,12 +446,16 @@ extension SIMDMath {
                 let ma = all(isStd) ? sa : sa.replacing(with: 2.0, where: .!isStd)
                 let mb = all(isStd) ? sb : sb.replacing(with: 2.0, where: .!isStd)
                 let skipLogBeta = isStd .& (min(ma, mb) .>= 8.0) .& (max(ma, mb) .>= 256.0)
-                let logBeta =
-                    all(skipLogBeta)
-                    ? SIMD2DD(.zero)
-                    : SpecialMathHelpers.lbetaHiLo(
-                        ma.replacing(with: 2.0, where: skipLogBeta),
-                        mb.replacing(with: 2.0, where: skipLogBeta))
+                let logBeta: SIMD2DD
+                if all(skipLogBeta) {
+                    logBeta = SIMD2DD(.zero)
+                } else if any(skipLogBeta) {
+                    let la = ma.replacing(with: SIMD2(ma[1], ma[0]), where: skipLogBeta)
+                    let lb = mb.replacing(with: SIMD2(mb[1], mb[0]), where: skipLogBeta)
+                    logBeta = SpecialMathHelpers.lbetaHiLo(la, lb)
+                } else {
+                    logBeta = SpecialMathHelpers.lbetaHiLo(ma, mb)
+                }
                 let (cdf, _) = betaCDFAndFrontSIMD2(
                     x: mx, oneMinusX: 1.0 - mx, alpha: ma, beta: mb, logBeta: logBeta,
                     useUpper: SIMDMask<SIMD2<Int64>>(repeating: false), active: isStd
@@ -636,17 +640,10 @@ extension SIMDMath {
         }
         let inv = 1.0 / r
         let inv2 = inv * inv
-        let asym =
-            log(r) - 0.5 * inv
-            - inv2
-            * ((1.0 / 12.0)
-                - inv2
-                * ((1.0 / 120.0)
-                    - inv2
-                    * ((1.0 / 252.0)
-                        - inv2
-                        * ((1.0 / 240.0)
-                            - inv2 * ((1.0 / 132.0) - inv2 * (691.0 / 32_760.0))))))
+        let pHi: SIMD2<Double> = (1.0 / 132.0) - inv2 * (691.0 / 32_760.0)
+        let pMid: SIMD2<Double> = (1.0 / 252.0) - inv2 * ((1.0 / 240.0) - inv2 * pHi)
+        let pLo: SIMD2<Double> = (1.0 / 12.0) - inv2 * ((1.0 / 120.0) - inv2 * pMid)
+        let asym = log(r) - 0.5 * inv - inv2 * pLo
         return acc + asym
     }
 
@@ -727,11 +724,11 @@ extension SIMDMath {
         x: SIMD2<Double>, oneMinusX: SIMD2<Double>, a: SIMD2<Double>, b: SIMD2<Double>,
         active: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let sA = a.replacing(with: 1.0e-12, where: .!active)
-        let sB = b.replacing(with: 2.0, where: .!active)
+        let sA = all(active) ? a : a.replacing(with: SIMD2(a[1], a[0]), where: .!active)
+        let sB = all(active) ? b : b.replacing(with: SIMD2(b[1], b[0]), where: .!active)
         let lnAB = betaLnABTinySIMD2(sA, sB)
-        let sx = x.replacing(with: 0.5, where: .!active)
-        let sy = oneMinusX.replacing(with: 0.5, where: .!active)
+        let sx = all(active) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!active)
+        let sy = all(active) ? oneMinusX : oneMinusX.replacing(with: SIMD2(oneMinusX[1], oneMinusX[0]), where: .!active)
         let lnXDD = SpecialMathHelpers.logHiLo(sx).replacing(
             with: SpecialMathHelpers.log1pNegHiLo(sy.replacing(with: 0.1, where: sx .< 0.75)),
             where: sx .>= 0.75)
@@ -772,11 +769,11 @@ extension SIMDMath {
         x: SIMD2<Double>, oneMinusX: SIMD2<Double>, a: SIMD2<Double>, b: SIMD2<Double>,
         active: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let sA = a.replacing(with: 2.0, where: .!active)
-        let sB = b.replacing(with: 1.0e-12, where: .!active)
+        let sA = all(active) ? a : a.replacing(with: SIMD2(a[1], a[0]), where: .!active)
+        let sB = all(active) ? b : b.replacing(with: SIMD2(b[1], b[0]), where: .!active)
         let lnBA = betaLnABTinySIMD2(sB, sA)
-        let sx = x.replacing(with: 0.5, where: .!active)
-        let sy = oneMinusX.replacing(with: 0.5, where: .!active)
+        let sx = all(active) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!active)
+        let sy = all(active) ? oneMinusX : oneMinusX.replacing(with: SIMD2(oneMinusX[1], oneMinusX[0]), where: .!active)
         let lnXDD = SpecialMathHelpers.logHiLo(sx).replacing(
             with: SpecialMathHelpers.log1pNegHiLo(sy.replacing(with: 0.1, where: sx .< 0.75)),
             where: sx .>= 0.75)
@@ -1124,9 +1121,9 @@ extension SIMDMath {
         x: SIMD2<Double>, a: SIMD2<Double>, b: SIMD2<Double>,
         active: SIMDMask<SIMD2<Int64>>, allowUnderflowShortcut: Bool = false
     ) -> (argDD: SIMD2DD, badRatio: SIMDMask<SIMD2<Int64>>) {
-        let sx = x.replacing(with: 0.5, where: .!active)
-        let sa = a.replacing(with: 256.0, where: .!active)
-        let sb = b.replacing(with: 256.0, where: .!active)
+        let sx = all(active) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!active)
+        let sa = all(active) ? a : a.replacing(with: SIMD2(a[1], a[0]), where: .!active)
+        let sb = all(active) ? b : b.replacing(with: SIMD2(b[1], b[0]), where: .!active)
         let (fastSum, invA, invB) = (sa + sb, 1.0 / sa, 1.0 / sb)
         let (fastRX, fastRY) = ((sx * fastSum) * invA, ((1.0 - sx) * fastSum) * invB)
         let noOvf = active .& (sa .< 0x1.0p1020) .& (sb .< 0x1.0p1020) .& (fastSum .< .infinity)
@@ -1217,11 +1214,15 @@ extension SIMDMath {
         logBeta: SIMD2DD,
         slowFront: SIMDMask<SIMD2<Int64>>
     ) -> (argHi: SIMD2<Double>, front: SIMD2<Double>) {
-        let sx = x.replacing(with: 0.5, where: .!slowFront)
-        let sy = oneMinusX.replacing(with: 0.5, where: .!slowFront)
+        let sx = all(slowFront) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!slowFront)
+        let sy =
+            all(slowFront)
+            ? oneMinusX : oneMinusX.replacing(with: SIMD2(oneMinusX[1], oneMinusX[0]), where: .!slowFront)
+        let sa = all(slowFront) ? alpha : alpha.replacing(with: SIMD2(alpha[1], alpha[0]), where: .!slowFront)
+        let sb = all(slowFront) ? beta : beta.replacing(with: SIMD2(beta[1], beta[0]), where: .!slowFront)
         let (omxHi, omxLo) = twoDiff(SIMD2<Double>(repeating: 1.0), sx)
-        let smallX = (sx .<= 0.125) .& (beta .> 4.0)
-        let small1mX = (sy .<= 0.125) .& (alpha .> 4.0)
+        let smallX = (sx .<= 0.125) .& (sb .> 4.0)
+        let small1mX = (sy .<= 0.125) .& (sa .> 4.0)
         var logX = all(small1mX) ? SpecialMathHelpers.log1pNegHiLo(sy) : SpecialMathHelpers.logHiLo(sx)
         if any(small1mX), !all(small1mX) {
             logX = logX.replacing(with: SpecialMathHelpers.log1pNegHiLo(sy), where: small1mX)
@@ -1236,10 +1237,10 @@ extension SIMDMath {
                 log1mX = log1mX.replacing(with: SpecialMathHelpers.log1pNegHiLo(sx), where: smallX)
             }
         }
-        let (p1Hi, p1Err) = twoProd(alpha, logX.hi)
-        let p1Lo = p1Err.addingProduct(alpha, logX.lo)
-        let (p2Hi, p2Err) = twoProd(beta, log1mX.hi)
-        let p2Lo = p2Err.addingProduct(beta, log1mX.lo)
+        let (p1Hi, p1Err) = twoProd(sa, logX.hi)
+        let p1Lo = p1Err.addingProduct(sa, logX.lo)
+        let (p2Hi, p2Err) = twoProd(sb, log1mX.hi)
+        let p2Lo = p2Err.addingProduct(sb, log1mX.lo)
         let (s1Hi, s1Err) = twoSum(p1Hi, p2Hi)
         let (eHi, eErr) = twoDiff(s1Hi, logBeta.hi)
         let (argHi, argLo) = twoSum(eHi, eErr + s1Err + p1Lo + p2Lo - logBeta.lo)
@@ -1316,11 +1317,14 @@ extension SIMDMath {
         var folded = SIMD2<Double>.zero
         var resolvedFront = front
         if _slowPath(any(useAsym)) {
-            let ax = x.replacing(with: 0.5, where: .!useAsym)
-            let ay = oneMinusX.replacing(with: 0.5, where: .!useAsym)
-            let aa = alpha.replacing(with: 100.0, where: .!useAsym)
-            let ab = beta.replacing(with: 100.0, where: .!useAsym)
-            let (asymCdf, asymFront) = betaAsymptoticLargeSIMD2(x: ax, y: ay, a: aa, b: ab, useUpper: useUpper)
+            let ax = all(useAsym) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!useAsym)
+            let ay =
+                all(useAsym)
+                ? oneMinusX : oneMinusX.replacing(with: SIMD2(oneMinusX[1], oneMinusX[0]), where: .!useAsym)
+            let aa = all(useAsym) ? alpha : alpha.replacing(with: SIMD2(alpha[1], alpha[0]), where: .!useAsym)
+            let ab = all(useAsym) ? beta : beta.replacing(with: SIMD2(beta[1], beta[0]), where: .!useAsym)
+            let au = all(useAsym) ? useUpper : SIMDMask<SIMD2<Int64>>(repeating: useAsym[0] ? useUpper[0] : useUpper[1])
+            let (asymCdf, asymFront) = betaAsymptoticLargeSIMD2(x: ax, y: ay, a: aa, b: ab, useUpper: au)
             folded = folded.replacing(with: asymCdf, where: useAsym)
             resolvedFront = resolvedFront.replacing(with: asymFront, where: useAsym)
         }
@@ -1468,22 +1472,18 @@ extension SIMDMath {
         _ p: SIMD2<Double>, a: SIMD2<Double>, b: SIMD2<Double>
     ) -> SIMD2<Double> {
         let isValid =
-            (p .>= 0.0) .& (p .<= 1.0)
-            .& (a .> 0.0) .& (a .< .infinity)
-            .& (b .> 0.0) .& (b .< .infinity)
+            (p .>= 0.0) .& (p .<= 1.0) .& (a .> 0.0) .& (a .< .infinity) .& (b .> 0.0) .& (b .< .infinity)
         let isZero = isValid .& (p .== 0.0)
         let isOne = isValid .& (p .== 1.0)
         let isSymHalf = isValid .& (p .== 0.5) .& (a .== b)
         let isA1 = isValid .& (.!isZero) .& (.!isOne) .& (.!isSymHalf) .& (a .== 1.0)
         let isB1 = isValid .& (.!isZero) .& (.!isOne) .& (.!isSymHalf) .& (.!isA1) .& (b .== 1.0)
         let active0 = isValid .& (.!isZero) .& (.!isOne) .& (.!isSymHalf) .& (.!isA1) .& (.!isB1)
-
         var res = SIMD2<Double>.zero
         if any(isA1) {
             let su = p.replacing(with: 0.5, where: .!isA1)
             let sb = b.replacing(with: 1.0, where: .!isA1)
-            let val = (-expm1(log1p(-su) / sb)).replacing(with: su, where: sb .== 1.0)
-            res = res.replacing(with: val, where: isA1)
+            res = res.replacing(with: (-expm1(log1p(-su) / sb)).replacing(with: su, where: sb .== 1.0), where: isA1)
         }
         if any(isB1) {
             let su = p.replacing(with: 0.5, where: .!isB1)
@@ -1508,18 +1508,23 @@ extension SIMDMath {
                     .| ((safeSb .< 1.0e38)
                         .& (max(safeSb, SIMD2<Double>(repeating: 1.0)) * safeSb.squareRoot() .< 1.0e-7 * sa)))
             let isBothTiny =
-                active0 .& (.!isHuge) .& (.!isPoissonB) .& (.!isPoissonA)
-                .& (sa .< 0.05) .& (sb .< 0.05)
+                active0 .& (.!isHuge) .& (.!isPoissonB) .& (.!isPoissonA) .& (sa .< 0.05) .& (sb .< 0.05)
             if _slowPath(any(isHuge)) {
                 res = res.replacing(with: betaMeanSIMD2(sa, sb), where: isHuge)
             }
             if _slowPath(any(isPoissonB)) {
-                let g = regularizedLowerGammaInv(su, shape: sa.replacing(with: 1.0, where: .!isPoissonB))
-                res = res.replacing(with: -expm1(-g / (sb + 0.5 * (sa - 1.0))), where: isPoissonB)
+                let pu = all(isPoissonB) ? su : su.replacing(with: SIMD2(su[1], su[0]), where: .!isPoissonB)
+                let pa = all(isPoissonB) ? sa : sa.replacing(with: SIMD2(sa[1], sa[0]), where: .!isPoissonB)
+                res = res.replacing(
+                    with: -expm1(-regularizedLowerGammaInv(pu, shape: pa) / (sb + 0.5 * (sa - 1.0))),
+                    where: isPoissonB)
             }
             if _slowPath(any(isPoissonA)) {
-                let g = regularizedUpperGammaInv(su, shape: sb.replacing(with: 1.0, where: .!isPoissonA))
-                res = res.replacing(with: exp(-g / (sa + 0.5 * (sb - 1.0))), where: isPoissonA)
+                let pu = all(isPoissonA) ? su : su.replacing(with: SIMD2(su[1], su[0]), where: .!isPoissonA)
+                let pb = all(isPoissonA) ? sb : sb.replacing(with: SIMD2(sb[1], sb[0]), where: .!isPoissonA)
+                res = res.replacing(
+                    with: exp(-regularizedUpperGammaInv(pu, shape: pb) / (sa + 0.5 * (sb - 1.0))),
+                    where: isPoissonA)
             }
             if _slowPath(any(isBothTiny)) {
                 res = res.replacing(
@@ -1527,21 +1532,37 @@ extension SIMDMath {
             }
             let rem = active0 .& (.!isHuge) .& (.!isPoissonB) .& (.!isPoissonA) .& (.!isBothTiny)
             if any(rem) {
-                let ru0 = all(rem) ? su : su.replacing(with: 0.5, where: .!rem)
-                let ra0 = all(rem) ? sa : sa.replacing(with: 2.0, where: .!rem)
-                let rb0 = all(rem) ? sb : sb.replacing(with: 2.0, where: .!rem)
+                let ru0 = all(rem) ? su : su.replacing(with: SIMD2(su[1], su[0]), where: .!rem)
+                let ra0 = all(rem) ? sa : sa.replacing(with: SIMD2(sa[1], sa[0]), where: .!rem)
+                let rb0 = all(rem) ? sb : sb.replacing(with: SIMD2(sb[1], sb[0]), where: .!rem)
                 let wantUpper = ru0 .> 0.5
-                let checkMid = rem .& wantUpper .& ((ra0 .< 0.25 * rb0) .| ((ra0 .< 1.0) .& (ra0 .< rb0)))
+                let checkMid = wantUpper .& ((ra0 .< 0.25 * rb0) .| ((ra0 .< 1.0) .& (ra0 .< rb0)))
                 var reflect = wantUpper .& (.!checkMid)
                 if any(checkMid) {
-                    let qHalf = regularizedIncompleteBeta(SIMD2<Double>(repeating: 0.5), a: rb0, b: ra0)
+                    let ma = all(checkMid) ? rb0 : rb0.replacing(with: SIMD2(rb0[1], rb0[0]), where: .!checkMid)
+                    let mb = all(checkMid) ? ra0 : ra0.replacing(with: SIMD2(ra0[1], ra0[0]), where: .!checkMid)
+                    let qHalf = regularizedIncompleteBeta(SIMD2<Double>(repeating: 0.5), a: ma, b: mb)
                     reflect .|= checkMid .& ((1.0 - ru0) .< qHalf)
+                }
+                let checkLowMid =
+                    (.!wantUpper) .& (ru0 .>= 1.0e-12)
+                    .& ((rb0 .< 0.25 * ra0) .| ((rb0 .< 1.0) .& (rb0 .< ra0)))
+                var reflectLow = SIMDMask<SIMD2<Int64>>(repeating: false)
+                if any(checkLowMid) {
+                    let ma = all(checkLowMid) ? ra0 : ra0.replacing(with: SIMD2(ra0[1], ra0[0]), where: .!checkLowMid)
+                    let mb = all(checkLowMid) ? rb0 : rb0.replacing(with: SIMD2(rb0[1], rb0[0]), where: .!checkLowMid)
+                    let pHalf = regularizedIncompleteBeta(SIMD2<Double>(repeating: 0.5), a: ma, b: mb)
+                    let hit = checkLowMid .& (ru0 .> pHalf)
+                    reflectLow = hit
+                    reflect .|= hit
                 }
                 let ru = ru0.replacing(with: 1.0 - ru0, where: reflect)
                 let ra = ra0.replacing(with: rb0, where: reflect)
                 let rb = rb0.replacing(with: ra0, where: reflect)
-                let useUpper = wantUpper .& (.!reflect)
-                let solved = solveBetaInvSIMD2(u: ru, a: ra, b: rb, useUpper: useUpper, initialActive: rem)
+                let useUpper = (wantUpper .& (.!reflect)) .| reflectLow
+                let exactTarget = ru0.replacing(with: 1.0 - ru0, where: wantUpper)
+                let solved = solveBetaInvSIMD2(
+                    u: ru, target: exactTarget, a: ra, b: rb, useUpper: useUpper, initialActive: rem)
                 res = res.replacing(with: solved.replacing(with: 1.0 - solved, where: reflect), where: rem)
             }
         }
@@ -1580,17 +1601,47 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
+    static func ddLog1pSmallSIMD2(_ rDD: SIMD2DD) -> SIMD2DD {
+        let r2DD = SpecialMathHelpers.ddMul(rDD, rDD)
+        let r3DD = SpecialMathHelpers.ddMul(r2DD, rDD)
+        let r = rDD.hi
+        let r2 = r * r
+        let r4 = r2 * r2
+        let tHi: SIMD2<Double> = (1.0 / 6.0) - r * ((1.0 / 7.0) - r * 0.125)
+        let tLo: SIMD2<Double> = -0.25 + r * (0.2 - r * tHi)
+        let tail = r4 * tLo
+        let halfR2 = SIMD2DD(hi: -0.5 * r2DD.hi, lo: -0.5 * r2DD.lo)
+        let thirdR3 = SpecialMathHelpers.ddMul(
+            r3DD,
+            SIMD2DD(
+                hi: SIMD2<Double>(repeating: 1.0 / 3.0),
+                lo: SIMD2<Double>(repeating: 1.8503717077085941e-17)
+            )
+        )
+        return SpecialMathHelpers.ddAdd(
+            SpecialMathHelpers.ddAdd(rDD, halfR2),
+            SpecialMathHelpers.ddAdd(thirdR3, SIMD2DD(tail)))
+    }
+
+    @inlinable
+    @inline(__always)
     static func ddLogSubnormalSafeSIMD2(_ x: SIMD2<Double>) -> SIMD2DD {
         let isSub = x .< Double.leastNormalMagnitude
+        let nearOne = abs(x - 1.0) .< 1.0e-4
         let normX = x.replacing(with: x * 0x1.0p512, where: isSub)
         let ln2Exact = SIMD2DD(
             hi: SIMD2<Double>(repeating: 0x1.62e42fefa39efp-1),
             lo: SIMD2<Double>(repeating: 0x1.abc9e3b39803fp-56)
         )
         let rawLn = SpecialMathHelpers.ddLogExact(SIMD2DD(normX))
-        return rawLn.replacing(
+        var out = rawLn.replacing(
             with: SpecialMathHelpers.ddSub(rawLn, SIMD2DD(hi: 512.0 * ln2Exact.hi, lo: 512.0 * ln2Exact.lo)),
             where: isSub)
+        if _slowPath(any(nearOne)) {
+            let delta = (x - 1.0).replacing(with: 0.0, where: .!nearOne)
+            out = out.replacing(with: ddLog1pSmallSIMD2(SIMD2DD(delta)), where: nearOne)
+        }
+        return out
     }
 
     @inlinable
@@ -1604,13 +1655,18 @@ extension SIMDMath {
             sNum = sNum.replacing(with: sNum * 0x1.0p500, where: sub)
             sDen = sDen.replacing(with: sDen * 0x1.0p500, where: sub)
         }
-        let tiny = sNum .< 1.0e-35 * sDen
+        let smallRatio = sNum .< 1.0e-4 * sDen
         let (sumHi, sumLo) = twoSum(sDen, sNum)
         let safeSumDD = SIMD2DD(hi: sumHi, lo: sumLo).replacing(
-            with: SIMD2DD(SIMD2<Double>(repeating: 1.0)), where: tiny)
-        let safeDen = sDen.replacing(with: 1.0, where: tiny)
-        let direct = SpecialMathHelpers.ddLogExact(SpecialMathHelpers.ddDiv(safeSumDD, SIMD2DD(safeDen)))
-            .replacing(with: SIMD2DD(sNum / sDen), where: tiny)
+            with: SIMD2DD(SIMD2<Double>(repeating: 1.0)), where: smallRatio)
+        let safeDen = sDen.replacing(with: 1.0, where: smallRatio)
+        var direct = SpecialMathHelpers.ddLogExact(SpecialMathHelpers.ddDiv(safeSumDD, SIMD2DD(safeDen)))
+        if _slowPath(any(smallRatio)) {
+            let sn = sNum.replacing(with: 0.0, where: .!smallRatio)
+            let sd = sDen.replacing(with: 1.0, where: .!smallRatio)
+            let rDD = SpecialMathHelpers.ddDiv(SIMD2DD(sn), SIMD2DD(sd))
+            direct = direct.replacing(with: ddLog1pSmallSIMD2(rDD), where: smallRatio)
+        }
         if _fastPath(!any(big)) { return direct }
         let shifted = SpecialMathHelpers.ddAdd(
             SpecialMathHelpers.ddSub(ddLogSubnormalSafeSIMD2(num), ddLogSubnormalSafeSIMD2(den)),
@@ -1779,15 +1835,17 @@ extension SIMDMath {
         let onlyTinyB = active .& (a .> b)
         var front = SIMD2<Double>.zero
         if any(onlyTinyA) {
-            let sa = a.replacing(with: 1.0e-12, where: .!onlyTinyA)
-            let sb = b.replacing(with: 2.0, where: .!onlyTinyA)
-            let arg = sa * log(x) + sb * log1p(-x) - betaLnABTinySIMD2(sa, sb)
+            let sa = all(onlyTinyA) ? a : a.replacing(with: SIMD2(a[1], a[0]), where: .!onlyTinyA)
+            let sb = all(onlyTinyA) ? b : b.replacing(with: SIMD2(b[1], b[0]), where: .!onlyTinyA)
+            let sx = all(onlyTinyA) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!onlyTinyA)
+            let arg = sa * log(sx) + sb * log1p(-sx) - betaLnABTinySIMD2(sa, sb)
             front = front.replacing(with: sa * exp(arg), where: onlyTinyA)
         }
         if any(onlyTinyB) {
-            let sa = a.replacing(with: 2.0, where: .!onlyTinyB)
-            let sb = b.replacing(with: 1.0e-12, where: .!onlyTinyB)
-            let arg = sa * log(x) + sb * log1p(-x) - betaLnABTinySIMD2(sb, sa)
+            let sa = all(onlyTinyB) ? a : a.replacing(with: SIMD2(a[1], a[0]), where: .!onlyTinyB)
+            let sb = all(onlyTinyB) ? b : b.replacing(with: SIMD2(b[1], b[0]), where: .!onlyTinyB)
+            let sx = all(onlyTinyB) ? x : x.replacing(with: SIMD2(x[1], x[0]), where: .!onlyTinyB)
+            let arg = sa * log(sx) + sb * log1p(-sx) - betaLnABTinySIMD2(sb, sa)
             front = front.replacing(with: sb * exp(arg), where: onlyTinyB)
         }
         return front
@@ -1808,7 +1866,9 @@ extension SIMDMath {
         var x = guess
         var active = initialActive .& (.!underflowed)
         if _slowPath(any(underflowed)) {
-            let probe = regularizedIncompleteBeta(minSub, a: a, b: b)
+            let ua = all(underflowed) ? a : a.replacing(with: SIMD2(a[1], a[0]), where: .!underflowed)
+            let ub = all(underflowed) ? b : b.replacing(with: SIMD2(b[1], b[0]), where: .!underflowed)
+            let probe = regularizedIncompleteBeta(minSub, a: ua, b: ub)
             let reallyZero = underflowed .& (probe .>= u)
             x = x.replacing(with: 0.0, where: reallyZero)
             active .|= underflowed .& (.!reallyZero)
@@ -1824,7 +1884,7 @@ extension SIMDMath {
             x = x.replacing(with: 1.0, where: reallyOne)
             active .&= .!reallyOne
         }
-        let smallAExact = active .& (a .< 0.25) .& (x .< 4.0e-18) .& (b * x .< 4.0e-18)
+        let smallAExact = active .& (u .< 1.0) .& (a .< 0.25) .& (x .< 4.0e-18) .& (b * x .< 4.0e-18)
         if _slowPath(any(smallAExact)) {
             let exact = betaSmallAExactSIMD2(u: u, a: a, b: b, logBeta: logBeta, active: smallAExact)
             x = x.replacing(with: exact.value, where: exact.mask)
@@ -1843,13 +1903,25 @@ extension SIMDMath {
     @inlinable
     static func solveBetaInvSIMD2(
         u: SIMD2<Double>,
+        target: SIMD2<Double>,
         a: SIMD2<Double>,
         b: SIMD2<Double>,
         useUpper: SIMDMask<SIMD2<Int64>>,
         initialActive: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let logBeta = SpecialMathHelpers.lbetaHiLo(a, b)
-        let target = u.replacing(with: 1.0 - u, where: useUpper)
+        let skipLogBeta =
+            (min(a, b) .>= 100.0) .& (max(a, b) .>= 256.0)
+            .& (max(a, b) .< 1.0e14 * min(a, b)) .& (u .> 1.0e-12)
+        let logBeta: SIMD2DD
+        if all(skipLogBeta) {
+            logBeta = SIMD2DD(.zero)
+        } else if any(skipLogBeta) {
+            let la = a.replacing(with: SIMD2(a[1], a[0]), where: skipLogBeta)
+            let lb = b.replacing(with: SIMD2(b[1], b[0]), where: skipLogBeta)
+            logBeta = SpecialMathHelpers.lbetaHiLo(la, lb)
+        } else {
+            logBeta = SpecialMathHelpers.lbetaHiLo(a, b)
+        }
         let minSub = SIMD2<Double>(repeating: Double.leastNonzeroMagnitude)
         let tinyShape = initialActive .& (min(a, b) .< 0.05)
         var (x, active) = betaInvInitStateSIMD2(
@@ -1863,9 +1935,14 @@ extension SIMDMath {
 
         for iter in 0..<64 {
             if !any(active) { break }
-            var (cdf, front) = betaCDFAndFrontSIMD2(
-                x: x, oneMinusX: 1.0 - x, alpha: a, beta: b,
-                logBeta: logBeta, useUpper: useUpper, active: active)
+            let stdActive = active .& (.!tinyShape)
+            var cdf = SIMD2<Double>.zero
+            var front = SIMD2<Double>.zero
+            if any(stdActive) {
+                (cdf, front) = betaCDFAndFrontSIMD2(
+                    x: x, oneMinusX: 1.0 - x, alpha: a, beta: b,
+                    logBeta: logBeta, useUpper: useUpper, active: stdActive)
+            }
             let tinyActive = active .& tinyShape
             if _slowPath(any(tinyActive)) {
                 let tinyLower = tinyActive .& (.!useUpper)
@@ -2092,7 +2169,7 @@ extension SIMDMath {
         logBeta: SIMD2DD,
         active initialActive: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let lnTargetDD = SpecialMathHelpers.logHiLo(u.replacing(with: 1.0e-300, where: .!initialActive))
+        let lnTargetDD = ddLogSubnormalSafeSIMD2(u.replacing(with: 1.0e-300, where: .!initialActive))
         let sa = a.replacing(with: 2.0, where: .!initialActive)
         let sb = b.replacing(with: 2.0, where: .!initialActive)
         let lnA = SpecialMathHelpers.logHiLo(sa)
@@ -2192,7 +2269,8 @@ extension SIMDMath {
         let tailValid = (xTail .< .infinity) .& (xTail .> 0.0)
         let useTail =
             tailValid .& (xTail .< mean)
-            .& ((a .< 2.0) .| (b .<= 0.5) .| ((min(a, b) .< 12.0) .& (u .<= 0.01)))
+            .& ((a .< 2.0) .| (b .<= 0.5) .| ((min(a, b) .< 12.0) .& (u .<= 0.01))
+                .| ((u .<= 1.0e-12) .& (b * xTail .< 0.25)))
         let clampedTail = min(
             max(xTail, SIMD2<Double>(repeating: Double.leastNonzeroMagnitude)),
             SIMD2<Double>(repeating: 1.0 - 1.0e-15))

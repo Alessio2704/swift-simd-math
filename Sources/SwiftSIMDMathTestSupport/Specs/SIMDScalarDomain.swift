@@ -194,6 +194,11 @@ extension SIMDScalarDomain {
         return self.avoidPoleIfNeeded(raw)
     }
 
+    package func sampleFullDomain(rng: inout DeterministicSplitMix64) -> Double {
+        let candidate = self.avoidPoleIfNeeded(self.sampleWideAuditCandidate(rng: &rng))
+        return self.contains(candidate) ? candidate : self.defaultRepresentative
+    }
+
     public func sampleAudit(
         count: Int,
         seed: UInt64,

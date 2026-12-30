@@ -560,6 +560,28 @@ extension SIMDUnaryOperation {
                     min: GammaConstants.tgammaNegUnderflowLimit,
                     avoidNegativeIntegers: true,
                     name: "tgammaCold(x < 0.5)"
+                ),
+                SIMDRegime(
+                    "tgammaNegSmall(-8 < x < 0, non-integer)",
+                    sample: { rng in
+                        let n = Int(rng.nextUInt64() % 7)
+                        let frac = 0.15 + rng.nextUnitDouble() * 0.7
+                        return -Double(n) - frac
+                    },
+                    matches: { x in
+                        x > -GammaConstants.stirlingThreshold.value && x < 0.0 && x != x.rounded(.down)
+                    }
+                ),
+                SIMDRegime(
+                    "tgammaNegSubnormal(-178 < x < -171, non-integer)",
+                    sample: { rng in
+                        let n = 172 + Int(rng.nextUInt64() % 6)
+                        let frac = 0.15 + rng.nextUnitDouble() * 0.7
+                        return -Double(n) - frac
+                    },
+                    matches: { x in
+                        x > -178.0 && x < -171.0 && x != x.rounded(.down)
+                    }
                 )
             ],
             fast: [
@@ -607,6 +629,23 @@ extension SIMDUnaryOperation {
                     GammaConstants.stirlingThreshold,
                     max: GammaConstants.lgammaOverflowLimit,
                     name: "fastStirling(x >= 8)"
+                )
+            ],
+            cancellation: [
+                SIMDRegime(
+                    "lgammaNegNearInteger(-16 < x < -8, near zero-crossing)",
+                    sample: { rng in
+                        let invPiFact: [Double] = [7.895e-6, 8.773e-7, 8.773e-8, 7.975e-9, 6.646e-10]
+                        let idx = Int(rng.nextUInt64() % 5)
+                        let n = 8 + idx
+                        let delta = invPiFact[idx] * (0.2 + rng.nextUnitDouble() * 4.0)
+                        return -Double(n) - delta
+                    },
+                    matches: { x in
+                        let r = x.rounded(.toNearestOrAwayFromZero)
+                        return x < -GammaConstants.stirlingThreshold.value && x > -16.0
+                            && x != r && Swift.abs(x - r) < 1.0e-4
+                    }
                 )
             ]
         ),

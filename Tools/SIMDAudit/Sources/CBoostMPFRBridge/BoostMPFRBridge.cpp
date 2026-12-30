@@ -12,7 +12,8 @@
 
 namespace {
 
-using mp30 = boost::multiprecision::number<boost::multiprecision::mpfr_float_backend<30>>;
+using mp30 = boost::multiprecision::number<
+    boost::multiprecision::mpfr_float_backend<30, boost::multiprecision::allocate_stack>>;
 
 using ignore_policy = boost::math::policies::policy<
     boost::math::policies::domain_error<boost::math::policies::ignore_error>,

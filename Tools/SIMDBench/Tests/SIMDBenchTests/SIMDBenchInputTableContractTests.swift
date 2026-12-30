@@ -56,7 +56,7 @@ struct SIMDBenchInputTableContractTests {
         hasMatch: (Int, SIMDRegime<Input>) -> Bool
     ) -> [(width: SIMDVectorWidth, regime: String)] {
         var misses: [(width: SIMDVectorWidth, regime: String)] = []
-        for predicate in contract.allFiniteRegimes {
+        for predicate in contract.divergentBenchRegimes {
             for width in SIMDVectorWidth.allCases where !hasMatch(width.laneCount, predicate) {
                 misses.append((width: width, regime: predicate.name))
             }
@@ -197,7 +197,7 @@ extension SIMDBenchInputTableContractTests {
         contract: SIMDColdPathContract<Input>,
         hasAdjacentPair: ((Input) -> Bool, (Input) -> Bool) -> Bool
     ) {
-        guard case let .finiteRegimes(cold, fast) = contract, !cold.isEmpty || !fast.isEmpty else { return }
+        guard case let .finiteRegimes(cold, fast, _) = contract, !cold.isEmpty || !fast.isEmpty else { return }
         var predicates: [(name: String, matches: (Input) -> Bool)] = fast.map { r in
             (r.name, { r.matches($0) })
         }

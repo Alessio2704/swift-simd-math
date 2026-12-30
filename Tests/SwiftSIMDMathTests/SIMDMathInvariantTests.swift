@@ -1,14 +1,13 @@
-import Foundation
 import SwiftSIMDMathTestSupport
 import Testing
 import _SIMDTesting
 
 @Suite("SIMDMath Global Mathematical & Algebraic Invariants")
 struct SIMDMathInvariantTests {
-    // MARK: - Unary Monotonicity & Exact Odd/Even Parity
+    // MARK: - Unary Codomain, Monotonicity, Parity, Inverse, Complement & Euler Reflection
 
     @Test(
-        "Unary codomain, monotonicity across regime boundaries, and exact odd/even parity",
+        "Unary codomain, monotonicity, parity, inverse round-trips, complements, and reflection",
         arguments: SIMDUnaryOperation.allCases
     )
     func verifyUnaryInvariants(op: SIMDUnaryOperation) {
@@ -34,13 +33,26 @@ struct SIMDMathInvariantTests {
         if let parity = inv.parity {
             Self.verifyUnaryParity(op, inputs: samples, parity: parity)
         }
+
+        if let invSpec = inv.inverseOf {
+            Self.verifyUnaryInverseRoundTrip(op, invSpec: invSpec, samples: samples)
+        }
+
+        if let comp = inv.complement {
+            Self.verifyUnaryComplement(op, complement: comp, samples: samples)
+        }
+
+        if inv.satisfiesEulerReflection {
+            Self.verifyEulerReflection(op, samples: samples)
+        }
     }
 
-    // MARK: - Binary Codomain, Bit-Identical Commutativity & Exact Algebraic Identities
+    // MARK: - Binary Codomain, Commutativity, Complement, Inverse & Algebraic Identities
 
     @Test(
-        "Binary codomain, bit-identical commutativity, and exact algebraic identities",
-        arguments: SIMDBinaryOperation.allCases)
+        "Binary codomain, commutativity, complements, inverse round-trips, and algebraic identities",
+        arguments: SIMDBinaryOperation.allCases
+    )
     func verifyBinaryInvariants(op: SIMDBinaryOperation) {
         let inv = op.invariantSpec
         let pairs = SIMDInvariantSampleFactory.binaryPairs(
@@ -63,15 +75,26 @@ struct SIMDMathInvariantTests {
             }
         }
 
+        if let comp = inv.complement {
+            Self.verifyBinaryComplement(op, complement: comp, pairs: pairs)
+        }
+
+        if let forward = inv.inverseOf {
+            Self.verifyBinaryInverseRoundTrip(op, forward: forward, pairs: pairs)
+        }
+
         let algebraic = inv.algebraicChecks()
         if !algebraic.isEmpty {
             Self.verifyBinaryIdentitiesAllWidths(op, checks: algebraic)
         }
     }
 
-    // MARK: - Ternary Codomain, Bounds, Idempotence & Algebraic Identities
+    // MARK: - Ternary Codomain, Bounds, Idempotence, Symmetry, Inverse & Algebraic Identities
 
-    @Test("Ternary codomain, bounds, idempotence, and algebraic identities", arguments: SIMDTernaryOperation.allCases)
+    @Test(
+        "Ternary codomain, bounds, idempotence, symmetry, inverse round-trips, and algebraic identities",
+        arguments: SIMDTernaryOperation.allCases
+    )
     func verifyTernaryInvariants(op: SIMDTernaryOperation) {
         let inv = op.invariantSpec
         let triplets = SIMDInvariantSampleFactory.ternaryTriplets(
@@ -95,6 +118,18 @@ struct SIMDMathInvariantTests {
                     }
                 }
             }
+        }
+
+        if inv.hasSymmetricComplement {
+            Self.verifyTernarySymmetricComplement(op, triplets: triplets)
+        }
+
+        if inv.hasSymmetricMidpoint {
+            Self.verifyTernarySymmetricMidpoint(op)
+        }
+
+        if let forward = inv.inverseOf {
+            Self.verifyTernaryInverseRoundTrip(op, forward: forward, triplets: triplets)
         }
 
         let algebraic = inv.algebraicChecks()
@@ -121,11 +156,9 @@ struct SIMDMathInvariantTests {
                     around: anchor, denseRadius: 32, includePrimeStrides: true
                 ).filter { op.spec.domain.contains($0) })
         }
-        let (sinOp, cosOp): (SIMDUnaryOperation, SIMDUnaryOperation) =
-            switch op {
-            case .sincos: (.sin, .cos)
-            case .sincospi: (.sinpi, .cospi)
-            }
+        let inv = op.invariantSpec
+        let sinOp = inv.firstComponent
+        let cosOp = inv.secondComponent
 
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 4) {
@@ -140,10 +173,18 @@ struct SIMDMathInvariantTests {
                     op.spec.codomain.second.contains(second[lane]),
                     "\(op).second codomain violated: \(second[lane])"
                 )
-                let norm2 = first[lane] * first[lane] + second[lane] * second[lane]
-                #expect(SIMDIEEE754.ulpDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
-                #expect(negFirst[lane] == -first[lane], "\(op) first odd parity failed at x=\(v[lane])")
-                #expect(negSecond[lane] == second[lane], "\(op) second even parity failed at x=\(v[lane])")
+                if inv.pythagoreanSumIsOne {
+                    let norm2 = first[lane] * first[lane] + second[lane] * second[lane]
+                    #expect(SIMDIEEE754.ulpDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
+                }
+                if let firstParity = inv.firstParity {
+                    let expected = firstParity == .odd ? -first[lane] : first[lane]
+                    #expect(negFirst[lane] == expected, "\(op) first \(firstParity) parity failed at x=\(v[lane])")
+                }
+                if let secondParity = inv.secondParity {
+                    let expected = secondParity == .odd ? -second[lane] : second[lane]
+                    #expect(negSecond[lane] == expected, "\(op) second \(secondParity) parity failed at x=\(v[lane])")
+                }
                 #expect(
                     ExpectedIEEE754Result.fromOracle(sinOut[lane], maxULP: 2).matches(first[lane]),
                     "\(op).first != \(sinOp) at x=\(v[lane])")
@@ -183,28 +224,336 @@ struct SIMDMathInvariantTests {
             }
         }
     }
+}
 
-    @Test("Gamma Euler reflection formula and extreme asymptotic branches")
-    func verifyGammaReflectionAndAsymptotics() {
-        for x in [-9.0000027556, -12.25, -0.25] {
-            let lhs = SIMDUnaryOperation.lgamma.evaluate(x) + SIMDUnaryOperation.lgamma.evaluate(1.0 - x)
-            let sinMag = Swift.abs(SIMDUnaryOperation.sinpi.evaluate(x))
-            let rhs = Foundation.log(Double.pi / sinMag)
-            #expect(lhs.isFinite && rhs.isFinite)
-            #expect(Swift.abs(lhs - rhs) <= 1.0e-12 * Swift.max(1.0, Swift.abs(rhs)))
+// MARK: - ULP Bracketing & Generic Inverse / Complement / Reflection Helpers
+
+extension SIMDMathInvariantTests {
+    private static func stepULP(_ x: Double, by steps: Int) -> Double {
+        guard x.isFinite else { return x }
+        var value = x
+        if steps > 0 {
+            for _ in 0..<steps {
+                if !value.isFinite { return value }
+                value = value.nextUp
+            }
+        } else if steps < 0 {
+            for _ in 0..<(-steps) {
+                if !value.isFinite { return value }
+                value = value.nextDown
+            }
         }
-        let subNeg = SIMDUnaryOperation.tgamma.evaluate(-172.5)
-        #expect(subNeg.isFinite && subNeg < 0.0 && subNeg.isSubnormal)
+        return value
+    }
 
-        let hugeX = 1.0e200
-        let hugeLg = SIMDUnaryOperation.lgamma.evaluate(hugeX)
-        let asymp = hugeX * (Foundation.log(hugeX) - 1.0)
-        #expect(hugeLg.isFinite && hugeLg > 0.0)
-        #expect(Swift.abs(hugeLg - asymp) <= 1.0e-12 * Swift.abs(asymp))
+    private static func verifyBracketedRoundTrip(
+        u: Double,
+        yLo: Double,
+        yHi: Double,
+        forwardMaxULP: UInt64,
+        context: String
+    ) {
+        let rawLo = Swift.min(yLo, yHi)
+        let rawHi = Swift.max(yLo, yHi)
+        let pad = Int(forwardMaxULP) + 4
+        let loBound = rawLo.isFinite ? Self.stepULP(rawLo, by: -pad) : rawLo
+        let hiBound = rawHi.isFinite ? Self.stepULP(rawHi, by: pad) : rawHi
+        #expect(loBound <= u && u <= hiBound, "\(context): \(u) outside [\(loBound), \(hiBound)]")
+    }
+
+    private static func strideSelect<T>(_ items: [T], maxCount: Int) -> [T] {
+        guard items.count > maxCount, maxCount > 0 else { return items }
+        let strideStep = Swift.max(1, items.count / maxCount)
+        return stride(from: 0, to: items.count, by: strideStep).prefix(maxCount).map { items[$0] }
+    }
+
+    private static func verifyUnaryInverseRoundTrip(
+        _ op: SIMDUnaryOperation,
+        invSpec: UnaryInverseSpec,
+        samples: [Double]
+    ) {
+        var valid = Self.strideSelect(samples.filter { op.spec.domain.contains($0) }, maxCount: 256)
+        valid.append(contentsOf: op.spec.criticalAnchors.filter { op.spec.domain.contains($0) })
+        guard !valid.isEmpty else { return }
+
+        let k = Int(Swift.max(op.spec.maxULP, 4))
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: valid.count, by: lanes) {
+                let uBatch = (0..<lanes).map { valid[(base + $0) % valid.count] }
+                let xBatch = op.evaluateLanes(at: width, inputs: uBatch)
+                var xLoBatch = [Double]()
+                var xHiBatch = [Double]()
+                var poleLo = [Bool]()
+                var poleHi = [Bool]()
+                xLoBatch.reserveCapacity(lanes)
+                xHiBatch.reserveCapacity(lanes)
+                poleLo.reserveCapacity(lanes)
+                poleHi.reserveCapacity(lanes)
+                for x in xBatch {
+                    var lo = Self.stepULP(x, by: -k)
+                    var hi = Self.stepULP(x, by: k)
+                    var isPoleLo = false
+                    var isPoleHi = false
+                    if let bounds = invSpec.branchBounds {
+                        if invSpec.openPoleBounds {
+                            if lo <= bounds.lowerBound {
+                                lo = 0.0
+                                isPoleLo = true
+                            }
+                            if hi >= bounds.upperBound {
+                                hi = 0.0
+                                isPoleHi = true
+                            }
+                        } else {
+                            lo = Swift.max(bounds.lowerBound, lo)
+                            hi = Swift.min(bounds.upperBound, hi)
+                        }
+                    }
+                    xLoBatch.append(lo)
+                    xHiBatch.append(hi)
+                    poleLo.append(isPoleLo)
+                    poleHi.append(isPoleHi)
+                }
+                let yLoBatch = invSpec.forward.evaluateLanes(at: width, inputs: xLoBatch)
+                let yHiBatch = invSpec.forward.evaluateLanes(at: width, inputs: xHiBatch)
+                for lane in 0..<lanes where xBatch[lane].isFinite {
+                    Self.verifyBracketedRoundTrip(
+                        u: uBatch[lane],
+                        yLo: poleLo[lane] ? -.infinity : yLoBatch[lane],
+                        yHi: poleHi[lane] ? .infinity : yHiBatch[lane],
+                        forwardMaxULP: invSpec.forward.spec.maxULP,
+                        context: "\(invSpec.forward)(\(op)(\(uBatch[lane]))) [\(width.swiftTypeName)]"
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyUnaryComplement(
+        _ op: SIMDUnaryOperation,
+        complement: SIMDUnaryOperation,
+        samples: [Double]
+    ) {
+        let valid = Self.strideSelect(
+            samples.filter { op.spec.domain.contains($0) && complement.spec.domain.contains($0) },
+            maxCount: 256
+        )
+        guard !valid.isEmpty else { return }
+        let tol = op.spec.maxULP + complement.spec.maxULP + 4
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: valid.count, by: lanes) {
+                let batch = (0..<lanes).map { valid[(base + $0) % valid.count] }
+                let a = op.evaluateLanes(at: width, inputs: batch)
+                let b = complement.evaluateLanes(at: width, inputs: batch)
+                for lane in 0..<lanes {
+                    let sum = a[lane] + b[lane]
+                    #expect(
+                        SIMDIEEE754.ulpDistance(sum, 1.0) <= tol,
+                        "\(op)+\(complement) at x=\(batch[lane]) [\(width.swiftTypeName)] = \(sum)"
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyEulerReflection(_ op: SIMDUnaryOperation, samples: [Double]) {
+        let valid = samples.filter { x in
+            x < 0.0 && x > -1.0e12 && Swift.abs(x - x.rounded()) > 1.0e-6
+        }
+        guard !valid.isEmpty else { return }
+        for x in valid {
+            let lgX = op.evaluate(x)
+            let lg1mX = op.evaluate(1.0 - x)
+            let lhs = lgX + lg1mX
+            let sinMag = Swift.abs(SIMDUnaryOperation.sinpi.evaluate(x))
+            guard sinMag > 0.0 else { continue }
+            let rhs = SIMDUnaryOperation.log.evaluate(Double.pi / sinMag)
+            guard lhs.isFinite, rhs.isFinite else { continue }
+            let scale = Swift.max(1.0, Swift.max(Swift.abs(lgX), Swift.max(Swift.abs(lg1mX), Swift.abs(rhs))))
+            #expect(
+                Swift.abs(lhs - rhs) <= 1.0e-12 * scale,
+                "\(op) Euler reflection failed at x=\(x): \(lhs) vs \(rhs)"
+            )
+        }
+    }
+
+    private static func verifyBinaryComplement(
+        _ op: SIMDBinaryOperation,
+        complement: SIMDBinaryOperation,
+        pairs: [BinaryInput]
+    ) {
+        let valid = Self.strideSelect(pairs, maxCount: 256)
+        guard !valid.isEmpty else { return }
+        let tol = (op.spec.maxULP + complement.spec.maxULP) * 2 + 4
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: valid.count, by: lanes) {
+                let batch = (0..<lanes).map { valid[(base + $0) % valid.count] }
+                let a = op.evaluateLanes(at: width, inputs: batch)
+                let b = complement.evaluateLanes(at: width, inputs: batch)
+                for lane in 0..<lanes {
+                    let sum = a[lane] + b[lane]
+                    #expect(
+                        SIMDIEEE754.ulpDistance(sum, 1.0) <= tol,
+                        "\(op)+\(complement) at \(batch[lane]) [\(width.swiftTypeName)] = \(sum)"
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyBinaryInverseRoundTrip(
+        _ op: SIMDBinaryOperation,
+        forward: SIMDBinaryOperation,
+        pairs: [BinaryInput]
+    ) {
+        let valid = Self.strideSelect(
+            pairs.filter { $0.a > 0.0 && $0.a < 1.0 && $0.b > 0.0 && $0.b.isFinite },
+            maxCount: 256
+        )
+        guard !valid.isEmpty else { return }
+        let k = Int(Swift.max(op.spec.maxULP, 4))
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: valid.count, by: lanes) {
+                let batch = (0..<lanes).map { valid[(base + $0) % valid.count] }
+                let xBatch = op.evaluateLanes(at: width, inputs: batch)
+                let loBatch = (0..<lanes).map { lane in
+                    BinaryInput(a: Swift.max(0.0, Self.stepULP(xBatch[lane], by: -k)), b: batch[lane].b)
+                }
+                let hiBatch = (0..<lanes).map { lane in
+                    BinaryInput(a: Self.stepULP(xBatch[lane], by: k), b: batch[lane].b)
+                }
+                let yLoBatch = forward.evaluateLanes(at: width, inputs: loBatch)
+                let yHiBatch = forward.evaluateLanes(at: width, inputs: hiBatch)
+                for lane in 0..<lanes where xBatch[lane].isFinite {
+                    Self.verifyBracketedRoundTrip(
+                        u: batch[lane].a,
+                        yLo: yLoBatch[lane],
+                        yHi: yHiBatch[lane],
+                        forwardMaxULP: forward.spec.maxULP,
+                        context: "\(forward)(\(op)(\(batch[lane]))) [\(width.swiftTypeName)]"
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyTernarySymmetricComplement(_ op: SIMDTernaryOperation, triplets: [TernaryInput]) {
+        let valid = Self.strideSelect(
+            triplets.compactMap { t -> (TernaryInput, TernaryInput)? in
+                guard
+                    t.x > 0.0, t.x < 1.0, t.lower > 0.0, t.upper > 0.0,
+                    t.lower.isFinite, t.upper.isFinite
+                else { return nil }
+                let y = 1.0 - t.x
+                let xExact = 1.0 - y
+                guard y > 0.0, y < 1.0, xExact > 0.0, xExact < 1.0 else { return nil }
+                return (
+                    TernaryInput(x: xExact, lower: t.lower, upper: t.upper),
+                    TernaryInput(x: y, lower: t.upper, upper: t.lower)
+                )
+            },
+            maxCount: 256
+        )
+        guard !valid.isEmpty else { return }
+        let tol = op.spec.maxULP * 4 + 8
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: valid.count, by: lanes) {
+                let lhsBatch = (0..<lanes).map { valid[(base + $0) % valid.count].0 }
+                let rhsBatch = (0..<lanes).map { valid[(base + $0) % valid.count].1 }
+                let lhs = op.evaluateLanes(at: width, inputs: lhsBatch)
+                let rhs = op.evaluateLanes(at: width, inputs: rhsBatch)
+                for lane in 0..<lanes {
+                    let sum = lhs[lane] + rhs[lane]
+                    #expect(
+                        SIMDIEEE754.ulpDistance(sum, 1.0) <= tol,
+                        "\(op) symmetry at \(lhsBatch[lane]) [\(width.swiftTypeName)] = \(sum)"
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyTernarySymmetricMidpoint(_ op: SIMDTernaryOperation) {
+        let shapes = op.spec.domains.1.sampleAudit(
+            count: 256,
+            seed: 0xC300_5555,
+            focusRange: op.spec.allCutoffs.1.derivedFocusRange,
+            anchors: op.spec.criticalAnchors.map(\.1)
+        ).filter { $0 > 0.0 && $0.isFinite }
+        guard !shapes.isEmpty else { return }
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: shapes.count, by: lanes) {
+                let batch = (0..<lanes).map { lane in
+                    let s = shapes[(base + lane) % shapes.count]
+                    return TernaryInput(x: 0.5, lower: s, upper: s)
+                }
+                let out = op.evaluateLanes(at: width, inputs: batch)
+                for lane in 0..<lanes {
+                    #expect(
+                        out[lane] == 0.5,
+                        "\(op) midpoint at a=\(batch[lane].lower) [\(width.swiftTypeName)] = \(out[lane])"
+                    )
+                }
+            }
+        }
+    }
+
+    private static func verifyTernaryInverseRoundTrip(
+        _ op: SIMDTernaryOperation,
+        forward: SIMDTernaryOperation,
+        triplets: [TernaryInput]
+    ) {
+        let valid = Self.strideSelect(
+            triplets.filter { t in
+                t.x > 0.0 && t.x < 1.0 && t.lower > 0.0 && t.upper > 0.0
+                    && t.lower.isFinite && t.upper.isFinite
+            },
+            maxCount: 256
+        )
+        guard !valid.isEmpty else { return }
+        let k = Int(Swift.max(op.spec.maxULP, 4))
+        for width in SIMDEvaluationWidth.allCases {
+            let lanes = width.laneCount
+            for base in stride(from: 0, to: valid.count, by: lanes) {
+                let batch = (0..<lanes).map { valid[(base + $0) % valid.count] }
+                let rBatch = op.evaluateLanes(at: width, inputs: batch)
+                let loBatch = (0..<lanes).map { lane in
+                    TernaryInput(
+                        x: Swift.max(0.0, Self.stepULP(rBatch[lane], by: -k)),
+                        lower: batch[lane].lower,
+                        upper: batch[lane].upper
+                    )
+                }
+                let hiBatch = (0..<lanes).map { lane in
+                    TernaryInput(
+                        x: Swift.min(1.0, Self.stepULP(rBatch[lane], by: k)),
+                        lower: batch[lane].lower,
+                        upper: batch[lane].upper
+                    )
+                }
+                let yLoBatch = forward.evaluateLanes(at: width, inputs: loBatch)
+                let yHiBatch = forward.evaluateLanes(at: width, inputs: hiBatch)
+                for lane in 0..<lanes where rBatch[lane].isFinite {
+                    Self.verifyBracketedRoundTrip(
+                        u: batch[lane].x,
+                        yLo: yLoBatch[lane],
+                        yHi: yHiBatch[lane],
+                        forwardMaxULP: forward.spec.maxULP,
+                        context: "\(forward)(\(op)(\(batch[lane]))) [\(width.swiftTypeName)]"
+                    )
+                }
+            }
+        }
     }
 }
 
-// MARK: - Codomain, Monotonicity & Parity Verification Helpers
+// MARK: - Codomain, Monotonicity, Parity & Algebraic Identity Helpers
 
 extension SIMDMathInvariantTests {
     private static func verifyUnaryCodomain(
@@ -303,233 +652,6 @@ extension SIMDMathInvariantTests {
                 } else if parity == .even {
                     #expect(neg[lane] == pos[lane], "\(op) even parity failed at x=\(v[lane])")
                 }
-            }
-        }
-    }
-}
-
-@Suite("SIMDMath Special-Function Cross Identities")
-struct SIMDMathSpecialIdentityTests {
-    @Test("erfinv satisfies round-trip and mixed-lane boundary parity across all widths")
-    func verifyErfInvIdentitiesAndMixedLanes() {
-        let erfPoints: [Double] = [-0.99, -0.875, -0.75, -0.5, -0.1, 0.0, 0.1, 0.5, 0.75, 0.875, 0.99]
-        for width in SIMDEvaluationWidth.allCases {
-            let lanes = width.laneCount
-            for base in stride(from: 0, to: erfPoints.count, by: lanes) {
-                let batch = (0..<lanes).map { lane in erfPoints[(lane + base) % erfPoints.count] }
-                let rt = SIMDUnaryOperation.erf.evaluateLanes(
-                    at: width, inputs: SIMDUnaryOperation.erfinv.evaluateLanes(at: width, inputs: batch))
-                for lane in 0..<lanes {
-                    #expect(
-                        abs(rt[lane] - batch[lane]) <= 1.0e-14,
-                        "\(width.swiftTypeName) erf(erfinv(\(batch[lane])))=\(rt[lane])")
-                }
-            }
-        }
-
-        let mixedPairs: [SIMD2<Double>] = [
-            SIMD2(0.25, 1.0),
-            SIMD2(0.75, -1.0),
-            SIMD2(0.75, 2.0),
-            SIMD2(0.75, 0.95),
-            SIMD2(0.25, 0.95),
-            SIMD2(-0.95, 0.75)
-        ]
-        for pair in mixedPairs {
-            let got = SIMDUnaryOperation.erfinv.evaluate(pair)
-            for lane in 0..<2 {
-                let expected = SIMDUnaryOperation.erfinv.evaluate(pair[lane])
-                if expected.isNaN {
-                    #expect(got[lane].isNaN)
-                } else {
-                    #expect(got[lane].bitPattern == expected.bitPattern)
-                }
-            }
-        }
-    }
-
-    @Test("Special functions satisfy erfcinv, incomplete gamma, and incomplete beta identities across all widths")
-    func verifySpecialFunctionIdentities() {
-        for width in SIMDEvaluationWidth.allCases {
-            Self.verifyErfcInvIdentities(at: width)
-            Self.verifyGammaIdentities(at: width)
-            Self.verifyBetaIdentities(at: width)
-        }
-    }
-
-    private static func verifyErfcInvIdentities(at width: SIMDEvaluationWidth) {
-        let lanes = width.laneCount
-        let erfcPoints: [Double] = [1.0e-100, 1.0e-6, 0.25, 0.5, 1.0, 1.5, 1.999]
-        for base in stride(from: 0, to: erfcPoints.count, by: lanes) {
-            let batch = (0..<lanes).map { lane in erfcPoints[(lane + base) % erfcPoints.count] }
-            let inv = SIMDUnaryOperation.erfcinv.evaluateLanes(at: width, inputs: batch)
-            let rt = SIMDUnaryOperation.erfc.evaluateLanes(at: width, inputs: inv)
-            for lane in 0..<lanes {
-                let rel = abs(rt[lane] - batch[lane]) / max(batch[lane], 1.0e-300)
-                #expect(rel <= 1.0e-12, "\(width.swiftTypeName) erfc(erfcinv(\(batch[lane])))=\(rt[lane])")
-            }
-        }
-
-        let mixedPairs: [SIMD2<Double>] = [
-            SIMD2(0.25, 1.0),
-            SIMD2(0.75, 0.0),
-            SIMD2(0.75, 2.0),
-            SIMD2(0.75, 0.05),
-            SIMD2(0.25, 1.0e-310)
-        ]
-        for pair in mixedPairs {
-            let got = SIMDUnaryOperation.erfcinv.evaluate(pair)
-            for lane in 0..<2 {
-                let expected = SIMDUnaryOperation.erfcinv.evaluate(pair[lane])
-                if expected.isNaN {
-                    #expect(got[lane].isNaN)
-                } else {
-                    #expect(got[lane].bitPattern == expected.bitPattern)
-                }
-            }
-        }
-    }
-
-    private static func verifyGammaIdentities(at width: SIMDEvaluationWidth) {
-        let lanes = width.laneCount
-        let gammaPairs: [(x: Double, a: Double)] = [
-            (0.5, 0.5), (1.0, 1.0), (2.5, 3.0), (8.0, 5.0), (20.0, 15.0), (120.0, 100.0)
-        ]
-        for base in stride(from: 0, to: gammaPairs.count, by: lanes) {
-            let batch = (0..<lanes).map { lane in
-                let item = gammaPairs[(lane + base) % gammaPairs.count]
-                return BinaryInput(a: item.x, b: item.a)
-            }
-            let pVals = SIMDBinaryOperation.regularizedLowerGamma.evaluateLanes(at: width, inputs: batch)
-            let qVals = SIMDBinaryOperation.regularizedUpperGamma.evaluateLanes(at: width, inputs: batch)
-            for lane in 0..<lanes {
-                #expect(
-                    abs(pVals[lane] + qVals[lane] - 1.0) <= 1.0e-12,
-                    "\(width.swiftTypeName) P+Q=\(pVals[lane] + qVals[lane]) for \(batch[lane])")
-            }
-        }
-
-        let probShapes: [(p: Double, a: Double)] = [
-            (0.01, 0.5), (0.2, 1.0), (0.5, 2.5), (0.8, 10.0), (0.95, 50.0)
-        ]
-        for base in stride(from: 0, to: probShapes.count, by: lanes) {
-            let batch = (0..<lanes).map { lane in
-                let item = probShapes[(lane + base) % probShapes.count]
-                return BinaryInput(a: item.p, b: item.a)
-            }
-            let xLower = SIMDBinaryOperation.regularizedLowerGammaInv.evaluateLanes(at: width, inputs: batch)
-            let pBack = SIMDBinaryOperation.regularizedLowerGamma.evaluateLanes(
-                at: width, inputs: (0..<lanes).map { lane in BinaryInput(a: xLower[lane], b: batch[lane].b) })
-            let xUpper = SIMDBinaryOperation.regularizedUpperGammaInv.evaluateLanes(at: width, inputs: batch)
-            let qBack = SIMDBinaryOperation.regularizedUpperGamma.evaluateLanes(
-                at: width, inputs: (0..<lanes).map { lane in BinaryInput(a: xUpper[lane], b: batch[lane].b) })
-            for lane in 0..<lanes {
-                #expect(
-                    abs(pBack[lane] - batch[lane].a) <= 1.0e-11,
-                    "\(width.swiftTypeName) P(Pinv(\(batch[lane])))=\(pBack[lane])")
-                #expect(
-                    abs(qBack[lane] - batch[lane].a) <= 1.0e-11,
-                    "\(width.swiftTypeName) Q(Qinv(\(batch[lane])))=\(qBack[lane])")
-            }
-        }
-    }
-
-    private static func verifyBetaIdentities(at width: SIMDEvaluationWidth) {
-        let lanes = width.laneCount
-        let lbetaPairs: [(a: Double, b: Double)] = [
-            (0.25, 173.0), (10.0, 40.0), (20.0, 20.0), (10.0, 40.0),
-            (0.5, 25.0), (1.0, 1.0), (0.5, 3.38175), (9.0, 30.0)
-        ]
-        for base in stride(from: 0, to: lbetaPairs.count, by: lanes) {
-            let lhsBatch = (0..<lanes).map { lane in
-                let pair = lbetaPairs[(lane + base) % lbetaPairs.count]
-                return BinaryInput(a: pair.a, b: pair.b)
-            }
-            let rhsBatch = (0..<lanes).map { lane in
-                let pair = lbetaPairs[(lane + base) % lbetaPairs.count]
-                return BinaryInput(a: pair.b, b: pair.a)
-            }
-            let lhs = SIMDBinaryOperation.lbeta.evaluateLanes(at: width, inputs: lhsBatch)
-            let rhs = SIMDBinaryOperation.lbeta.evaluateLanes(at: width, inputs: rhsBatch)
-            for lane in 0..<lanes {
-                #expect(
-                    lhs[lane] == rhs[lane],
-                    "\(width.swiftTypeName) lbeta symmetry failed for \(lhsBatch[lane]): \(lhs[lane]) vs \(rhs[lane])"
-                )
-            }
-        }
-        let betaTriplets: [(x: Double, a: Double, b: Double)] = [
-            (0.2, 0.5, 0.5), (0.3, 2.0, 5.0), (0.5, 1.0, 1.0), (0.7, 4.0, 2.0), (0.85, 15.0, 10.0),
-            (0.502, 12_000.0, 12_000.0), (0.15, 200.0, 2000.0), (0.48, 2000.0, 2000.0), (0.15, 10_000.0, 40_000.0)
-        ]
-        for base in stride(from: 0, to: betaTriplets.count, by: lanes) {
-            let lhsBatch = (0..<lanes).map { lane in
-                let triplet = betaTriplets[(lane + base) % betaTriplets.count]
-                return TernaryInput(x: triplet.x, lower: triplet.a, upper: triplet.b)
-            }
-            let rhsBatch = (0..<lanes).map { lane in
-                let triplet = betaTriplets[(lane + base) % betaTriplets.count]
-                return TernaryInput(x: 1.0 - triplet.x, lower: triplet.b, upper: triplet.a)
-            }
-            let lhs = SIMDTernaryOperation.regularizedIncompleteBeta.evaluateLanes(at: width, inputs: lhsBatch)
-            let rhs = SIMDTernaryOperation.regularizedIncompleteBeta.evaluateLanes(at: width, inputs: rhsBatch)
-            for lane in 0..<lanes {
-                #expect(
-                    abs(lhs[lane] + rhs[lane] - 1.0) <= 1.0e-11,
-                    "\(width.swiftTypeName) I_x(a,b)+I_{1-x}(b,a)=\(lhs[lane] + rhs[lane])")
-            }
-        }
-
-        Self.verifyBetaInvIdentities(at: width)
-    }
-}
-
-extension SIMDMathSpecialIdentityTests {
-    private static func verifyBetaInvIdentities(at width: SIMDEvaluationWidth) {
-        let lanes = width.laneCount
-        let betaInvTriplets: [(p: Double, a: Double, b: Double)] = [
-            (0.05, 0.5, 0.5),
-            (0.25, 2.0, 5.0),
-            (0.5, 1.0, 1.0),
-            (0.75, 4.0, 2.0),
-            (0.95, 15.0, 10.0),
-            (0.1, 0.02, 0.02),
-            (0.2792023008358224, 0.002200272980787638, 0.0009312798697586477),
-            (0.35, 0.02, 0.01),
-            (0.5, 0.02, 0.5),
-            (0.8, 0.02, 0.5),
-            (0.05, 0.5, 0.02),
-            (1.0e-96, 0.1, 1.0e-94)
-        ]
-        for base in stride(from: 0, to: betaInvTriplets.count, by: lanes) {
-            let batch = (0..<lanes).map { lane in
-                let triplet = betaInvTriplets[(lane + base) % betaInvTriplets.count]
-                return TernaryInput(x: triplet.p, lower: triplet.a, upper: triplet.b)
-            }
-            let xVals = SIMDTernaryOperation.regularizedIncompleteBetaInv.evaluateLanes(at: width, inputs: batch)
-            let pBack = SIMDTernaryOperation.regularizedIncompleteBeta.evaluateLanes(
-                at: width,
-                inputs: (0..<lanes).map { lane in
-                    TernaryInput(x: xVals[lane], lower: batch[lane].lower, upper: batch[lane].upper)
-                })
-            for lane in 0..<lanes {
-                #expect(
-                    abs(pBack[lane] - batch[lane].x) <= 1.0e-11 * max(batch[lane].x, 1.0e-300),
-                    "\(width.swiftTypeName) I(Iinv(\(batch[lane])))=\(pBack[lane])")
-            }
-        }
-
-        let symShapes: [Double] = [
-            Double.leastNonzeroMagnitude, 8.0e-323, 1.0e-308, 0.01, 2.5
-        ]
-        for base in stride(from: 0, to: symShapes.count, by: lanes) {
-            let batch = (0..<lanes).map { lane in
-                let s = symShapes[(lane + base) % symShapes.count]
-                return TernaryInput(x: 0.5, lower: s, upper: s)
-            }
-            let out = SIMDTernaryOperation.regularizedIncompleteBetaInv.evaluateLanes(at: width, inputs: batch)
-            for lane in 0..<lanes {
-                #expect(out[lane] == 0.5, "\(width.swiftTypeName) I_{0.5}^-1(\(batch[lane].lower)) = \(out[lane])")
             }
         }
     }

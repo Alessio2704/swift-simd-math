@@ -61,6 +61,42 @@ struct SIMDMathArchitectureGuardTests {
         }
     }
 
+    @Test("SIMDMathInvariantTests remains strictly spec-driven with no ad-hoc suites or magic float tables")
+    func verifyInvariantTestsRemainSpecDriven() throws {
+        let root = Self.repositoryRoot()
+        let fileURL = root.appendingPathComponent("Tests/SwiftSIMDMathTests/SIMDMathInvariantTests.swift")
+        let stripped = try SIMDMathCatalogCoverageTests.stripComments(
+            from: String(contentsOf: fileURL, encoding: .utf8))
+        let nsText = stripped as NSString
+        let fullRange = NSRange(location: 0, length: nsText.length)
+
+        let suiteRegex = try NSRegularExpression(pattern: #"@Suite\s*\("#)
+        #expect(
+            suiteRegex.numberOfMatches(in: stripped, range: fullRange) == 1,
+            "SIMDMathInvariantTests.swift must contain exactly one @Suite (no ad-hoc suites)"
+        )
+
+        let testAttrRegex = try NSRegularExpression(pattern: #"@Test\s*\("#)
+        for match in testAttrRegex.matches(in: stripped, range: fullRange) {
+            let start = match.range.location
+            let tail = nsText.substring(from: start)
+            let parenEnd = tail.firstIndex(of: ")") ?? tail.endIndex
+            let header = String(tail[..<parenEnd])
+            #expect(
+                header.contains("arguments:"),
+                "Every @Test in SIMDMathInvariantTests.swift must be parameterized with arguments:"
+            )
+        }
+
+        let magicFloatArrayRegex = try NSRegularExpression(
+            pattern: #":\s*\[(?:Double|\([^)]*Double[^)]*\))\]\s*=\s*\[\s*[^\]\s]"#
+        )
+        #expect(
+            magicFloatArrayRegex.firstMatch(in: stripped, range: fullRange) == nil,
+            "SIMDMathInvariantTests.swift must not embed hardcoded Double array literals"
+        )
+    }
+
     @Test("All inline Error-Free Transformations in Sources/SwiftSIMDMath use shared EFT helpers")
     func verifyNoInlineErrorFreeTransformationsOutsideCore() throws {
         let root = Self.repositoryRoot()
@@ -223,10 +259,8 @@ struct SIMDMathCatalogCoverageTests {
             case .unary:
                 for op in SIMDUnaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract,
-                        branchedOpsInSource: discovery.branchedOps,
-                        coldHelperOpsInSource: discovery.coldHelperOps
-                    )
+                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                    ) { op.spec.domain.sampleFullDomain(rng: &$0) }
                     let anchorBits = Set(op.spec.criticalAnchors.map(\.bitPattern))
                     for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
                         #expect(
@@ -239,10 +273,10 @@ struct SIMDMathCatalogCoverageTests {
             case .binary:
                 for op in SIMDBinaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract,
-                        branchedOpsInSource: discovery.branchedOps,
-                        coldHelperOpsInSource: discovery.coldHelperOps
-                    )
+                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                    ) { rng in
+                        (op.spec.domains.0.sampleFullDomain(rng: &rng), op.spec.domains.1.sampleFullDomain(rng: &rng))
+                    }
                     let aBits = Set(op.spec.criticalAnchors.map(\.0.bitPattern))
                     let bBits = Set(op.spec.criticalAnchors.map(\.1.bitPattern))
                     for probe in op.spec.allCutoffs.0.flatMap(\.probes) where op.spec.domains.0.contains(probe) {
@@ -262,10 +296,13 @@ struct SIMDMathCatalogCoverageTests {
             case .ternary:
                 for op in SIMDTernaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract,
-                        branchedOpsInSource: discovery.branchedOps,
-                        coldHelperOpsInSource: discovery.coldHelperOps
-                    )
+                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                    ) { rng in
+                        let v0 = op.spec.domains.0.sampleFullDomain(rng: &rng)
+                        let v1 = op.spec.domains.1.sampleFullDomain(rng: &rng)
+                        let v2 = op.spec.domains.2.sampleFullDomain(rng: &rng)
+                        return (v0, v1, v2)
+                    }
                     let v0Bits = Set(op.spec.criticalAnchors.map(\.0.bitPattern))
                     let v1Bits = Set(op.spec.criticalAnchors.map(\.1.bitPattern))
                     let v2Bits = Set(op.spec.criticalAnchors.map(\.2.bitPattern))
@@ -292,10 +329,8 @@ struct SIMDMathCatalogCoverageTests {
             case .dualUnary:
                 for op in SIMDDualUnaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract,
-                        branchedOpsInSource: discovery.branchedOps,
-                        coldHelperOpsInSource: discovery.coldHelperOps
-                    )
+                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                    ) { op.spec.domain.sampleFullDomain(rng: &$0) }
                     let anchorBits = Set(op.spec.criticalAnchors.map(\.bitPattern))
                     for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
                         #expect(
@@ -307,14 +342,16 @@ struct SIMDMathCatalogCoverageTests {
             }
         }
     }
+}
 
+extension SIMDMathCatalogCoverageTests {
     private static func verifyColdContract<Input>(
         name: String,
         contract: SIMDColdPathContract<Input>,
-        branchedOpsInSource: Set<String>,
-        coldHelperOpsInSource: Set<String>
+        discovery: (branchedOps: Set<String>, coldHelperOps: Set<String>, slowPathOps: Set<String>),
+        sampleFullDomain: (inout DeterministicSplitMix64) -> Input
     ) {
-        if branchedOpsInSource.contains(name) {
+        if discovery.branchedOps.contains(name) {
             #expect(
                 !contract.isBranchless,
                 "Operation '\(name)' contains a cold/regime branch in Sources/SwiftSIMDMath and cannot be .branchless"
@@ -328,10 +365,19 @@ struct SIMDMathCatalogCoverageTests {
         if case .finiteRegimes = contract {
             let regimes = contract.allFiniteRegimes
             #expect(!regimes.isEmpty, "Operation '\(name)' finiteRegimes must not be empty")
-            if coldHelperOpsInSource.contains(name) {
+            if !contract.cancellationRegimes.isEmpty {
                 #expect(
                     !contract.coldRegimes.isEmpty,
-                    "Operation '\(name)' defines a *Cold helper and must declare at least one cold regime"
+                    "Operation '\(name)' cannot declare cancellation regimes without at least one cold regime"
+                )
+                Self.verifyCancellationRegimesAreRare(
+                    name: name, contract: contract, sampleFullDomain: sampleFullDomain
+                )
+            }
+            if discovery.coldHelperOps.contains(name) || discovery.slowPathOps.contains(name) {
+                #expect(
+                    !contract.coldRegimes.isEmpty,
+                    "Operation '\(name)' defines a *Cold helper or _slowPath/@inline(never) path and must declare at least one cold regime"
                 )
             }
             for regime in regimes {
@@ -357,9 +403,62 @@ struct SIMDMathCatalogCoverageTests {
             }
         }
     }
-}
+    private static func verifyCancellationRegimesAreRare<Input>(
+        name: String,
+        contract: SIMDColdPathContract<Input>,
+        sampleFullDomain: (inout DeterministicSplitMix64) -> Input
+    ) {
+        guard case let .finiteRegimes(cold, fast, cancellation) = contract,
+            !cancellation.isEmpty, !cold.isEmpty
+        else { return }
+        let fullBudget = 500_000
+        let coldBudget = 250_000
+        let fastBudget = 250_000
+        let maxHitRate = 0.02
+        var seed: UInt64 = 0xCBF2_9CE4_8422_2325
+        for byte in "cancel-rarity:\(name)".utf8 {
+            seed ^= UInt64(byte)
+            seed &*= 0x0100_0000_01B3
+        }
+        var rng = DeterministicSplitMix64(seed: seed)
+        for regime in cancellation {
+            var fullHits = 0
+            for _ in 0..<fullBudget where regime.matches(sampleFullDomain(&rng)) {
+                fullHits += 1
+            }
+            var coldHits = 0
+            for idx in 0..<coldBudget where regime.matches(cold[idx % cold.count].sample(&rng)) {
+                coldHits += 1
+            }
+            var fastHits = 0
+            if fast.isEmpty {
+                for _ in 0..<fastBudget {
+                    var drawn = sampleFullDomain(&rng)
+                    for _ in 0..<16 where cold.contains(where: { $0.matches(drawn) }) {
+                        drawn = sampleFullDomain(&rng)
+                    }
+                    if regime.matches(drawn) { fastHits += 1 }
+                }
+            } else {
+                for idx in 0..<fastBudget where regime.matches(fast[idx % fast.count].sample(&rng)) {
+                    fastHits += 1
+                }
+            }
+            let fullRate = Double(fullHits) / Double(fullBudget)
+            let coldFastRate = Double(coldHits + fastHits) / Double(coldBudget + fastBudget)
+            let fullPct = String(format: "%.3f%%", fullRate * 100.0)
+            let coldFastPct = String(format: "%.3f%%", coldFastRate * 100.0)
+            #expect(
+                fullRate < maxHitRate,
+                "Operation '\(name)' cancellation regime '\(regime.name)' hit \(fullHits)/\(fullBudget) (\(fullPct)) of full domain (must be < 2%)"
+            )
+            #expect(
+                coldFastRate < maxHitRate,
+                "Operation '\(name)' cancellation regime '\(regime.name)' hit \(coldHits + fastHits)/\(coldBudget + fastBudget) (\(coldFastPct)) of cold+fast draws (cold: \(coldHits)/\(coldBudget), fast: \(fastHits)/\(fastBudget); must be < 2%)"
+            )
+        }
+    }
 
-extension SIMDMathCatalogCoverageTests {
     private static func verifyNoForgedThresholdsInSpecs(sourcesDir: URL) throws {
         let specsDir =
             sourcesDir
@@ -378,7 +477,7 @@ extension SIMDMathCatalogCoverageTests {
 
     private static func discoverBranchedOperations(
         in files: [URL]
-    ) throws -> (branchedOps: Set<String>, coldHelperOps: Set<String>) {
+    ) throws -> (branchedOps: Set<String>, coldHelperOps: Set<String>, slowPathOps: Set<String>) {
         let coldHelperRegex = try NSRegularExpression(pattern: #"static\s+func\s+([A-Za-z_][A-Za-z0-9_]*)Cold\s*\("#)
         let anyFuncRegex = try NSRegularExpression(
             pattern:
@@ -387,10 +486,13 @@ extension SIMDMathCatalogCoverageTests {
         let branchRegex = try NSRegularExpression(
             pattern: #"_slowPath|if\s+any\s*\(|if\s+!all\s*\(|if\s+all\s*\(|while\s+any\s*\("#
         )
+        let slowPathRegex = try NSRegularExpression(pattern: #"_slowPath"#)
+        let noInlinePrefixRegex = try NSRegularExpression(pattern: #"@inline\s*\(\s*never\s*\)"#)
         let callRegex = try NSRegularExpression(pattern: #"([A-Za-z_][A-Za-z0-9_]*)\s*\("#)
 
         var coldHelperOps: Set<String> = []
         var branchedOps: Set<String> = []
+        var slowPathOps: Set<String> = []
         var calleesByFunc: [String: Set<String>] = [:]
 
         for file in files {
@@ -409,10 +511,19 @@ extension SIMDMathCatalogCoverageTests {
                 guard let body = Self.extractBraceBody(in: nsText, startingAfter: match.range.upperBound) else {
                     continue
                 }
+                let prefixStart = max(0, match.range.location - 80)
+                let prefix = nsText.substring(
+                    with: NSRange(location: prefixStart, length: match.range.location - prefixStart))
                 let nsBody = body as NSString
                 let bodyRange = NSRange(location: 0, length: nsBody.length)
                 if branchRegex.firstMatch(in: body, range: bodyRange) != nil {
                     branchedOps.insert(funcName)
+                }
+                if slowPathRegex.firstMatch(in: body, range: bodyRange) != nil
+                    || noInlinePrefixRegex.firstMatch(
+                        in: prefix, range: NSRange(location: 0, length: (prefix as NSString).length)) != nil
+                {
+                    slowPathOps.insert(funcName)
                 }
                 var callees = calleesByFunc[funcName] ?? []
                 for callMatch in callRegex.matches(in: body, range: bodyRange) {
@@ -426,14 +537,18 @@ extension SIMDMathCatalogCoverageTests {
         var changed = true
         while changed {
             changed = false
-            for (funcName, callees) in calleesByFunc where !branchedOps.contains(funcName) {
-                if !callees.isDisjoint(with: branchedOps) {
+            for (funcName, callees) in calleesByFunc {
+                if !branchedOps.contains(funcName), !callees.isDisjoint(with: branchedOps) {
                     branchedOps.insert(funcName)
+                    changed = true
+                }
+                if !slowPathOps.contains(funcName), !callees.isDisjoint(with: slowPathOps) {
+                    slowPathOps.insert(funcName)
                     changed = true
                 }
             }
         }
-        return (branchedOps: branchedOps, coldHelperOps: coldHelperOps)
+        return (branchedOps: branchedOps, coldHelperOps: coldHelperOps, slowPathOps: slowPathOps)
     }
 
     private static func extractBraceBody(in nsText: NSString, startingAfter offset: Int) -> String? {
@@ -598,7 +713,7 @@ extension SIMDMathCatalogCoverageTests {
         return !elements.isEmpty && elements.allSatisfy { $0 == "Double" }
     }
 
-    private static func stripComments(from source: String) throws -> String {
+    static func stripComments(from source: String) throws -> String {
         let blockRegex = try NSRegularExpression(pattern: #"/\*.*?\*/"#, options: [.dotMatchesLineSeparators])
         let lineRegex = try NSRegularExpression(pattern: #"//[^\n]*"#)
         let withoutBlocks = blockRegex.stringByReplacingMatches(

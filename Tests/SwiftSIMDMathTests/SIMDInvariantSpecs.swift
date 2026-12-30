@@ -14,34 +14,104 @@ enum ParityInvariant: Sendable {
     case even
 }
 
+struct UnaryInverseSpec: Sendable {
+    let forward: SIMDUnaryOperation
+    let branchBounds: ClosedRange<Double>?
+    let openPoleBounds: Bool
+
+    init(
+        forward: SIMDUnaryOperation,
+        branchBounds: ClosedRange<Double>? = nil,
+        openPoleBounds: Bool = false
+    ) {
+        self.forward = forward
+        self.branchBounds = branchBounds
+        self.openPoleBounds = openPoleBounds
+    }
+}
+
 struct UnaryInvariantSpec: Sendable {
     let monotonicity: MonotonicityInvariant?
     let parity: ParityInvariant?
+    let inverseOf: UnaryInverseSpec?
+    let complement: SIMDUnaryOperation?
+    let satisfiesEulerReflection: Bool
+
+    init(
+        monotonicity: MonotonicityInvariant? = nil,
+        parity: ParityInvariant? = nil,
+        inverseOf: UnaryInverseSpec? = nil,
+        complement: SIMDUnaryOperation? = nil,
+        satisfiesEulerReflection: Bool = false
+    ) {
+        self.monotonicity = monotonicity
+        self.parity = parity
+        self.inverseOf = inverseOf
+        self.complement = complement
+        self.satisfiesEulerReflection = satisfiesEulerReflection
+    }
 }
 
 struct BinaryInvariantSpec: Sendable {
     let isCommutative: Bool
+    let inverseOf: SIMDBinaryOperation?
+    let complement: SIMDBinaryOperation?
     let algebraicChecks: @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]
 
     init(
         isCommutative: Bool = false,
+        inverseOf: SIMDBinaryOperation? = nil,
+        complement: SIMDBinaryOperation? = nil,
         algebraicChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)] = { [] }
     ) {
         self.isCommutative = isCommutative
+        self.inverseOf = inverseOf
+        self.complement = complement
         self.algebraicChecks = algebraicChecks
     }
 }
 
 struct TernaryInvariantSpec: Sendable {
     let enforcesBoundsAndIdempotence: Bool
+    let inverseOf: SIMDTernaryOperation?
+    let hasSymmetricComplement: Bool
+    let hasSymmetricMidpoint: Bool
     let algebraicChecks: @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)]
 
     init(
         enforcesBoundsAndIdempotence: Bool = false,
+        inverseOf: SIMDTernaryOperation? = nil,
+        hasSymmetricComplement: Bool = false,
+        hasSymmetricMidpoint: Bool = false,
         algebraicChecks: @escaping @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)] = { [] }
     ) {
         self.enforcesBoundsAndIdempotence = enforcesBoundsAndIdempotence
+        self.inverseOf = inverseOf
+        self.hasSymmetricComplement = hasSymmetricComplement
+        self.hasSymmetricMidpoint = hasSymmetricMidpoint
         self.algebraicChecks = algebraicChecks
+    }
+}
+
+struct DualUnaryInvariantSpec: Sendable {
+    let firstComponent: SIMDUnaryOperation
+    let secondComponent: SIMDUnaryOperation
+    let firstParity: ParityInvariant?
+    let secondParity: ParityInvariant?
+    let pythagoreanSumIsOne: Bool
+
+    init(
+        firstComponent: SIMDUnaryOperation,
+        secondComponent: SIMDUnaryOperation,
+        firstParity: ParityInvariant? = nil,
+        secondParity: ParityInvariant? = nil,
+        pythagoreanSumIsOne: Bool = false
+    ) {
+        self.firstComponent = firstComponent
+        self.secondComponent = secondComponent
+        self.firstParity = firstParity
+        self.secondParity = secondParity
+        self.pythagoreanSumIsOne = pythagoreanSumIsOne
     }
 }
 
@@ -109,28 +179,112 @@ enum SIMDInvariantSampleFactory {
     }
 }
 
+extension SIMDDualUnaryOperation {
+    var invariantSpec: DualUnaryInvariantSpec {
+        switch self {
+        case .sincos:
+            DualUnaryInvariantSpec(
+                firstComponent: .sin,
+                secondComponent: .cos,
+                firstParity: .odd,
+                secondParity: .even,
+                pythagoreanSumIsOne: true
+            )
+
+        case .sincospi:
+            DualUnaryInvariantSpec(
+                firstComponent: .sinpi,
+                secondComponent: .cospi,
+                firstParity: .odd,
+                secondParity: .even,
+                pythagoreanSumIsOne: true
+            )
+        }
+    }
+}
+
 // MARK: - Compile-Time Exhaustive Unary Invariant Specs (Zero default: Branches)
 
 extension SIMDUnaryOperation {
     var invariantSpec: UnaryInvariantSpec {
         switch self {
-        case .exp, .exp2, .exp10, .expm1, .log, .log2, .log10, .log1p, .acosh:
-            UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: nil)
+        case .exp, .exp2, .exp10, .expm1:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing)
+
+        case .log:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .exp))
+
+        case .log2:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .exp2))
+
+        case .log10:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .exp10))
+
+        case .log1p:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .expm1))
 
         case .sin, .tan, .sinpi, .tanpi:
-            UnaryInvariantSpec(monotonicity: nil, parity: .odd)
+            UnaryInvariantSpec(parity: .odd)
 
         case .cos, .cospi, .abs, .cosh:
-            UnaryInvariantSpec(monotonicity: nil, parity: .even)
+            UnaryInvariantSpec(parity: .even)
 
-        case .asin, .atan, .cbrt, .sign, .sinh, .tanh, .asinh, .atanh, .erf, .erfinv:
+        case .asin:
+            UnaryInvariantSpec(
+                monotonicity: .nonDecreasing,
+                parity: .odd,
+                inverseOf: UnaryInverseSpec(forward: .sin, branchBounds: -Double.pi * 0.5...Double.pi * 0.5)
+            )
+
+        case .acos:
+            UnaryInvariantSpec(
+                monotonicity: .nonIncreasing,
+                inverseOf: UnaryInverseSpec(forward: .cos, branchBounds: 0.0...Double.pi)
+            )
+
+        case .atan:
+            UnaryInvariantSpec(
+                monotonicity: .nonDecreasing,
+                parity: .odd,
+                inverseOf: UnaryInverseSpec(
+                    forward: .tan,
+                    branchBounds: -Double.pi * 0.5...Double.pi * 0.5,
+                    openPoleBounds: true
+                )
+            )
+
+        case .asinh:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd, inverseOf: UnaryInverseSpec(forward: .sinh))
+
+        case .acosh:
+            UnaryInvariantSpec(
+                monotonicity: .nonDecreasing,
+                inverseOf: UnaryInverseSpec(forward: .cosh, branchBounds: 0.0...Double.greatestFiniteMagnitude)
+            )
+
+        case .atanh:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd, inverseOf: UnaryInverseSpec(forward: .tanh))
+
+        case .cbrt, .sign, .sinh, .tanh, .erf:
             UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
 
-        case .acos, .rsqrt, .erfc, .erfcinv:
-            UnaryInvariantSpec(monotonicity: .nonIncreasing, parity: nil)
+        case .erfc:
+            UnaryInvariantSpec(monotonicity: .nonIncreasing, complement: .erf)
 
-        case .fract, .tgamma, .lgamma:
-            UnaryInvariantSpec(monotonicity: nil, parity: nil)
+        case .erfinv:
+            UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd, inverseOf: UnaryInverseSpec(forward: .erf))
+
+        case .erfcinv:
+            UnaryInvariantSpec(monotonicity: .nonIncreasing, inverseOf: UnaryInverseSpec(forward: .erfc))
+
+        case .rsqrt:
+            UnaryInvariantSpec(monotonicity: .nonIncreasing)
+
+        case .lgamma:
+            UnaryInvariantSpec(satisfiesEulerReflection: true)
+
+        case .fract, .tgamma:
+            UnaryInvariantSpec()
         }
     }
 }
@@ -146,8 +300,10 @@ extension SIMDBinaryOperation {
         case .min, .max: BinaryInvariantSpec(isCommutative: true)
         case .step: Self.stepInvariant
         case .lbeta: Self.lbetaInvariant
-        case .regularizedLowerGamma, .regularizedUpperGamma: BinaryInvariantSpec()
-        case .regularizedLowerGammaInv, .regularizedUpperGammaInv: BinaryInvariantSpec()
+        case .regularizedLowerGamma: BinaryInvariantSpec()
+        case .regularizedUpperGamma: BinaryInvariantSpec(complement: .regularizedLowerGamma)
+        case .regularizedLowerGammaInv: BinaryInvariantSpec(inverseOf: .regularizedLowerGamma)
+        case .regularizedUpperGammaInv: BinaryInvariantSpec(inverseOf: .regularizedUpperGamma)
         }
     }
 
@@ -235,19 +391,19 @@ extension SIMDTernaryOperation {
             }
 
         case .regularizedIncompleteBeta:
-            TernaryInvariantSpec {
+            TernaryInvariantSpec(hasSymmetricComplement: true) {
                 [
-                    (TernaryInput(x: 0.0, lower: 2.0, upper: 3.0), .positiveZero),
-                    (TernaryInput(x: 1.0, lower: 2.0, upper: 3.0), .exact(1.0)),
                     (TernaryInput(x: 0.4, lower: 1.0, upper: 1.0), .finite(0.4, maxULP: 4))
                 ]
             }
 
         case .regularizedIncompleteBetaInv:
-            TernaryInvariantSpec {
+            TernaryInvariantSpec(
+                inverseOf: .regularizedIncompleteBeta,
+                hasSymmetricComplement: true,
+                hasSymmetricMidpoint: true
+            ) {
                 [
-                    (TernaryInput(x: 0.0, lower: 2.0, upper: 3.0), .positiveZero),
-                    (TernaryInput(x: 1.0, lower: 2.0, upper: 3.0), .exact(1.0)),
                     (TernaryInput(x: 0.5, lower: 1.0, upper: 1.0), .finite(0.5, maxULP: 4))
                 ]
             }
