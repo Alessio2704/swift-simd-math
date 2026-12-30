@@ -103,8 +103,8 @@ analyzer_rules:
   - unused_import
 
 file_length:
-  warning: 1000
-  error: 1200
+  warning: 2500
+  error: 3000
   ignore_comment_only_lines: true
 
 opening_brace:

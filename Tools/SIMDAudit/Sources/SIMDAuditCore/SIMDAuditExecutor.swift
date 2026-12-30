@@ -392,14 +392,41 @@ package enum DualAuditOutput: SIMDAuditOutputKind {
 // MARK: - Parallel Multi-Width SIMD2 / SIMD4 / SIMD8 Accuracy Audit Executor
 
 public enum SIMDAuditExecutor: Sendable {
+    /// Resolves requested operation names against the catalog, returning valid filter entries and unknowns.
+    public static func resolveOperationFilter(_ requested: [String]) -> (filter: Set<String>, unknown: [String]) {
+        let known = Set(SIMDOperationCategory.allCases.flatMap(\.operationNames))
+        var filter: Set<String> = []
+        var unknown: [String] = []
+        var seenUnknown: Set<String> = []
+        for name in requested {
+            if known.contains(name) {
+                filter.insert(name)
+            } else if seenUnknown.insert(name).inserted {
+                unknown.append(name)
+            }
+        }
+        return (filter, unknown)
+    }
+
+    private static func filterOperations<Op: RawRepresentable>(
+        _ ops: [Op],
+        by filter: Set<String>
+    ) -> [Op] where Op.RawValue == String {
+        guard !filter.isEmpty else { return ops }
+        return ops.filter { filter.contains($0.rawValue) }
+    }
+
     /// Runs parallel accuracy certification across every operation in `category` (zero `default:` branches).
     public static func auditCategory(
         _ category: SIMDOperationCategory,
-        samplesPerOp: Int
+        samplesPerOp: Int,
+        operationFilter: Set<String> = []
     ) async -> [SIMDAuditOperationScorecard] {
         switch category {
         case .unary:
-            await Self.auditCategoryOperations(SIMDUnaryOperation.allCases) { op in
+            await Self.auditCategoryOperations(
+                Self.filterOperations(Array(SIMDUnaryOperation.allCases), by: operationFilter)
+            ) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
@@ -416,7 +443,9 @@ public enum SIMDAuditExecutor: Sendable {
             }
 
         case .binary:
-            await Self.auditCategoryOperations(SIMDBinaryOperation.allCases) { op in
+            await Self.auditCategoryOperations(
+                Self.filterOperations(Array(SIMDBinaryOperation.allCases), by: operationFilter)
+            ) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
@@ -433,7 +462,9 @@ public enum SIMDAuditExecutor: Sendable {
             }
 
         case .ternary:
-            await Self.auditCategoryOperations(SIMDTernaryOperation.allCases) { op in
+            await Self.auditCategoryOperations(
+                Self.filterOperations(Array(SIMDTernaryOperation.allCases), by: operationFilter)
+            ) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
@@ -450,7 +481,9 @@ public enum SIMDAuditExecutor: Sendable {
             }
 
         case .dualUnary:
-            await Self.auditCategoryOperations(SIMDDualUnaryOperation.allCases) { op in
+            await Self.auditCategoryOperations(
+                Self.filterOperations(Array(SIMDDualUnaryOperation.allCases), by: operationFilter)
+            ) { op in
                 await Self.auditOperation(
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
@@ -676,7 +709,8 @@ extension SIMDAuditExecutor {
             specialValueMismatchCount: card.specialValueMismatchCount + specCheck.mismatches,
             worstInputDescription: specCheck.firstFailure ?? card.worstInputDescription,
             worstInputBitPatterns: specCheck.bits,
-            topWorstInputBitPatterns: card.topWorstInputBitPatterns
+            topWorstInputBitPatterns: card.topWorstInputBitPatterns,
+            topWorstRegimes: card.topWorstRegimes
         )
     }
 
@@ -788,7 +822,8 @@ extension SIMDAuditExecutor {
             specialValueMismatchCount: specialErrors,
             worstInputDescription: worstDesc,
             worstInputBitPatterns: worstBits,
-            topWorstInputBitPatterns: mergedTracker.topBitPatterns(includingPrimary: worstBits)
+            topWorstInputBitPatterns: mergedTracker.topBitPatterns(includingPrimary: worstBits),
+            topWorstRegimes: mergedTracker.topEntries()
         )
     }
 

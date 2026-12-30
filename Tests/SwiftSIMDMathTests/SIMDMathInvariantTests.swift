@@ -459,7 +459,8 @@ struct SIMDMathSpecialIdentityTests {
             }
         }
         let betaTriplets: [(x: Double, a: Double, b: Double)] = [
-            (0.2, 0.5, 0.5), (0.3, 2.0, 5.0), (0.5, 1.0, 1.0), (0.7, 4.0, 2.0), (0.85, 15.0, 10.0)
+            (0.2, 0.5, 0.5), (0.3, 2.0, 5.0), (0.5, 1.0, 1.0), (0.7, 4.0, 2.0), (0.85, 15.0, 10.0),
+            (0.502, 12_000.0, 12_000.0), (0.15, 200.0, 2000.0), (0.48, 2000.0, 2000.0), (0.15, 10_000.0, 40_000.0)
         ]
         for base in stride(from: 0, to: betaTriplets.count, by: lanes) {
             let lhsBatch = (0..<lanes).map { lane in
@@ -479,8 +480,26 @@ struct SIMDMathSpecialIdentityTests {
             }
         }
 
+        Self.verifyBetaInvIdentities(at: width)
+    }
+}
+
+extension SIMDMathSpecialIdentityTests {
+    private static func verifyBetaInvIdentities(at width: SIMDEvaluationWidth) {
+        let lanes = width.laneCount
         let betaInvTriplets: [(p: Double, a: Double, b: Double)] = [
-            (0.05, 0.5, 0.5), (0.25, 2.0, 5.0), (0.5, 1.0, 1.0), (0.75, 4.0, 2.0), (0.95, 15.0, 10.0)
+            (0.05, 0.5, 0.5),
+            (0.25, 2.0, 5.0),
+            (0.5, 1.0, 1.0),
+            (0.75, 4.0, 2.0),
+            (0.95, 15.0, 10.0),
+            (0.1, 0.02, 0.02),
+            (0.2792023008358224, 0.002200272980787638, 0.0009312798697586477),
+            (0.35, 0.02, 0.01),
+            (0.5, 0.02, 0.5),
+            (0.8, 0.02, 0.5),
+            (0.05, 0.5, 0.02),
+            (1.0e-96, 0.1, 1.0e-94)
         ]
         for base in stride(from: 0, to: betaInvTriplets.count, by: lanes) {
             let batch = (0..<lanes).map { lane in
@@ -495,8 +514,22 @@ struct SIMDMathSpecialIdentityTests {
                 })
             for lane in 0..<lanes {
                 #expect(
-                    abs(pBack[lane] - batch[lane].x) <= 1.0e-11,
+                    abs(pBack[lane] - batch[lane].x) <= 1.0e-11 * max(batch[lane].x, 1.0e-300),
                     "\(width.swiftTypeName) I(Iinv(\(batch[lane])))=\(pBack[lane])")
+            }
+        }
+
+        let symShapes: [Double] = [
+            Double.leastNonzeroMagnitude, 8.0e-323, 1.0e-308, 0.01, 2.5
+        ]
+        for base in stride(from: 0, to: symShapes.count, by: lanes) {
+            let batch = (0..<lanes).map { lane in
+                let s = symShapes[(lane + base) % symShapes.count]
+                return TernaryInput(x: 0.5, lower: s, upper: s)
+            }
+            let out = SIMDTernaryOperation.regularizedIncompleteBetaInv.evaluateLanes(at: width, inputs: batch)
+            for lane in 0..<lanes {
+                #expect(out[lane] == 0.5, "\(width.swiftTypeName) I_{0.5}^-1(\(batch[lane].lower)) = \(out[lane])")
             }
         }
     }

@@ -1,4 +1,3 @@
-// swiftlint:disable file_length
 // MARK: - Shared 64-Byte-Aligned Lookup Tables (Adapted from ARM Optimized Routines, MIT OR Apache-2.0 WITH LLVM-exception)
 
 /// 128-entry `exp`/`exp2`/`exp10`/`expm1` table entry for `2^(j / 128)`.

@@ -189,6 +189,15 @@ extension SIMDBenchInputTables {
             }
             last = candidate
         }
+        if let fast = contract.allFiniteRegimes.first(where: { r in !cold.contains(where: { $0.name == r.name }) }) {
+            for _ in 0..<Self.maxFilterAttempts {
+                let candidate = fast.sample(&rng)
+                if !cold.contains(where: { $0.matches(candidate) }), isValid(candidate) {
+                    return candidate
+                }
+                last = candidate
+            }
+        }
         return last
     }
 

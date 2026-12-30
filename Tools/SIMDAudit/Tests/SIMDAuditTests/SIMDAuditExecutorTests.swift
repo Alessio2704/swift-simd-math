@@ -423,4 +423,82 @@ struct SIMDAuditChunkedParityTests {
             #expect(card.worstInputDescription.hasPrefix("SPECIAL "))
         }
     }
+
+    @Test("resolveOperationFilter resolves known operations across categories and reports unknowns")
+    func verifyResolveOperationFilter() {
+        let resolved = SIMDAuditExecutor.resolveOperationFilter([
+            "exp", "regularizedIncompleteBetaInv", "bogus", "exp", "missing", "bogus"
+        ])
+        #expect(resolved.filter == Set(["exp", "regularizedIncompleteBetaInv"]))
+        #expect(resolved.unknown == ["bogus", "missing"])
+    }
+
+    @Test("auditCategory respects operationFilter and skips non-matching categories")
+    func verifyAuditCategoryOperationFilter() async {
+        let filter = Set(["regularizedIncompleteBetaInv"])
+        let unary = await SIMDAuditExecutor.auditCategory(.unary, samplesPerOp: 64, operationFilter: filter)
+        let binary = await SIMDAuditExecutor.auditCategory(.binary, samplesPerOp: 64, operationFilter: filter)
+        let ternary = await SIMDAuditExecutor.auditCategory(.ternary, samplesPerOp: 64, operationFilter: filter)
+        let dual = await SIMDAuditExecutor.auditCategory(.dualUnary, samplesPerOp: 64, operationFilter: filter)
+        #expect(unary.isEmpty)
+        #expect(binary.isEmpty)
+        #expect(dual.isEmpty)
+        #expect(ternary.map(\.operationName) == ["regularizedIncompleteBetaInv"])
+        #expect(ternary.first?.passed == true)
+    }
+
+    @Test("Multi-regime ULP failures populate topWorstRegimes and failingRegimes in descending order")
+    func verifyMultiRegimeFailureReporting() async {
+        let profile = SIMDUnaryAuditProfile(
+            maxULP: 2,
+            referenceEvaluator: { $0 },
+            sampleGenerator: { _ in [] },
+            goldenAnchors: []
+        )
+        let bump: @Sendable (Double) -> Double = { value in
+            switch value {
+            case 1.0:
+                return value.nextUp.nextUp
+
+            case 16.0:
+                var out = value
+                for _ in 0..<5 { out = out.nextUp }
+                return out
+
+            case 256.0:
+                var out = value
+                for _ in 0..<9 { out = out.nextUp }
+                return out
+
+            case -16.0:
+                var out = value
+                for _ in 0..<7 { out = out.nextUp }
+                return out
+
+            default:
+                return value
+            }
+        }
+        let card = await SIMDAuditExecutor.auditWithEvaluators(
+            operationName: "multi_regime_fault",
+            items: [1.0, 16.0, 256.0, -16.0],
+            profile: profile,
+            evaluators: SIMDUnaryAuditEvaluators(
+                eval1: bump,
+                eval2: { vec in SIMD2(bump(vec[0]), bump(vec[1])) },
+                eval4: { vec in SIMD4((0..<4).map { bump(vec[$0]) }) },
+                eval8: { vec in SIMD8((0..<8).map { bump(vec[$0]) }) }
+            )
+        )
+        #expect(!card.passed)
+        #expect(card.topWorstRegimes.count == 4)
+        #expect(card.failingRegimes.count == 3)
+        #expect(card.failingRegimes.map(\.ulp) == [9, 7, 5])
+        #expect(
+            card.failingRegimes.map(\.inputBitPatterns) == [
+                [(256.0).bitPattern], [(-16.0).bitPattern], [(16.0).bitPattern]
+            ])
+        #expect(card.failingRegimes[0].inputDescription.contains("x=256.0"))
+        #expect(!card.failingRegimes.contains { $0.inputBitPatterns == [(1.0).bitPattern] })
+    }
 }

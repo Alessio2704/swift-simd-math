@@ -123,7 +123,7 @@ extension SIMDBinaryOperation {
         maxULP: 4,
         qualityBaseline: .boostMPFR,
         performanceBaselineFamily: .boostMath,
-        domains: (.positiveShape, .positiveShape),
+        domains: (.positive, .positive),
         codomain: .unbounded,
         coldPathContract: .finiteRegimes(
             cold: [
@@ -189,7 +189,7 @@ extension SIMDBinaryOperation {
                 )
             ]
         ),
-        ieee754Spec: BinaryIEEE754Spec(domains: (.positiveShape, .positiveShape)) { a, b in
+        ieee754Spec: BinaryIEEE754Spec(domains: (.positive, .positive)) { a, b in
             if a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 { return .nan }
             if a.isInfinite || b.isInfinite { return .negativeInfinity }
             return .anyFinite
@@ -206,7 +206,7 @@ extension SIMDBinaryOperation {
             maxULP: 128,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
-            domains: (.nonNegativeScale, .positiveShape),
+            domains: (.nonNegative, .positive),
             codomain: .closed(0.0...1.0),
             coldPathContract: .finiteRegimes(
                 cold: [
@@ -214,8 +214,10 @@ extension SIMDBinaryOperation {
                         "gammaLargeShape(shape >= 12)",
                         cutoffs: [[], [.oneSided(IncompleteGammaConstants.largeShapeBound)]],
                         sample: { rng in
-                            let a = IncompleteGammaConstants.largeShapeBound.value + rng.nextUnitDouble() * 200.0
-                            let x = Swift.max(0.01, a * (0.2 + rng.nextUnitDouble() * 1.6))
+                            let a =
+                                IncompleteGammaConstants.largeShapeBound.value
+                                + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
+                            let x = Swift.max(0.01, a * (0.65 + rng.nextUnitDouble() * 0.7))
                             return (x, a)
                         },
                         matches: { x, a in
@@ -227,8 +229,11 @@ extension SIMDBinaryOperation {
                     SIMDRegime(
                         "gammaSmallShape(0 < shape < 12)",
                         sample: { rng in
-                            let a = 0.05 + rng.nextUnitDouble() * 11.9
-                            let x = Swift.max(0.01, a * (0.1 + rng.nextUnitDouble() * 2.5))
+                            let a =
+                                (rng.nextUInt64() & 1) == 0
+                                ? rng.nextExponentDouble(minExp: -40, maxExp: -1, signed: false)
+                                : (0.5 + rng.nextUnitDouble() * 11.4)
+                            let x = Swift.max(1.0e-12, a * (0.1 + rng.nextUnitDouble() * 2.5))
                             return (x, a)
                         },
                         matches: { x, a in
@@ -237,7 +242,7 @@ extension SIMDBinaryOperation {
                     )
                 ]
             ),
-            ieee754Spec: BinaryIEEE754Spec(domains: (.nonNegativeScale, .positiveShape)) { x, a in
+            ieee754Spec: BinaryIEEE754Spec(domains: (.nonNegative, .positive)) { x, a in
                 if x.isNaN || a.isNaN || a <= 0.0 || a.isInfinite { return .nan }
                 if x <= 0.0 { return isUpper ? .exact(1.0) : .positiveZero }
                 if x.isInfinite { return isUpper ? .positiveZero : .exact(1.0) }
@@ -251,7 +256,7 @@ extension SIMDBinaryOperation {
             maxULP: 128,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
-            domains: (.probabilityOpen, .positiveShape),
+            domains: (.probabilityOpen, .positive),
             codomain: .nonNegative,
             coldPathContract: .finiteRegimes(
                 fast: [
@@ -280,7 +285,7 @@ extension SIMDBinaryOperation {
                     )
                 ]
             ),
-            ieee754Spec: BinaryIEEE754Spec(domains: (.probabilityOpen, .positiveShape)) { u, a in
+            ieee754Spec: BinaryIEEE754Spec(domains: (.probabilityOpen, .positive)) { u, a in
                 if u.isNaN || a.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || a.isInfinite { return .nan }
                 if u == 0.0 { return isUpper ? .positiveInfinity : .positiveZero }
                 if u == 1.0 { return isUpper ? .positiveZero : .positiveInfinity }

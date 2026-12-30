@@ -12,15 +12,12 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
     case allFinite
     case powerOperand
     case positive
-    case positiveShape
     case nonNegative
-    case nonNegativeScale
     case greaterThanMinusOne
     case unitClosed
     case unitOpen
     case probabilityClosed
     case probabilityOpen
-    case distributionProbability
     case zeroToTwoOpen
     case atLeastOne
     case nonPoleReal
@@ -30,12 +27,12 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
         guard x.isFinite else { return false }
         return switch self {
         case .allFinite, .powerOperand: true
-        case .positive, .positiveShape: x > 0.0
-        case .nonNegative, .nonNegativeScale: x >= 0.0
+        case .positive: x > 0.0
+        case .nonNegative: x >= 0.0
         case .greaterThanMinusOne: x > -1.0
         case .unitClosed: x >= -1.0 && x <= 1.0
         case .unitOpen: x > -1.0 && x < 1.0
-        case .probabilityClosed, .distributionProbability: x >= 0.0 && x <= 1.0
+        case .probabilityClosed: x >= 0.0 && x <= 1.0
         case .probabilityOpen: x > 0.0 && x < 1.0
         case .zeroToTwoOpen: x > 0.0 && x < 2.0
         case .atLeastOne: x >= 1.0
@@ -50,11 +47,8 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
     /// whenever `±2.5` does not exercise interior/boundary transitions.
     public var ieee754ExtraProbeValues: [Double] {
         switch self {
-        case .allFinite, .positive, .nonNegative, .nonNegativeScale:
+        case .allFinite, .positive, .nonNegative:
             []
-
-        case .positiveShape:
-            [0.5, 1.0]
 
         case .powerOperand:
             [-1e200, -3.0, -2.0, -1.0, -0.5, 0.5, 1.0, 2.0, 3.0, 1e200]
@@ -65,15 +59,10 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
         case .unitClosed, .unitOpen:
             [(-1.0).nextDown, -1.0, (-1.0).nextUp, -0.5, 0.5, Double(1.0).nextDown, 1.0, Double(1.0).nextUp]
 
-        case .probabilityClosed:
+        case .probabilityClosed, .probabilityOpen:
             [
                 -Double.leastNonzeroMagnitude, 0.0, Double.leastNonzeroMagnitude, 0.5, Double(1.0).nextDown, 1.0,
                 Double(1.0).nextUp
-            ]
-
-        case .probabilityOpen, .distributionProbability:
-            [
-                -Double.leastNonzeroMagnitude, 0.0, 0.5, 1.0, Double(1.0).nextUp
             ]
 
         case .zeroToTwoOpen:
@@ -97,12 +86,9 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
     public var defaultRepresentative: Double {
         switch self {
         case .allFinite, .powerOperand, .positive, .nonNegative, .greaterThanMinusOne,
-            .unitClosed, .unitOpen, .probabilityClosed, .probabilityOpen, .distributionProbability,
+            .unitClosed, .unitOpen, .probabilityClosed, .probabilityOpen,
             .zeroToTwoOpen, .nonPoleReal:
             0.5
-
-        case .positiveShape, .nonNegativeScale:
-            2.0
 
         case .atLeastOne:
             1.5
@@ -130,17 +116,11 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
                     0.5, Double(1.0).nextDown, 1.0, Double(1.0).nextUp, 2.0, Double.greatestFiniteMagnitude
                 ]
 
-            case .positiveShape:
-                [0.05, 0.5, 1.0, 2.0, 8.0, 12.0, 50.0, 150.0]
-
             case .nonNegative:
                 [
                     0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude,
                     0.5, 1.0, Double.greatestFiniteMagnitude
                 ]
-
-            case .nonNegativeScale:
-                [0.0, 0.05, 0.5, 1.0, 2.0, 8.0, 12.0, 50.0, 150.0]
 
             case .greaterThanMinusOne:
                 [
@@ -158,10 +138,10 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
                 [0.0, Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 0.5, Double(1.0).nextDown, 1.0]
 
             case .probabilityOpen:
-                [1.0e-4, 0.01, 0.25, 0.5, 0.75, 0.99, 0.9999]
-
-            case .distributionProbability:
-                [0.0, 1.0e-3, 0.05, 0.25, 0.5, 0.75, 0.95, 0.999, 1.0]
+                [
+                    Double.leastNonzeroMagnitude, Double.leastNormalMagnitude, 1.0e-100, 1.0e-15, 1.0e-6,
+                    0.25, 0.5, 0.75, 1.0 - 1.0e-6, 1.0 - 1.0e-15, Double(1.0).nextDown
+                ]
 
             case .zeroToTwoOpen:
                 [
@@ -268,12 +248,10 @@ extension SIMDScalarDomain {
         switch self {
         case .allFinite, .powerOperand: -6.0 + 12.0 * u
         case .positive: 0.1 + 12.0 * u
-        case .positiveShape: 1.25 + 6.25 * u
         case .nonNegative: 0.05 + 12.0 * u
-        case .nonNegativeScale: 0.2 + 10.0 * u
         case .greaterThanMinusOne: -0.75 + 6.0 * u
         case .unitClosed, .unitOpen: -0.92 + 1.84 * u
-        case .probabilityClosed, .probabilityOpen, .distributionProbability: 0.04 + 0.92 * u
+        case .probabilityClosed, .probabilityOpen: 0.04 + 0.92 * u
         case .zeroToTwoOpen: 0.1 + 1.8 * u
         case .atLeastOne: 1.05 + 10.0 * u
         case .nonPoleReal: 0.35 + 10.0 * u
@@ -317,22 +295,6 @@ extension SIMDScalarDomain {
             default: sign * (1.0 - Swift.max(delta, 1.0e-12))
             }
 
-        case .positiveShape:
-            return switch stratum {
-            case 0: 1.0
-            case 1: 0.1 + rng.nextUnitDouble() * 7.5
-            case 2: 8.0 + rng.nextUnitDouble() * 40.0
-            default: 50.0 + rng.nextUnitDouble() * 150.0
-            }
-
-        case .nonNegativeScale:
-            return switch stratum {
-            case 0: 0.05 + rng.nextUnitDouble() * 0.95
-            case 1: 1.0 + rng.nextUnitDouble() * 11.0
-            case 2: 12.0 + rng.nextUnitDouble() * 88.0
-            default: 100.0 + rng.nextUnitDouble() * 300.0
-            }
-
         case .probabilityClosed, .probabilityOpen:
             let delta = rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false)
             return switch stratum {
@@ -340,14 +302,6 @@ extension SIMDScalarDomain {
             case 1: 0.05 + rng.nextUnitDouble() * 0.4
             case 2: 0.55 + rng.nextUnitDouble() * 0.4
             default: 1.0 - Swift.max(delta, 1.0e-9)
-            }
-
-        case .distributionProbability:
-            return switch stratum {
-            case 0: 1.0e-3 + rng.nextUnitDouble() * 0.049
-            case 1: 0.05 + rng.nextUnitDouble() * 0.4
-            case 2: 0.55 + rng.nextUnitDouble() * 0.4
-            default: 0.95 + rng.nextUnitDouble() * 0.049
             }
 
         case .zeroToTwoOpen:
@@ -418,12 +372,6 @@ extension SIMDScalarDomain {
         case .positive, .nonNegative:
             for exp in -1074...1023 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
 
-        case .positiveShape:
-            for exp in -4...7 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
-
-        case .nonNegativeScale:
-            for exp in -12...8 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
-
         case .greaterThanMinusOne:
             for exp in -1074...1023 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
             for exp in -1074...(-1) { samples.append(-rng.nextFiniteDouble(exponent: exp)) }
@@ -439,10 +387,8 @@ extension SIMDScalarDomain {
             for exp in -1074...(-1) { samples.append(rng.nextFiniteDouble(exponent: exp)) }
 
         case .probabilityOpen:
-            for exp in -13...(-1) { samples.append(rng.nextFiniteDouble(exponent: exp)) }
-
-        case .distributionProbability:
-            for exp in -10...(-1) { samples.append(rng.nextFiniteDouble(exponent: exp)) }
+            for exp in -1074...(-1) { samples.append(rng.nextFiniteDouble(exponent: exp)) }
+            for exp in -53...(-2) { samples.append(1.0 - rng.nextFiniteDouble(exponent: exp)) }
 
         case .zeroToTwoOpen:
             for exp in -1074...0 { samples.append(rng.nextFiniteDouble(exponent: exp)) }
@@ -468,12 +414,6 @@ extension SIMDScalarDomain {
         case .positive, .nonNegative:
             return rng.nextExponentDouble(minExp: -1074, maxExp: 1023, signed: false)
 
-        case .positiveShape:
-            return 0.05 + rng.nextExponentDouble(minExp: -4, maxExp: 7, signed: false)
-
-        case .nonNegativeScale:
-            return rng.nextExponentDouble(minExp: -12, maxExp: 8, signed: false)
-
         case .greaterThanMinusOne:
             if pick == 0 {
                 return -1.0 + rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
@@ -491,16 +431,11 @@ extension SIMDScalarDomain {
             let mag = pick == 2 ? delta : (1.0 - delta)
             return (rng.nextUInt64() & 1) == 0 ? mag : -mag
 
-        case .probabilityClosed:
+        case .probabilityClosed, .probabilityOpen:
             if pick < 2 { return rng.nextUnitDouble() }
-            let delta = rng.nextExponentDouble(minExp: -52, maxExp: -1, signed: false)
-            return pick == 2 ? delta : (1.0 - delta)
-
-        case .probabilityOpen:
-            return 1.0e-4 + rng.nextUnitDouble() * 0.9998
-
-        case .distributionProbability:
-            return 1.0e-3 + rng.nextUnitDouble() * 0.998
+            if pick == 2 { return rng.nextExponentDouble(minExp: -1074, maxExp: -1, signed: false) }
+            let delta = rng.nextExponentDouble(minExp: -53, maxExp: -1, signed: false)
+            return Swift.min(1.0 - delta, Double(1.0).nextDown)
 
         case .zeroToTwoOpen:
             if pick < 2 { return rng.nextUnitDouble() * 2.0 }

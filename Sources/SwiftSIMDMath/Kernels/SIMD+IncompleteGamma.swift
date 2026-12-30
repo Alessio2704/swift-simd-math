@@ -77,76 +77,6 @@ extension SIMDMath {
         )
     }
 
-    // MARK: - Public API: regularizedLowerGammaInv, regularizedUpperGammaInv
-
-    /// Evaluates the inverse regularized lower incomplete gamma function `P^-1(shape, p)` on `SIMD2<Double>`.
-    @inlinable
-    @inline(__always)
-    public static func regularizedLowerGammaInv(_ p: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
-        let isValid = (p .>= 0.0) .& (p .<= 1.0) .& (shape .> 0.0) .& (shape .< .infinity)
-        let isInterior = isValid .& (p .> 0.0) .& (p .< 1.0)
-        if any(isInterior) {
-            return regularizedGammaInvSIMD2(
-                target: p, shape: shape, isValid: isValid, isInterior: isInterior, isUpper: false)
-        }
-        let res = SIMD2<Double>.zero.replacing(with: .infinity, where: isValid .& (p .== 1.0))
-        return res.replacing(with: .nan, where: .!isValid)
-    }
-
-    /// Evaluates `P^-1(shape, p)` on `SIMD4<Double>`.
-    @inlinable
-    @inline(__always)
-    public static func regularizedLowerGammaInv(_ p: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(
-            lowHalf: regularizedLowerGammaInv(p.lowHalf, shape: shape.lowHalf),
-            highHalf: regularizedLowerGammaInv(p.highHalf, shape: shape.highHalf)
-        )
-    }
-
-    /// Evaluates `P^-1(shape, p)` on `SIMD8<Double>`.
-    @inlinable
-    @inline(__always)
-    public static func regularizedLowerGammaInv(_ p: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(
-            lowHalf: regularizedLowerGammaInv(p.lowHalf, shape: shape.lowHalf),
-            highHalf: regularizedLowerGammaInv(p.highHalf, shape: shape.highHalf)
-        )
-    }
-
-    /// Evaluates the inverse regularized upper incomplete gamma function `Q^-1(shape, q)` on `SIMD2<Double>`.
-    @inlinable
-    @inline(__always)
-    public static func regularizedUpperGammaInv(_ q: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
-        let isValid = (q .>= 0.0) .& (q .<= 1.0) .& (shape .> 0.0) .& (shape .< .infinity)
-        let isInterior = isValid .& (q .> 0.0) .& (q .< 1.0)
-        if any(isInterior) {
-            return regularizedGammaInvSIMD2(
-                target: q, shape: shape, isValid: isValid, isInterior: isInterior, isUpper: true)
-        }
-        let res = SIMD2<Double>.zero.replacing(with: .infinity, where: isValid .& (q .== 0.0))
-        return res.replacing(with: .nan, where: .!isValid)
-    }
-
-    /// Evaluates `Q^-1(shape, q)` on `SIMD4<Double>`.
-    @inlinable
-    @inline(__always)
-    public static func regularizedUpperGammaInv(_ q: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(
-            lowHalf: regularizedUpperGammaInv(q.lowHalf, shape: shape.lowHalf),
-            highHalf: regularizedUpperGammaInv(q.highHalf, shape: shape.highHalf)
-        )
-    }
-
-    /// Evaluates `Q^-1(shape, q)` on `SIMD8<Double>`.
-    @inlinable
-    @inline(__always)
-    public static func regularizedUpperGammaInv(_ q: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(
-            lowHalf: regularizedUpperGammaInv(q.lowHalf, shape: shape.lowHalf),
-            highHalf: regularizedUpperGammaInv(q.highHalf, shape: shape.highHalf)
-        )
-    }
-
     // MARK: - Core Forward Kernels
 
     @usableFromInline
@@ -208,10 +138,7 @@ extension SIMDMath {
         if _fastPath(!any(a .> 20.0)) {
             return SIMDMask<SIMD2<Int64>>(repeating: false)
         }
-        let dx = x - a
-        let largeA = (a .> 200.0) .& (dx * dx .< 20.0 * a)
-        let midA = (a .> 20.0) .& (a .<= 200.0) .& (abs(dx) .< 0.38 * a)
-        return active .& (largeA .| midA)
+        return active .& (a .> 20.0) .& (abs(x - a) .< 0.25 * a)
     }
 
     @inlinable
@@ -320,47 +247,104 @@ extension SIMDMath {
         a: SIMD2<Double>,
         useUpper: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let invA = 1.0 / a
-        let sigma = (x - a) * invA
+        let isHuge = a .>= 1.0e36
+        if _slowPath(all(isHuge)) {
+            let step = SIMD2<Double>.zero.replacing(with: 0.5, where: x .== a).replacing(with: 1.0, where: x .> a)
+            return step.replacing(with: 1.0 - step, where: useUpper)
+        }
+        let sa0 = a.replacing(with: 100.0, where: isHuge)
+        let sx0 = x.replacing(with: 100.0, where: isHuge)
+        let invA = 1.0 / sa0
+        let (dxHi, dxLo) = twoDiff(sx0, sa0)
+        let sigma = dxHi * invA
         let smallSigma = abs(sigma) .<= 0.25
         var phi = sigma - log1p(sigma)
+        var yDD = SIMD2DD(sa0 * phi)
         if any(smallSigma) {
-            let v = sigma / (2.0 + sigma)
-            let v2 = v * v
-            let phiSmall = (sigma * v) - (2.0 * v * v2) * SpecialMathHelpers.logOddTailPoly(v2)
-            phi = phi.replacing(with: phiSmall, where: smallSigma)
+            let (denHi, denLo) = twoSum(sx0, sa0)
+            let v = SpecialMathHelpers.ddDiv(SIMD2DD(hi: dxHi, lo: dxLo), SIMD2DD(hi: denHi, lo: denLo))
+            let v2 = SpecialMathHelpers.ddMul(v, v)
+            let tailRest = SpecialMathHelpers.logOddTailRest27(v2.hi)
+            let oneThird = SIMD2DD(
+                hi: SIMD2<Double>(repeating: 0x1.5555555555555p-2),
+                lo: SIMD2<Double>(repeating: 0x1.5555555555555p-56)
+            )
+            let tailPoly = SpecialMathHelpers.ddAdd(oneThird, SIMD2DD(tailRest))
+            let twoAV = SpecialMathHelpers.ddMul(SIMD2DD(2.0 * sa0), v)
+            let tailDD = SpecialMathHelpers.ddMul(SpecialMathHelpers.ddMul(twoAV, v2), tailPoly)
+            let lead = SpecialMathHelpers.ddMul(SIMD2DD(hi: dxHi, lo: dxLo), v)
+            let ySmall = SpecialMathHelpers.ddSub(lead, tailDD)
+            yDD = yDD.replacing(with: ySmall, where: smallSigma)
+            phi = phi.replacing(with: max(ySmall.hi * invA, SIMD2<Double>.zero), where: smallSigma)
         }
-        phi = max(phi, SIMD2<Double>.zero)
-        var y = a * phi
-        var expNegY = exp(-y)
-        let needDD = (y .> 2.0) .| (abs(sigma) .> 0.25)
-        if any(needDD) {
-            let sx = x.replacing(with: 100.0, where: .!needDD)
-            let sa = a.replacing(with: 100.0, where: .!needDD)
-            let (dxHi, dxLo) = twoDiff(sx, sa)
-            let dLog = SpecialMathHelpers.ddSub(SpecialMathHelpers.logHiLo(sx), SpecialMathHelpers.logHiLo(sa))
-            let yDD = SpecialMathHelpers.ddSub(
+        let needLargeDD = (abs(sigma) .> 0.25)
+        if any(needLargeDD) {
+            let dLog = SpecialMathHelpers.ddSub(SpecialMathHelpers.logHiLo(sx0), SpecialMathHelpers.logHiLo(sa0))
+            let yLarge = SpecialMathHelpers.ddSub(
                 SIMD2DD(hi: dxHi, lo: dxLo),
-                SpecialMathHelpers.ddMul(SIMD2DD(sa), dLog)
+                SpecialMathHelpers.ddMul(SIMD2DD(sa0), dLog)
             )
-            let ySafe = max(yDD.hi, SIMD2<Double>.zero)
-            y = y.replacing(with: ySafe, where: needDD)
-            phi = phi.replacing(with: ySafe * invA, where: needDD)
-            expNegY = expNegY.replacing(
-                with: SpecialMathHelpers.expHiLo(SIMD2DD(hi: -yDD.hi, lo: -yDD.lo)),
-                where: needDD
-            )
+            yDD = yDD.replacing(with: yLarge, where: needLargeDD)
+            phi = phi.replacing(with: max(yLarge.hi * invA, SIMD2<Double>.zero), where: needLargeDD)
         }
-        let isLt = x .< a
+        let ySafe = max(yDD.hi, SIMD2<Double>.zero)
+        let yOver = ySafe .> 760.0
+        let isLt = sx0 .< sa0
         let zMag = (2.0 * phi).squareRoot()
         let z = zMag.replacing(with: -zMag, where: isLt)
         let w = temmeAsymptoticW(z: z, invA: invA)
 
-        let scale = expNegY * ((0.5 / Double.pi) * invA).squareRoot()
-        let corr = (w * scale).replacing(with: -(w * scale), where: isLt)
-        let raw = 0.5 * erfc(y.squareRoot()) + corr
-        let folded = raw.replacing(with: 1.0 - raw, where: (x .>= a) .!= useUpper)
-        return min(max(folded, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+        let invSqrt2PiA = ((0.5 / Double.pi) * invA).squareRoot()
+        let signedW = (w * invSqrt2PiA).replacing(with: -(w * invSqrt2PiA), where: isLt)
+        let expNegY = SpecialMathHelpers.expHiLo(SIMD2DD(hi: -yDD.hi, lo: -yDD.lo))
+        let sqrtY = ySafe.squareRoot()
+        let rawSmall = 0.5 * erfc(sqrtY) + expNegY * signedW
+        let rawLarge = expNegY * (0.5 * SpecialMathHelpers.erfcxSIMD2(sqrtY) + signedW)
+        var raw = rawSmall.replacing(with: rawLarge, where: ySafe .> 2.0)
+        raw = raw.replacing(with: 0.0, where: yOver)
+        let folded = raw.replacing(with: 1.0 - raw, where: (sx0 .>= sa0) .!= useUpper)
+        var res = min(max(folded, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+        if _slowPath(any(isHuge)) {
+            let step = SIMD2<Double>.zero.replacing(with: 0.5, where: x .== a).replacing(with: 1.0, where: x .> a)
+            res = res.replacing(with: step.replacing(with: 1.0 - step, where: useUpper), where: isHuge)
+        }
+        return res
+    }
+
+    @inlinable
+    @inline(__always)
+    static func regularizedGammaInteriorSIMD2(
+        x: SIMD2<Double>,
+        shape: SIMD2<Double>,
+        useUpperMask: SIMDMask<SIMD2<Int64>>,
+        active: SIMDMask<SIMD2<Int64>>
+    ) -> SIMD2<Double> {
+        let useTemme = gammaTemmeUseMask(x: x, shape: shape, active: active)
+        if all(useTemme) {
+            return gammaTemmeLargeSIMD2(x: x, a: shape, useUpper: useUpperMask)
+        }
+        var cdf = SIMD2<Double>.zero
+        if any(useTemme) {
+            let tx = x.replacing(with: 100.0, where: .!useTemme)
+            let ta = shape.replacing(with: 100.0, where: .!useTemme)
+            cdf = cdf.replacing(with: gammaTemmeLargeSIMD2(x: tx, a: ta, useUpper: useUpperMask), where: useTemme)
+        }
+        let nonTemme = active .& (.!useTemme)
+        let smallUpper = nonTemme .& (shape .< 0.25) .& ((x .< shape + 1.0) .| ((3.0 * x * (x - shape)) .< 1.0))
+        if any(smallUpper) {
+            cdf = cdf.replacing(
+                with: gammaUpperSmallShapeSIMD2(x: x, a: shape, useUpper: useUpperMask, active: smallUpper),
+                where: smallUpper)
+        }
+        let stdRem = nonTemme .& (.!smallUpper)
+        if any(stdRem) {
+            let cache = GammaShapeCache.make(shape: shape, active: stdRem)
+            let (stdCdf, _) = gammaCDFAndFrontSIMD2(
+                x: x, shape: shape, cache: cache,
+                useUpper: useUpperMask, active: stdRem, checkTemme: false)
+            cdf = cdf.replacing(with: stdCdf, where: stdRem)
+        }
+        return cdf
     }
 
     @inlinable
@@ -373,33 +357,30 @@ extension SIMDMath {
         useUpper: Bool
     ) -> SIMD2<Double> {
         let useUpperMask = SIMDMask<SIMD2<Int64>>(repeating: useUpper)
-        if all(isInterior) {
-            let useTemme = gammaTemmeUseMask(x: x, shape: shape, active: isInterior)
-            if all(useTemme) {
-                return gammaTemmeLargeSIMD2(x: x, a: shape, useUpper: useUpperMask)
-            }
-            let cache = GammaShapeCache.make(shape: shape, active: isInterior)
-            let (cdf, _) = gammaCDFAndFrontSIMD2(
-                x: x, shape: shape, cache: cache,
-                useUpper: useUpperMask, active: isInterior,
-                checkTemme: any(useTemme)
-            )
-            return cdf
+        let isHuge = isInterior .& (shape .>= 1.0e36)
+        if _slowPath(all(isHuge)) {
+            let step = SIMD2<Double>.zero.replacing(with: 0.5, where: x .== shape)
+                .replacing(with: 1.0, where: x .> shape)
+            return step.replacing(with: 1.0 - step, where: useUpperMask)
+        }
+        let remInterior = isInterior .& (.!isHuge)
+        if all(remInterior) {
+            return regularizedGammaInteriorSIMD2(
+                x: x, shape: shape, useUpperMask: useUpperMask, active: remInterior)
         }
         var res = SIMD2<Double>.zero
-        let sx = x.replacing(with: 1.0, where: .!isInterior)
-        let sa = shape.replacing(with: 1.0, where: .!isInterior)
-        let useTemme = gammaTemmeUseMask(x: sx, shape: sa, active: isInterior)
-        if all(useTemme) {
-            return gammaTemmeLargeSIMD2(x: sx, a: sa, useUpper: useUpperMask)
+        if any(remInterior) {
+            let sx = x.replacing(with: 1.0, where: .!remInterior)
+            let sa = shape.replacing(with: 1.0, where: .!remInterior)
+            let cdf = regularizedGammaInteriorSIMD2(
+                x: sx, shape: sa, useUpperMask: useUpperMask, active: remInterior)
+            res = res.replacing(with: cdf, where: remInterior)
         }
-        let cache = GammaShapeCache.make(shape: sa, active: isInterior)
-        let (cdf, _) = gammaCDFAndFrontSIMD2(
-            x: sx, shape: sa, cache: cache,
-            useUpper: useUpperMask, active: isInterior,
-            checkTemme: any(useTemme)
-        )
-        res = res.replacing(with: cdf, where: isInterior)
+        if _slowPath(any(isHuge)) {
+            let step = SIMD2<Double>.zero.replacing(with: 0.5, where: x .== shape)
+                .replacing(with: 1.0, where: x .> shape)
+            res = res.replacing(with: step.replacing(with: 1.0 - step, where: useUpperMask), where: isHuge)
+        }
 
         res = res.replacing(with: useUpper ? 1.0 : 0.0, where: isValid .& (x .<= 0.0))
         res = res.replacing(with: useUpper ? 0.0 : 1.0, where: isValid .& (x .== .infinity))
@@ -408,98 +389,111 @@ extension SIMDMath {
 
     @inlinable
     @inline(__always)
+    static func gammaLargeFrontArgSIMD2(
+        x: SIMD2<Double>,
+        a: SIMD2<Double>,
+        cache: GammaShapeCache,
+        laneMask: SIMDMask<SIMD2<Int64>>
+    ) -> SIMD2DD {
+        let (dxHi, dxLo) = twoDiff(x, a)
+        let dx = SIMD2DD(hi: dxHi, lo: dxLo)
+        let smallU = laneMask .& (abs(dxHi) .<= 0.1 * a)
+        var expArg = SIMD2DD(.zero)
+        if any(smallU) {
+            let (denHi, denLo) = twoSum(x, a)
+            let v = SpecialMathHelpers.ddDiv(dx, SIMD2DD(hi: denHi, lo: denLo))
+            let v2 = v.hi * v.hi
+            let tail = (2.0 * a * v.hi * v2) * SpecialMathHelpers.logOddTailPoly(v2)
+            let lead = SpecialMathHelpers.ddMul(SIMD2DD(hi: -dx.hi, lo: -dx.lo), v)
+            let arg = SpecialMathHelpers.ddSub(
+                SpecialMathHelpers.ddAdd(lead, SIMD2DD(tail)),
+                SIMD2DD(cache.stirlingA)
+            )
+            expArg = expArg.replacing(with: arg, where: smallU)
+        }
+        let largeU = laneMask .& (.!smallU)
+        if any(largeU) {
+            let lnX = SpecialMathHelpers.logHiLo(x)
+            let (dlHi, dlErr) = twoDiff(lnX.hi, cache.lnA.hi)
+            let dlLo = dlErr + (lnX.lo - cache.lnA.lo)
+            let (pHi, pErr) = twoProd(a, dlHi)
+            let pLo = pErr.addingProduct(a, dlLo)
+            let (sHi, sErr) = twoDiff(pHi, dxHi)
+            let (eHi, eErr) = twoDiff(sHi, cache.stirlingA)
+            let (argHi, argLo) = twoSum(eHi, eErr + sErr + pLo - dxLo)
+            expArg = expArg.replacing(with: SIMD2DD(hi: argHi, lo: argLo), where: largeU)
+            let exactLogMask = largeU .& (a .>= 256.0) .& (x .> 0.01 * a) .& (x .< 100.0 * a)
+            if _slowPath(any(exactLogMask)) {
+                let dLog = SpecialMathHelpers.ddLogExact(SpecialMathHelpers.ddDiv(SIMD2DD(x), SIMD2DD(a)))
+                let exactArg = SpecialMathHelpers.ddSub(
+                    SpecialMathHelpers.ddSub(SpecialMathHelpers.ddMul(SIMD2DD(a), dLog), dx),
+                    SIMD2DD(cache.stirlingA)
+                )
+                expArg = expArg.replacing(with: exactArg, where: exactLogMask)
+            }
+        }
+        return expArg
+    }
+
+    @inlinable
+    @inline(__always)
+    static func gammaSmallFrontSIMD2(
+        x: SIMD2<Double>,
+        a: SIMD2<Double>,
+        cache: GammaShapeCache
+    ) -> SIMD2<Double> {
+        let isTiny = a .< 1.0e-10
+        let lnX = SpecialMathHelpers.logHiLo(x)
+        let (pHi, pErr) = twoProd(a, lnX.hi)
+        let pLo = pErr.addingProduct(a, lnX.lo)
+        let (sHi, sErr) = twoDiff(pHi, x)
+        let (eHi, eErr) = twoDiff(sHi, cache.logGammaSmall)
+        let (argHi, argLo) = twoSum(eHi, eErr + sErr + pLo)
+        var front = SpecialMathHelpers.expHiLo(SIMD2DD(hi: argHi, lo: argLo))
+        if _slowPath(any(isTiny)) {
+            let sa = a.replacing(with: 1.0e-12, where: .!isTiny)
+            let poly = gammaLgamma1PlusAOverA(sa)
+            let tinyArgDD = SpecialMathHelpers.ddAdd(
+                SpecialMathHelpers.logHiLo(sa),
+                SpecialMathHelpers.ddSub(
+                    SpecialMathHelpers.ddMul(SIMD2DD(sa), SpecialMathHelpers.ddSub(lnX, SIMD2DD(poly))),
+                    SIMD2DD(x)
+                )
+            )
+            front = front.replacing(with: SpecialMathHelpers.expHiLo(tinyArgDD), where: isTiny)
+        }
+        return front
+    }
+
+    @inlinable
+    @inline(__always)
     static func gammaFrontSIMD2(
         x: SIMD2<Double>,
         shape a: SIMD2<Double>,
-        cache: GammaShapeCache
+        cache: GammaShapeCache,
+        active: SIMDMask<SIMD2<Int64>> = SIMDMask<SIMD2<Int64>>(repeating: true)
     ) -> SIMD2<Double> {
-        let isSmall = a .< IncompleteGammaConstants.largeShapeBound.splat
+        let isSmall = active .& (a .< IncompleteGammaConstants.largeShapeBound.splat)
         if all(isSmall) {
-            let lnX = SpecialMathHelpers.logHiLo(x)
-            let (pHi, pErr) = twoProd(a, lnX.hi)
-            let pLo = pErr.addingProduct(a, lnX.lo)
-            let (sHi, sErr) = twoDiff(pHi, x)
-            let (eHi, eErr) = twoDiff(sHi, cache.logGammaSmall)
-            let (argHi, argLo) = twoSum(eHi, eErr + sErr + pLo)
-            return SpecialMathHelpers.expHiLo(SIMD2DD(hi: argHi, lo: argLo))
+            return gammaSmallFrontSIMD2(x: x, a: a, cache: cache)
         }
-        let isLarge = .!isSmall
+        let isLarge = active .& (.!isSmall)
         if all(isLarge) {
-            let (dxHi, dxLo) = twoDiff(x, a)
-            let dx = SIMD2DD(hi: dxHi, lo: dxLo)
-            let smallU = abs(dxHi) .<= 0.1 * a
-            var expArg = SIMD2DD(.zero)
-            if any(smallU) {
-                let (denHi, denLo) = twoSum(x, a)
-                let v = SpecialMathHelpers.ddDiv(dx, SIMD2DD(hi: denHi, lo: denLo))
-                let v2 = v.hi * v.hi
-                let tail = (2.0 * a * v.hi * v2) * SpecialMathHelpers.logOddTailPoly(v2)
-                let lead = SpecialMathHelpers.ddMul(SIMD2DD(hi: -dx.hi, lo: -dx.lo), v)
-                let arg = SpecialMathHelpers.ddSub(
-                    SpecialMathHelpers.ddAdd(lead, SIMD2DD(tail)),
-                    SIMD2DD(cache.stirlingA)
-                )
-                expArg = expArg.replacing(with: arg, where: smallU)
-            }
-            let largeU = .!smallU
-            if any(largeU) {
-                let lnX = SpecialMathHelpers.logHiLo(x)
-                let (dlHi, dlErr) = twoDiff(lnX.hi, cache.lnA.hi)
-                let dlLo = dlErr + (lnX.lo - cache.lnA.lo)
-                let (pHi, pErr) = twoProd(a, dlHi)
-                let pLo = pErr.addingProduct(a, dlLo)
-                let (sHi, sErr) = twoDiff(pHi, dxHi)
-                let (eHi, eErr) = twoDiff(sHi, cache.stirlingA)
-                let (argHi, argLo) = twoSum(eHi, eErr + sErr + pLo - dxLo)
-                expArg = expArg.replacing(with: SIMD2DD(hi: argHi, lo: argLo), where: largeU)
-            }
+            let expArg = gammaLargeFrontArgSIMD2(x: x, a: a, cache: cache, laneMask: isLarge)
             return cache.sqrtAOver2Pi * SpecialMathHelpers.expHiLo(expArg)
         }
         var front = SIMD2<Double>.zero
         if any(isLarge) {
             let sa = a.replacing(with: 12.0, where: .!isLarge)
             let sx = x.replacing(with: 12.0, where: .!isLarge)
-            let (dxHi, dxLo) = twoDiff(sx, sa)
-            let dx = SIMD2DD(hi: dxHi, lo: dxLo)
-            let smallU = isLarge .& (abs(dxHi) .<= 0.1 * sa)
-            var expArg = SIMD2DD(.zero)
-            if any(smallU) {
-                let (denHi, denLo) = twoSum(sx, sa)
-                let v = SpecialMathHelpers.ddDiv(dx, SIMD2DD(hi: denHi, lo: denLo))
-                let v2 = v.hi * v.hi
-                let tail = (2.0 * sa * v.hi * v2) * SpecialMathHelpers.logOddTailPoly(v2)
-                let lead = SpecialMathHelpers.ddMul(SIMD2DD(hi: -dx.hi, lo: -dx.lo), v)
-                let arg = SpecialMathHelpers.ddSub(
-                    SpecialMathHelpers.ddAdd(lead, SIMD2DD(tail)),
-                    SIMD2DD(cache.stirlingA)
-                )
-                expArg = expArg.replacing(with: arg, where: smallU)
-            }
-            let largeU = isLarge .& (.!smallU)
-            if any(largeU) {
-                let lnX = SpecialMathHelpers.logHiLo(sx)
-                let (dlHi, dlErr) = twoDiff(lnX.hi, cache.lnA.hi)
-                let dlLo = dlErr + (lnX.lo - cache.lnA.lo)
-                let (pHi, pErr) = twoProd(sa, dlHi)
-                let pLo = pErr.addingProduct(sa, dlLo)
-                let (sHi, sErr) = twoDiff(pHi, dxHi)
-                let (eHi, eErr) = twoDiff(sHi, cache.stirlingA)
-                let (argHi, argLo) = twoSum(eHi, eErr + sErr + pLo - dxLo)
-                expArg = expArg.replacing(with: SIMD2DD(hi: argHi, lo: argLo), where: largeU)
-            }
+            let expArg = gammaLargeFrontArgSIMD2(x: sx, a: sa, cache: cache, laneMask: isLarge)
             let val = cache.sqrtAOver2Pi * SpecialMathHelpers.expHiLo(expArg)
             front = front.replacing(with: val, where: isLarge)
         }
         if any(isSmall) {
-            let sa = a.replacing(with: 1.0, where: isLarge)
-            let sx = x.replacing(with: 1.0, where: isLarge)
-            let lnX = SpecialMathHelpers.logHiLo(sx)
-            let (pHi, pErr) = twoProd(sa, lnX.hi)
-            let pLo = pErr.addingProduct(sa, lnX.lo)
-            let (sHi, sErr) = twoDiff(pHi, sx)
-            let (eHi, eErr) = twoDiff(sHi, cache.logGammaSmall)
-            let (argHi, argLo) = twoSum(eHi, eErr + sErr + pLo)
-            front = front.replacing(with: SpecialMathHelpers.expHiLo(SIMD2DD(hi: argHi, lo: argLo)), where: isSmall)
+            let sa = a.replacing(with: 1.0, where: .!isSmall)
+            let sx = x.replacing(with: 1.0, where: .!isSmall)
+            front = front.replacing(with: gammaSmallFrontSIMD2(x: sx, a: sa, cache: cache), where: isSmall)
         }
         return front
     }
@@ -514,7 +508,7 @@ extension SIMDMath {
         active: SIMDMask<SIMD2<Int64>>,
         checkTemme: Bool = true
     ) -> (cdf: SIMD2<Double>, front: SIMD2<Double>) {
-        let front = gammaFrontSIMD2(x: x, shape: shape, cache: cache)
+        let front = gammaFrontSIMD2(x: x, shape: shape, cache: cache, active: active)
         let useTemme =
             checkTemme
             ? gammaTemmeUseMask(x: x, shape: shape, active: active)
@@ -525,24 +519,29 @@ extension SIMDMath {
         let remActive = active .& (.!useTemme)
         let useSeries = remActive .& ((x .< shape + 1.0) .| ((3.0 * x * (x - shape)) .< 1.0))
         let useCF = remActive .& (.!useSeries)
-        let smallUpper = useSeries .& useUpper .& (shape .< 0.25)
+        let smallUpper = useSeries .& (shape .< 0.25)
         if all(useSeries) {
             if all(smallUpper) {
-                return (gammaUpperSmallShapeSIMD2(x: x, a: shape, active: smallUpper), front)
+                return (gammaUpperSmallShapeSIMD2(x: x, a: shape, useUpper: useUpper, active: smallUpper), front)
             }
-            let base: SIMD2<Double>
-            if all(useUpper), any((.!smallUpper) .& (front .< 0.001)) {
-                base = gammaUpperSmallFrontSIMD2(x: x, a: shape, front: front, active: useSeries .& (.!smallUpper))
-            } else {
-                let sum = gammaSeriesSIMD2(x: x, a: shape, active: useSeries .& (.!smallUpper))
+            let remSeries = useSeries .& (.!smallUpper)
+            let smallFront = remSeries .& useUpper .& (front .< 0.001)
+            let stdSeries = remSeries .& (.!smallFront)
+            var base = SIMD2<Double>.zero
+            if any(stdSeries) {
+                let sum = gammaSeriesSIMD2(x: x, a: shape, active: stdSeries)
                 let pVal = min(max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-                base = pVal.replacing(with: 1.0 - pVal, where: useUpper)
+                base = base.replacing(with: pVal.replacing(with: 1.0 - pVal, where: useUpper), where: stdSeries)
+            }
+            if any(smallFront) {
+                base = base.replacing(
+                    with: gammaUpperSmallFrontSIMD2(x: x, a: shape, front: front, active: smallFront),
+                    where: smallFront)
             }
             if any(smallUpper) {
-                return (
-                    base.replacing(
-                        with: gammaUpperSmallShapeSIMD2(x: x, a: shape, active: smallUpper), where: smallUpper), front
-                )
+                base = base.replacing(
+                    with: gammaUpperSmallShapeSIMD2(x: x, a: shape, useUpper: useUpper, active: smallUpper),
+                    where: smallUpper)
             }
             return (base, front)
         }
@@ -560,21 +559,22 @@ extension SIMDMath {
         }
         if any(useSeries) {
             let remSeries = useSeries .& (.!smallUpper)
-            if any(remSeries) {
-                if all(useUpper), any(remSeries .& (front .< 0.001)) {
-                    cdf = cdf.replacing(
-                        with: gammaUpperSmallFrontSIMD2(x: x, a: shape, front: front, active: remSeries),
-                        where: remSeries)
-                } else {
-                    let sum = gammaSeriesSIMD2(x: x, a: shape, active: remSeries)
-                    let pVal = min(max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-                    let val = pVal.replacing(with: 1.0 - pVal, where: useUpper)
-                    cdf = cdf.replacing(with: val, where: remSeries)
-                }
+            let smallFront = remSeries .& useUpper .& (front .< 0.001)
+            let stdSeries = remSeries .& (.!smallFront)
+            if any(stdSeries) {
+                let sum = gammaSeriesSIMD2(x: x, a: shape, active: stdSeries)
+                let pVal = min(max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+                let val = pVal.replacing(with: 1.0 - pVal, where: useUpper)
+                cdf = cdf.replacing(with: val, where: stdSeries)
+            }
+            if any(smallFront) {
+                cdf = cdf.replacing(
+                    with: gammaUpperSmallFrontSIMD2(x: x, a: shape, front: front, active: smallFront),
+                    where: smallFront)
             }
             if any(smallUpper) {
                 cdf = cdf.replacing(
-                    with: gammaUpperSmallShapeSIMD2(x: x, a: shape, active: smallUpper),
+                    with: gammaUpperSmallShapeSIMD2(x: x, a: shape, useUpper: useUpper, active: smallUpper),
                     where: smallUpper)
             }
         }
@@ -587,16 +587,10 @@ extension SIMDMath {
         return (cdf, front)
     }
 
-    @usableFromInline
-    @inline(never)
-    static func gammaUpperSmallShapeSIMD2(
-        x: SIMD2<Double>,
-        a: SIMD2<Double>,
-        active initialActive: SIMDMask<SIMD2<Int64>>
-    ) -> SIMD2<Double> {
-        let sx = x.replacing(with: 0.5, where: .!initialActive)
-        let sa = a.replacing(with: 0.1, where: .!initialActive)
-        // Degree-12 Chebyshev polynomial for lgamma(1 + a) / a on (0, 0.25] (avoids 1 + a rounding).
+    /// Degree-12 Chebyshev polynomial for `lgamma(1 + a) / a` on `(0, 0.25]` (avoids `1 + a` rounding).
+    @inlinable
+    @inline(__always)
+    static func gammaLgamma1PlusAOverA(_ sa: SIMD2<Double>) -> SIMD2<Double> {
         var poly = SIMD2<Double>(repeating: -0.019216942486934566)
         poly = hornerStep(poly, sa, 0.05222651189476372)
         poly = hornerStep(poly, sa, -0.07971438897993256)
@@ -609,10 +603,24 @@ extension SIMDMath {
         poly = hornerStep(poly, sa, 0.2705808082159214)
         poly = hornerStep(poly, sa, -0.40068563438413923)
         poly = hornerStep(poly, sa, 0.8224670334241025)
-        poly = hornerStep(poly, sa, -0.5772156649015329)
-        let t = sa * (log(sx) - poly)
-        let lead = -expm1(t)
-        let xaOverG = exp(t)
+        return hornerStep(poly, sa, -0.5772156649015329)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func gammaUpperSmallShapeSIMD2(
+        x: SIMD2<Double>,
+        a: SIMD2<Double>,
+        useUpper: SIMDMask<SIMD2<Int64>>,
+        active initialActive: SIMDMask<SIMD2<Int64>>
+    ) -> SIMD2<Double> {
+        let sx = x.replacing(with: 0.5, where: .!initialActive)
+        let sa = a.replacing(with: 0.1, where: .!initialActive)
+        let poly = gammaLgamma1PlusAOverA(sa)
+        let lnDiff = SpecialMathHelpers.ddSub(SpecialMathHelpers.logHiLo(sx), SIMD2DD(poly))
+        let tDD = SpecialMathHelpers.ddMul(SIMD2DD(sa), lnDiff)
+        let lead = -expm1(tDD.hi) - exp(tDD.hi) * tDD.lo
+        let xaOverG = SpecialMathHelpers.expHiLo(tDD)
         var term = SIMD2<Double>(repeating: 1.0)
         var sum = SIMD2<Double>.zero
         var active = initialActive
@@ -625,7 +633,8 @@ extension SIMDMath {
             active .&= abs(add) .> abs(sum) * 1.0e-16
         }
         let q = lead - (sa * xaOverG) * sum
-        return min(max(q, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+        let p = xaOverG * (1.0 + sa * sum)
+        return min(max(p.replacing(with: q, where: useUpper), SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
     }
 
     @usableFromInline
@@ -642,11 +651,14 @@ extension SIMDMath {
             return SIMD2<Double>(repeating: 1.0)
         }
         let remActive = initialActive .& (.!skip)
-        if all((x .< 1.0e25) .& (a .< 1.0e25)) {
+        let block8Mask = remActive .& (x .< 1.0e25) .& (a .< 1.0e25)
+        let fallbackMask = remActive .& (.!block8Mask)
+        var result = SIMD2<Double>(repeating: 1.0)
+        if any(block8Mask) {
             let eps = SIMD2<Double>(repeating: 1.0e-15)
-            var active = remActive
-            var ap = a.replacing(with: 1.0, where: .!remActive)
-            let sx = x.replacing(with: 0.0, where: .!remActive)
+            var active = block8Mask
+            var ap = a.replacing(with: 1.0, where: .!block8Mask)
+            let sx = x.replacing(with: 0.0, where: .!block8Mask)
             var term = (1.0 / ap).replacing(with: 0.0, where: .!active)
             var blockSum = term
             let x2 = sx * sx
@@ -685,11 +697,14 @@ extension SIMDMath {
                 if !any(active) { break }
             }
             let pVal = min(max(blockSum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-            return (1.0 - pVal).replacing(with: 1.0, where: skip)
+            result = result.replacing(with: 1.0 - pVal, where: block8Mask)
         }
-        let sum = gammaSeriesSIMD2(x: x, a: a, active: remActive)
-        let pVal = min(max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-        return (1.0 - pVal).replacing(with: 1.0, where: skip)
+        if _slowPath(any(fallbackMask)) {
+            let sum = gammaSeriesSIMD2(x: x, a: a, active: fallbackMask)
+            let pVal = min(max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+            result = result.replacing(with: 1.0 - pVal, where: fallbackMask)
+        }
+        return result.replacing(with: 1.0, where: skip)
     }
 
     @inlinable
@@ -807,14 +822,16 @@ extension SIMDMath {
         let fpMin = SIMD2<Double>(repeating: 1.0e-300)
         let sx = x.replacing(with: 2.0, where: .!initialActive)
         let sa = a.replacing(with: 1.0, where: .!initialActive)
-        var active = initialActive
-        var b = sx + 1.0 - sa
-        var d = 1.0 / b.replacing(with: 1.0, where: abs(b) .< fpMin)
-        var deltaH = d
-        var h = d
-        var di = SIMD2<Double>.zero
         let eps = SIMD2<Double>(repeating: 1.0e-15)
-        if all((sx .< 1.0e50) .& (sa .< 1.0e50)) {
+        let block2Mask = initialActive .& (sx .< 1.0e50) .& (sa .< 1.0e50)
+        let singleMask = initialActive .& (.!block2Mask)
+        var result = SIMD2<Double>.zero
+        if any(block2Mask) {
+            var active = block2Mask
+            var b = sx + 1.0 - sa
+            var d = 1.0 / b.replacing(with: 1.0, where: abs(b) .< fpMin)
+            var h = d
+            var di = SIMD2<Double>.zero
             var w = d * d
             for _ in 1...1000 {
                 let i1 = di + 1.0
@@ -840,23 +857,102 @@ extension SIMDMath {
                 active .&= (abs(dh12) .> thresh) .| (abs(nextW) .> thresh * abs(nextD))
                 if !any(active) { break }
             }
-            return h
+            result = result.replacing(with: h, where: block2Mask)
         }
-        for _ in 1...2000 {
-            di += 1.0
-            let an = di * (sa - di)
-            b += 2.0
-            let denom = b + an * d
-            let nextD = 1.0 / denom
-            let nextDeltaH = (-an * d * nextD) * deltaH
-            let nextH = h + nextDeltaH
-            d = nextD
-            deltaH = nextDeltaH
-            h = h.replacing(with: nextH, where: active)
-            active .&= abs(nextDeltaH) .> nextH * eps
-            if !any(active) { break }
+        if _slowPath(any(singleMask)) {
+            var active = singleMask
+            var b = sx + 1.0 - sa
+            var d = 1.0 / b.replacing(with: 1.0, where: abs(b) .< fpMin)
+            var deltaH = d
+            var h = d
+            var di = SIMD2<Double>.zero
+            for _ in 1...2000 {
+                di += 1.0
+                let an = di * (sa - di)
+                b += 2.0
+                let denom = b + an * d
+                let nextD = 1.0 / denom
+                let nextDeltaH = (-an * d * nextD) * deltaH
+                let nextH = h + nextDeltaH
+                d = nextD
+                deltaH = nextDeltaH
+                h = h.replacing(with: nextH, where: active)
+                active .&= abs(nextDeltaH) .> nextH * eps
+                if !any(active) { break }
+            }
+            result = result.replacing(with: h, where: singleMask)
         }
-        return h
+        return result
+    }
+
+    // MARK: - Public API: regularizedLowerGammaInv, regularizedUpperGammaInv
+
+    /// Evaluates the inverse regularized lower incomplete gamma function `P^-1(shape, p)` on `SIMD2<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedLowerGammaInv(_ p: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
+        let isValid = (p .>= 0.0) .& (p .<= 1.0) .& (shape .> 0.0) .& (shape .< .infinity)
+        let isInterior = isValid .& (p .> 0.0) .& (p .< 1.0)
+        if any(isInterior) {
+            return regularizedGammaInvSIMD2(
+                target: p, shape: shape, isValid: isValid, isInterior: isInterior, isUpper: false)
+        }
+        let res = SIMD2<Double>.zero.replacing(with: .infinity, where: isValid .& (p .== 1.0))
+        return res.replacing(with: .nan, where: .!isValid)
+    }
+
+    /// Evaluates `P^-1(shape, p)` on `SIMD4<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedLowerGammaInv(_ p: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(
+            lowHalf: regularizedLowerGammaInv(p.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedLowerGammaInv(p.highHalf, shape: shape.highHalf)
+        )
+    }
+
+    /// Evaluates `P^-1(shape, p)` on `SIMD8<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedLowerGammaInv(_ p: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(
+            lowHalf: regularizedLowerGammaInv(p.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedLowerGammaInv(p.highHalf, shape: shape.highHalf)
+        )
+    }
+
+    /// Evaluates the inverse regularized upper incomplete gamma function `Q^-1(shape, q)` on `SIMD2<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedUpperGammaInv(_ q: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
+        let isValid = (q .>= 0.0) .& (q .<= 1.0) .& (shape .> 0.0) .& (shape .< .infinity)
+        let isInterior = isValid .& (q .> 0.0) .& (q .< 1.0)
+        if any(isInterior) {
+            return regularizedGammaInvSIMD2(
+                target: q, shape: shape, isValid: isValid, isInterior: isInterior, isUpper: true)
+        }
+        let res = SIMD2<Double>.zero.replacing(with: .infinity, where: isValid .& (q .== 0.0))
+        return res.replacing(with: .nan, where: .!isValid)
+    }
+
+    /// Evaluates `Q^-1(shape, q)` on `SIMD4<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedUpperGammaInv(_ q: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(
+            lowHalf: regularizedUpperGammaInv(q.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedUpperGammaInv(q.highHalf, shape: shape.highHalf)
+        )
+    }
+
+    /// Evaluates `Q^-1(shape, q)` on `SIMD8<Double>`.
+    @inlinable
+    @inline(__always)
+    public static func regularizedUpperGammaInv(_ q: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(
+            lowHalf: regularizedUpperGammaInv(q.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedUpperGammaInv(q.highHalf, shape: shape.highHalf)
+        )
     }
 
     // MARK: - Core Inverse Kernels
@@ -873,13 +969,17 @@ extension SIMDMath {
         let isZero = isValid .& (u .== 0.0)
         let isOne = isValid .& (u .== 1.0)
         let isExp = isInterior .& (a .== 1.0)
-        let active0 = isInterior .& (.!isExp)
+        let isHuge = isInterior .& (.!isExp) .& (a .>= 1.0e38)
+        let active0 = isInterior .& (.!isExp) .& (.!isHuge)
 
         var res = SIMD2<Double>.zero
         if any(isExp) {
             let su = u.replacing(with: 0.5, where: .!isExp)
             let val = isUpper ? -log(su) : -log1p(-su)
             res = res.replacing(with: val, where: isExp)
+        }
+        if _slowPath(any(isHuge)) {
+            res = res.replacing(with: a, where: isHuge)
         }
         if any(active0) {
             let solved = solveGammaInvSIMD2(
@@ -897,6 +997,113 @@ extension SIMDMath {
     }
 
     @inlinable
+    @inline(__always)
+    static func logGammaAPlus1SIMD2(_ a: SIMD2<Double>, cache: GammaShapeCache) -> SIMD2<Double> {
+        let tiny = a .< 0.25
+        let mid = (.!tiny) .& (a .< IncompleteGammaConstants.largeShapeBound.splat)
+        let large = a .>= IncompleteGammaConstants.largeShapeBound.splat
+        var out = SIMD2<Double>.zero
+        if _slowPath(any(tiny)) {
+            let sa = a.replacing(with: 0.1, where: .!tiny)
+            out = out.replacing(with: sa * gammaLgamma1PlusAOverA(sa), where: tiny)
+        }
+        if any(mid) {
+            out = out.replacing(with: cache.logGammaSmall + log(a), where: mid)
+        }
+        if any(large) {
+            let sa = a.replacing(with: 12.0, where: .!large)
+            let st = (sa + 0.5) * cache.lnA.hi - sa + MathConstants.halfLn2PiHi + cache.stirlingA
+            out = out.replacing(with: st, where: large)
+        }
+        return out
+    }
+
+    @inlinable
+    @inline(__always)
+    static func gammaInvInitialGuessSIMD2(
+        tailTarget: SIMD2<Double>,
+        a: SIMD2<Double>,
+        cache: GammaShapeCache,
+        useUpperMask: SIMDMask<SIMD2<Int64>>,
+        initialActive: SIMDMask<SIMD2<Int64>>
+    ) -> (guess: SIMD2<Double>, underflowed: SIMDMask<SIMD2<Int64>>) {
+        let isLargeA = initialActive .& (a .>= IncompleteGammaConstants.largeShapeBound.splat)
+        let zMag = 1.4142135623730950488 * erfcinv(2.0 * min(tailTarget, SIMD2<Double>(repeating: 0.5)))
+        let z = zMag.replacing(with: -zMag, where: .!useUpperMask)
+        var x = SIMD2<Double>.zero
+        var needLowerTail = SIMDMask<SIMD2<Int64>>(repeating: false)
+        let needWH = initialActive .& (.!isLargeA)
+        if any(needWH) {
+            let sa = a.replacing(with: 1.0, where: .!needWH)
+            let d = 1.0 / (9.0 * sa)
+            let w = 1.0 - d + z * d.squareRoot()
+            let badW = .!(w .> 0.15) .| .!(w .< .infinity)
+            let wh = (sa * w * w * w).replacing(with: max(SIMD2<Double>(repeating: 1.0e-12), sa * 0.01), where: badW)
+            x = x.replacing(with: wh, where: needWH)
+            needLowerTail .|= needWH .& (.!useUpperMask) .& (badW .| (sa .< 1.0) .| (tailTarget .< 1.0e-6))
+        }
+        if any(isLargeA) {
+            let safeLargeA = a.replacing(with: 12.0, where: .!isLargeA)
+            let sqrtA = safeLargeA.squareRoot()
+            let invSqrtA = 1.0 / sqrtA
+            let invA = invSqrtA * invSqrtA
+            let (z2, z3) = (z * z, z * z * z)
+            let (z4, z5) = (z2 * z2, z * z2 * z2)
+            let cf =
+                safeLargeA + z * sqrtA + (z2 - 1.0) * (1.0 / 3.0)
+                + (z3 - 7.0 * z) * (invSqrtA * (1.0 / 36.0))
+                - (3.0 * z4 + 7.0 * z2 - 16.0) * (invA * (1.0 / 810.0))
+                + (9.0 * z5 + 256.0 * z3 - 433.0 * z) * (invA * invSqrtA * (1.0 / 38_880.0))
+            let validCF = (cf .> safeLargeA * 0.1) .& (cf .< .infinity)
+            x = x.replacing(with: cf.replacing(with: safeLargeA * 0.1, where: .!validCF), where: isLargeA)
+            needLowerTail .|= isLargeA .& (.!useUpperMask) .& (.!validCF)
+        }
+        let underflowed: SIMDMask<SIMD2<Int64>>
+        if any(needLowerTail) {
+            let lnX0 = (log(tailTarget) + logGammaAPlus1SIMD2(a, cache: cache)) / a
+            let x0 = exp(lnX0)
+            let isUnder = needLowerTail .& ((lnX0 .< -744.0) .| (x0 .== 0.0))
+            underflowed = isUnder
+            x = x.replacing(with: x0, where: needLowerTail .& (.!isUnder) .& (x0 .< .infinity))
+        } else {
+            underflowed = SIMDMask<SIMD2<Int64>>(repeating: false)
+        }
+        let smallUpperA = initialActive .& useUpperMask .& (a .< 1.0)
+        var smallUpperUnder = SIMDMask<SIMD2<Int64>>(repeating: false)
+        let tinyLargeX = smallUpperA .& (a .< 1.0e-10) .& (tailTarget .<= 0.25 * a)
+        if _slowPath(any(smallUpperA)) {
+            let sa = a.replacing(with: 1.0, where: .!smallUpperA)
+            if any(tinyLargeX) {
+                let t = -log(tailTarget.replacing(with: 1.0e-12, where: .!tinyLargeX) / sa)
+                let xUp = max(SIMD2<Double>(repeating: 1.0), t - log(max(t, SIMD2<Double>(repeating: 1.0))))
+                x = x.replacing(with: xUp, where: tinyLargeX)
+            }
+            let smallUpperSmallX = smallUpperA .& (.!tinyLargeX)
+            if any(smallUpperSmallX) {
+                let safeT = tailTarget.replacing(with: 0.5, where: .!smallUpperSmallX)
+                let safeA = a.replacing(with: 1.0, where: .!smallUpperSmallX)
+                let lnX0 = (log1p(-safeT) + logGammaAPlus1SIMD2(safeA, cache: cache)) / safeA
+                let x0 = exp(lnX0)
+                let isSmallUnder = smallUpperSmallX .& ((lnX0 .< -744.0) .| (x0 .== 0.0))
+                smallUpperUnder = isSmallUnder
+                let useEst = smallUpperSmallX .& (.!isSmallUnder) .& (lnX0 .< -2.0)
+                x = x.replacing(with: x0, where: useEst)
+            }
+        }
+        let needUpperTail =
+            initialActive .& useUpperMask .& (tailTarget .< 1.0e-6) .& (a .< 12.0)
+            .& (.!tinyLargeX) .& (.!smallUpperUnder)
+            .& ((a .>= 1.0) .| (tailTarget .<= 0.25 * a))
+        if _slowPath(any(needUpperTail)) {
+            let sa = a.replacing(with: 1.0, where: .!needUpperTail)
+            let t = -log(tailTarget.replacing(with: 1.0e-6, where: .!needUpperTail))
+            let xUp = max(0.5 * t, t + (sa - 1.0) * log(t) - cache.logGammaSmall)
+            x = x.replacing(with: xUp, where: needUpperTail .& (xUp .> 0.0) .& (xUp .< .infinity))
+        }
+        return (x, underflowed .| smallUpperUnder)
+    }
+
+    @inlinable
     static func solveGammaInvSIMD2(
         target rawTarget: SIMD2<Double>,
         a: SIMD2<Double>,
@@ -904,69 +1111,62 @@ extension SIMDMath {
         initialActive: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
         let cache = GammaShapeCache.make(shape: a, active: initialActive)
-        let isLargeA = initialActive .& (a .>= IncompleteGammaConstants.largeShapeBound.splat)
         let useUpperMask: SIMDMask<SIMD2<Int64>> =
             isUpper ? (rawTarget .<= 0.5) : (rawTarget .> 0.5)
         let tailTarget =
             isUpper
             ? rawTarget.replacing(with: 1.0 - rawTarget, where: .!useUpperMask)
             : rawTarget.replacing(with: 1.0 - rawTarget, where: useUpperMask)
-
-        let clampedTail = min(
-            max(tailTarget, SIMD2<Double>(repeating: 1.0e-300)),
-            SIMD2<Double>(repeating: 0.5)
-        )
-        let zMag = 1.4142135623730950488 * erfcinv(2.0 * clampedTail)
-        let z = zMag.replacing(with: -zMag, where: .!useUpperMask)
-
-        var x = SIMD2<Double>.zero
-        let needWH = initialActive .& (.!isLargeA)
-        if any(needWH) {
-            let sa = a.replacing(with: 1.0, where: .!needWH)
-            let d = 1.0 / (9.0 * sa)
-            let w = 1.0 - d + z * d.squareRoot()
-            let badW = .!(w .> 0.1) .| .!(w .< .infinity)
-            let wh = (sa * w * w * w).replacing(with: max(SIMD2<Double>(repeating: 1.0e-12), sa * 0.01), where: badW)
-            x = x.replacing(with: wh, where: needWH)
-        }
-        if any(isLargeA) {
-            let safeLargeA = a.replacing(with: 12.0, where: .!isLargeA)
-            let sqrtA = safeLargeA.squareRoot()
-            let invSqrtA = 1.0 / sqrtA
-            let invA = invSqrtA * invSqrtA
-            let z2 = z * z
-            let z3 = z * z2
-            let z4 = z2 * z2
-            let z5 = z * z4
-            let cf =
-                safeLargeA
-                + z * sqrtA
-                + (z2 - 1.0) * (1.0 / 3.0)
-                + (z3 - 7.0 * z) * (invSqrtA * (1.0 / 36.0))
-                - (3.0 * z4 + 7.0 * z2 - 16.0) * (invA * (1.0 / 810.0))
-                + (9.0 * z5 + 256.0 * z3 - 433.0 * z) * (invA * invSqrtA * (1.0 / 38_880.0))
-            let validCF = (cf .> safeLargeA * 0.1) .& (cf .< .infinity)
-            let safeCF = cf.replacing(with: safeLargeA * 0.1, where: .!validCF)
-            x = x.replacing(with: safeCF, where: isLargeA)
-        }
-        let minPos = SIMD2<Double>(repeating: Double.leastNormalMagnitude)
-        let pSmall = isUpper ? (1.0 - rawTarget) : rawTarget
-        let needSubOne = initialActive .& (a .< 1.0) .& (pSmall .> 0.0) .& (pSmall .<= 0.6)
-        if any(needSubOne) {
-            let logGammaAPlus1 = cache.logGammaSmall + log(a)
-            let safePSmall = max(pSmall, minPos)
-            let xLt1Raw = exp((log(safePSmall) + logGammaAPlus1) / a)
-            let xLt1 = xLt1Raw.replacing(with: minPos, where: (.!(xLt1Raw .< .infinity)) .| (xLt1Raw .<= 0.0))
-            x = x.replacing(with: xLt1, where: needSubOne)
-        }
-        x = max(x, minPos)
-
+        let minSub = SIMD2<Double>(repeating: Double.leastNonzeroMagnitude)
+        let (guess, underflowed) = gammaInvInitialGuessSIMD2(
+            tailTarget: tailTarget, a: a, cache: cache, useUpperMask: useUpperMask, initialActive: initialActive)
+        var x = max(guess, minSub)
         let aScale = min(a, SIMD2<Double>(repeating: 1.0))
-        let fTol = 2.0e-15 * aScale * max(tailTarget, SIMD2<Double>(repeating: 1.0e-300))
+        let fTol = 2.0e-15 * aScale * tailTarget
         var lo = SIMD2<Double>.zero
         var hi = SIMD2<Double>(repeating: .infinity)
         var prevSpan = hi
-        var active = initialActive
+        var active = initialActive .& (.!underflowed) .& (a .< 1.0e7)
+        if _slowPath(any(underflowed)) {
+            let (pMin, _) = gammaCDFAndFrontSIMD2(
+                x: minSub, shape: a, cache: cache, useUpper: useUpperMask, active: underflowed)
+            let reallyZero =
+                underflowed .& (pMin .>= tailTarget).replacing(with: pMin .<= tailTarget, where: useUpperMask)
+            x = x.replacing(with: 0.0, where: reallyZero)
+            let retry = underflowed .& (.!reallyZero)
+            active .|= retry
+            x = x.replacing(with: minSub, where: retry)
+        }
+        let tinyRatioUpper =
+            active .& useUpperMask .& (a .< 1.0e-10) .& (tailTarget .> 0.25 * a)
+        if _slowPath(any(tinyRatioUpper)) {
+            let solvedTiny = solveGammaUpperTinyRatioSIMD2(q: tailTarget, a: a, active: tinyRatioUpper)
+            x = x.replacing(with: solvedTiny, where: tinyRatioUpper)
+            active .&= .!tinyRatioUpper
+        }
+        let smallAExact = active .& (a .< 0.25) .& (x .< 4.0e-18)
+        if _slowPath(any(smallAExact)) {
+            let exact = gammaSmallAExactSIMD2(
+                a: a, tailTarget: tailTarget, useUpperMask: useUpperMask, active: smallAExact)
+            x = x.replacing(with: exact.value, where: exact.mask)
+            active .&= .!exact.mask
+        }
+        let logSpaceUpper =
+            active .& useUpperMask .& (tailTarget .< 1.0e-290)
+            .& ((a .>= 1.0e-10) .| (tailTarget .<= 0.25 * a))
+        if _slowPath(any(logSpaceUpper)) {
+            let solvedLog = solveGammaUpperLogSpaceSIMD2(
+                q: tailTarget, a: a, xInit: x, cache: cache, active: logSpaceUpper)
+            x = x.replacing(with: solvedLog, where: logSpaceUpper)
+            active .&= .!logSpaceUpper
+        }
+        let logSpaceLower = active .& (.!useUpperMask) .& (tailTarget .< 1.0e-290)
+        if _slowPath(any(logSpaceLower)) {
+            let solvedLog = solveGammaLowerLogSpaceSIMD2(
+                p: tailTarget, a: a, xInit: x, cache: cache, active: logSpaceLower)
+            x = x.replacing(with: solvedLog, where: logSpaceLower)
+            active .&= .!logSpaceLower
+        }
 
         for iter in 0..<64 {
             if !any(active) { break }
@@ -979,20 +1179,273 @@ extension SIMDMath {
             lo = lo.replacing(with: x, where: active .& (f .< 0.0))
             hi = hi.replacing(with: x, where: active .& (f .>= 0.0))
             let span = hi - lo
-            active .&= span .> 4.0e-15 * max(minPos, x)
+            active .&= span .> 4.0e-15 * max(minSub, x)
             if !any(active) { break }
 
-            let invX = 1.0 / x
-            let pdf = front * invX
-            let dLogPdf = (a - 1.0) * invX - 1.0
+            let subX = x .< 1.0e-150
+            let invX = 1.0 / x.replacing(with: 1.0, where: subX)
+            var pdf = front * invX
+            var dLogPdf = (a - 1.0) * invX - 1.0
+            var d2LogPdf = abs(a - 1.0) * (invX * invX)
+            if _slowPath(any(subX)) {
+                pdf = pdf.replacing(with: front / x, where: subX)
+                dLogPdf = dLogPdf.replacing(with: (a - 1.0) / x - 1.0, where: subX)
+                d2LogPdf = d2LogPdf.replacing(with: .infinity, where: subX)
+            }
             let (next, halleyDone) = halleyBracketSIMD2(
-                x: x, lo: lo, hi: hi, f: f, pdf: pdf, dLogPdf: dLogPdf,
+                x: x, lo: lo, hi: hi, f: f, pdf: pdf,
+                logPdfDeriv: (d1: dLogPdf, d2: d2LogPdf),
                 prevSpan: prevSpan, iter: iter
             )
             prevSpan = span
-            let stepDone = halleyDone .| (abs(next - x) .<= 4.0e-15 * max(minPos, x))
+            let stepDone = halleyDone .| (abs(next - x) .<= 4.0e-15 * max(minSub, x))
             x = x.replacing(with: next, where: active)
             active .&= .!stepDone
+        }
+        return x
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func gammaSmallAExactSIMD2(
+        a: SIMD2<Double>,
+        tailTarget: SIMD2<Double>,
+        useUpperMask: SIMDMask<SIMD2<Int64>>,
+        active smallAExact: SIMDMask<SIMD2<Int64>>
+    ) -> (value: SIMD2<Double>, mask: SIMDMask<SIMD2<Int64>>) {
+        let safeA = a.replacing(with: 0.1, where: .!smallAExact)
+        let safeT = tailTarget.replacing(with: 0.25, where: .!smallAExact)
+        let (omHi, omLo) = twoDiff(SIMD2<Double>(repeating: 1.0), safeT)
+        let lowerDD = SIMD2DD(hi: safeT, lo: .zero).replacing(
+            with: SIMD2DD(hi: omHi, lo: omLo), where: useUpperMask)
+        let isSub = lowerDD.hi .< Double.leastNormalMagnitude
+        let normDD = lowerDD.replacing(
+            with: SIMD2DD(hi: lowerDD.hi * 0x1.0p512, lo: lowerDD.lo * 0x1.0p512), where: isSub)
+        let ln2Exact = SIMD2DD(
+            hi: SIMD2<Double>(repeating: 0x1.62e42fefa39efp-1),
+            lo: SIMD2<Double>(repeating: 0x1.abc9e3b39803fp-56)
+        )
+        let rawLn = SpecialMathHelpers.ddLogExact(normDD)
+        let lnTargetDD = rawLn.replacing(
+            with: SpecialMathHelpers.ddSub(rawLn, SIMD2DD(hi: 512.0 * ln2Exact.hi, lo: 512.0 * ln2Exact.lo)),
+            where: isSub)
+        let poly = gammaLgamma1PlusAOverA(safeA)
+        let lnX0DD = SpecialMathHelpers.ddAdd(
+            SpecialMathHelpers.ddDiv(lnTargetDD, SIMD2DD(safeA)),
+            SIMD2DD(poly)
+        )
+        let takeExact = smallAExact .& (lnX0DD.hi .< -40.0)
+        return (SpecialMathHelpers.expHiLo(lnX0DD), takeExact)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func solveGammaUpperTinyRatioSIMD2(
+        q: SIMD2<Double>,
+        a: SIMD2<Double>,
+        active initialActive: SIMDMask<SIMD2<Int64>>
+    ) -> SIMD2<Double> {
+        let sub = max(q, a) .< 1.0e-150
+        let sq = q.replacing(with: q * 0x1.0p500, where: sub)
+        let saScaled = a.replacing(with: a * 0x1.0p500, where: sub)
+        let rDD = SpecialMathHelpers.ddDiv(SIMD2DD(sq), SIMD2DD(saScaled))
+        let sa = a.replacing(with: 1.0e-12, where: .!initialActive)
+        let poly = gammaLgamma1PlusAOverA(sa)
+        let gammaDD = SIMD2DD(
+            hi: SIMD2<Double>(repeating: 0x1.2788cfc6fb619p-1),
+            lo: SIMD2<Double>(repeating: -0x1.6cb90701fbfabp-58)
+        )
+        let polyRem = sa * (0.8224670334241025 - 0.40068563438413923 * sa)
+        let u0DD = SpecialMathHelpers.ddSub(SpecialMathHelpers.ddAdd(rDD, gammaDD), SIMD2DD(polyRem))
+        let minUDD = SIMD2DD(SIMD2<Double>(repeating: 0.01))
+        var uDD = u0DD.replacing(with: minUDD, where: u0DD.hi .< 0.01)
+        var active = initialActive .& (uDD.hi .<= 746.0)
+        for _ in 0..<8 {
+            if !any(active) { break }
+            let suDD = uDD.replacing(with: SIMD2DD(SIMD2<Double>(repeating: 1.0)), where: .!active)
+            let x = SpecialMathHelpers.expHiLo(SIMD2DD(hi: -suDD.hi, lo: -suDD.lo))
+            let t = sa * (-suDD.hi - poly)
+            let smallT = abs(t) .< 1.0e-2
+            let safeT = t.replacing(with: 1.0, where: smallT)
+            let em1m1Poly =
+                t
+                * (0.5
+                    + t
+                    * ((1.0 / 6.0)
+                        + t * ((1.0 / 24.0) + t * ((1.0 / 120.0) + t * ((1.0 / 720.0) + t * (1.0 / 5040.0))))))
+            let em1m1 = ((expm1(safeT) - safeT) / safeT).replacing(with: em1m1Poly, where: smallT)
+            var term = SIMD2<Double>(repeating: 1.0)
+            var sum = SIMD2<Double>.zero
+            var serActive = active
+            for k in 1...32 {
+                if !any(serActive) { break }
+                let dk = Double(k)
+                term *= -x / dk
+                let add = term / (sa + dk)
+                sum += add.replacing(with: 0.0, where: .!serActive)
+                serActive .&= abs(add) .> abs(sum) * 1.0e-16
+            }
+            let uPlusPolyDD = SpecialMathHelpers.ddAdd(SpecialMathHelpers.ddSub(suDD, gammaDD), SIMD2DD(polyRem))
+            let scaledUDD = SpecialMathHelpers.ddAdd(
+                uPlusPolyDD,
+                SpecialMathHelpers.ddMul(uPlusPolyDD, SIMD2DD(em1m1))
+            )
+            let qOverADD = SpecialMathHelpers.ddSub(scaledUDD, SIMD2DD(exp(t) * sum))
+            let gDD = SpecialMathHelpers.ddSub(qOverADD, rDD)
+            let dg = exp(t - x)
+            let step = (gDD.hi + gDD.lo) / dg
+            let rawNext = SpecialMathHelpers.ddSub(suDD, SIMD2DD(step))
+            let floorDD = SIMD2DD(SIMD2<Double>(repeating: 1.0e-15))
+            let nextUDD = rawNext.replacing(with: floorDD, where: rawNext.hi .< 1.0e-15)
+            uDD = uDD.replacing(with: nextUDD, where: active)
+            active .&= (abs(step) .> 1.0e-16) .& (nextUDD.hi .<= 746.0)
+        }
+        return SpecialMathHelpers.expHiLo(SIMD2DD(hi: -uDD.hi, lo: -uDD.lo)).replacing(
+            with: 0.0, where: uDD.hi .> 746.0)
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func solveGammaLowerLogSpaceSIMD2(
+        p: SIMD2<Double>,
+        a: SIMD2<Double>,
+        xInit: SIMD2<Double>,
+        cache: GammaShapeCache,
+        active initialActive: SIMDMask<SIMD2<Int64>>
+    ) -> SIMD2<Double> {
+        let lnTargetDD = SpecialMathHelpers.logHiLo(p.replacing(with: 1.0e-300, where: .!initialActive))
+        let sa = a.replacing(with: 1.0, where: .!initialActive)
+        let isTiny = sa .< 1.0e-10
+        let isSmall = (.!isTiny) .& (sa .< IncompleteGammaConstants.largeShapeBound.splat)
+        let isLarge = (.!isTiny) .& (.!isSmall)
+        let lgSmallDD =
+            any(isSmall)
+            ? SpecialMathHelpers.lgammaHiLo(
+                sa.replacing(with: 1.0, where: .!isSmall),
+                lgammaTable: Self.lgammaTablePointer.pointer)
+            : SIMD2DD(.zero)
+        let halfLn2PiDD = SIMD2DD(
+            hi: SIMD2<Double>(repeating: MathConstants.halfLn2PiHi),
+            lo: SIMD2<Double>(repeating: MathConstants.halfLn2PiLo)
+        )
+        let minSub = SIMD2<Double>(repeating: Double.leastNonzeroMagnitude)
+        var x = max(min(xInit, sa + 1.0), minSub).replacing(with: 1.0, where: .!initialActive)
+        var active = initialActive
+
+        for _ in 0..<16 {
+            if !any(active) { break }
+            let sx = x.replacing(with: 1.0, where: .!active)
+            let lnXDD = SpecialMathHelpers.logHiLo(sx)
+            var lnFrontDD = SIMD2DD(.zero)
+            if any(isLarge .& active) {
+                let largeMask = isLarge .& active
+                let arg = gammaLargeFrontArgSIMD2(x: sx, a: sa, cache: cache, laneMask: largeMask)
+                let halfLnA = SIMD2DD(hi: 0.5 * cache.lnA.hi, lo: 0.5 * cache.lnA.lo)
+                lnFrontDD = lnFrontDD.replacing(
+                    with: SpecialMathHelpers.ddSub(SpecialMathHelpers.ddAdd(arg, halfLnA), halfLn2PiDD),
+                    where: largeMask)
+            }
+            if _slowPath(any(isSmall)) {
+                let aLnX = SpecialMathHelpers.ddMul(SIMD2DD(sa), lnXDD)
+                lnFrontDD = lnFrontDD.replacing(
+                    with: SpecialMathHelpers.ddSub(SpecialMathHelpers.ddSub(aLnX, SIMD2DD(sx)), lgSmallDD),
+                    where: isSmall)
+            }
+            if _slowPath(any(isTiny)) {
+                let lnA = SpecialMathHelpers.logHiLo(sa)
+                let poly = gammaLgamma1PlusAOverA(sa)
+                let aTerm = SpecialMathHelpers.ddMul(
+                    SIMD2DD(sa), SpecialMathHelpers.ddSub(lnXDD, SIMD2DD(poly)))
+                lnFrontDD = lnFrontDD.replacing(
+                    with: SpecialMathHelpers.ddSub(SpecialMathHelpers.ddAdd(lnA, aTerm), SIMD2DD(sx)),
+                    where: isTiny)
+            }
+            let s = gammaSeriesSIMD2(x: sx, a: sa, active: active)
+            let lnPDD = SpecialMathHelpers.ddAdd(
+                lnFrontDD, SpecialMathHelpers.logHiLo(max(s, SIMD2<Double>(repeating: 1.0e-300))))
+            let fDD = SpecialMathHelpers.ddSub(lnPDD, lnTargetDD)
+            let f = fDD.hi + fDD.lo
+            let rawStep = -f * sx * s
+            let maxStep = 0.5 * sx
+            let step = min(max(rawStep, -maxStep), maxStep)
+            let next = max(sx + step, minSub)
+            x = x.replacing(with: next, where: active)
+            active .&= (abs(step) .> 2.0e-15 * sx) .& (abs(f) .> 2.0e-15)
+        }
+        return x
+    }
+
+    @usableFromInline
+    @inline(never)
+    static func solveGammaUpperLogSpaceSIMD2(
+        q: SIMD2<Double>,
+        a: SIMD2<Double>,
+        xInit: SIMD2<Double>,
+        cache: GammaShapeCache,
+        active initialActive: SIMDMask<SIMD2<Int64>>
+    ) -> SIMD2<Double> {
+        let lnTargetDD = SpecialMathHelpers.logHiLo(q.replacing(with: 1.0e-300, where: .!initialActive))
+        let sa = a.replacing(with: 1.0, where: .!initialActive)
+        let isTiny = sa .< 1.0e-10
+        let isSmall = (.!isTiny) .& (sa .< IncompleteGammaConstants.largeShapeBound.splat)
+        let isLarge = (.!isTiny) .& (.!isSmall)
+        let lgSmallDD =
+            any(isSmall)
+            ? SpecialMathHelpers.lgammaHiLo(
+                sa.replacing(with: 1.0, where: .!isSmall),
+                lgammaTable: Self.lgammaTablePointer.pointer)
+            : SIMD2DD(.zero)
+        let lnTargetEffDD =
+            any(isTiny)
+            ? lnTargetDD.replacing(
+                with: SpecialMathHelpers.ddSub(lnTargetDD, SpecialMathHelpers.logHiLo(sa)),
+                where: isTiny)
+            : lnTargetDD
+        let halfLn2PiDD = SIMD2DD(
+            hi: SIMD2<Double>(repeating: MathConstants.halfLn2PiHi),
+            lo: SIMD2<Double>(repeating: MathConstants.halfLn2PiLo)
+        )
+        var x = max(xInit, sa + 1.0).replacing(with: 700.0, where: .!initialActive)
+        var active = initialActive
+
+        for _ in 0..<16 {
+            if !any(active) { break }
+            let sx = x.replacing(with: 700.0, where: .!active)
+            let lnXDD = SpecialMathHelpers.logHiLo(sx)
+            var lnFrontDD = SIMD2DD(.zero)
+            if any(isLarge .& active) {
+                let largeMask = isLarge .& active
+                let arg = gammaLargeFrontArgSIMD2(x: sx, a: sa, cache: cache, laneMask: largeMask)
+                let halfLnA = SIMD2DD(hi: 0.5 * cache.lnA.hi, lo: 0.5 * cache.lnA.lo)
+                lnFrontDD = lnFrontDD.replacing(
+                    with: SpecialMathHelpers.ddSub(SpecialMathHelpers.ddAdd(arg, halfLnA), halfLn2PiDD),
+                    where: largeMask)
+            }
+            if _slowPath(any(isSmall)) {
+                let aLnX = SpecialMathHelpers.ddMul(SIMD2DD(sa), lnXDD)
+                lnFrontDD = lnFrontDD.replacing(
+                    with: SpecialMathHelpers.ddSub(SpecialMathHelpers.ddSub(aLnX, SIMD2DD(sx)), lgSmallDD),
+                    where: isSmall)
+            }
+            if _slowPath(any(isTiny)) {
+                let poly = gammaLgamma1PlusAOverA(sa)
+                let aTerm = SpecialMathHelpers.ddMul(
+                    SIMD2DD(sa), SpecialMathHelpers.ddSub(lnXDD, SIMD2DD(poly)))
+                lnFrontDD = lnFrontDD.replacing(
+                    with: SpecialMathHelpers.ddSub(aTerm, SIMD2DD(sx)),
+                    where: isTiny)
+            }
+            let h = gammaContinuedFractionSIMD2(x: sx, a: sa, active: active)
+            let lnQDD = SpecialMathHelpers.ddAdd(
+                lnFrontDD, SpecialMathHelpers.logHiLo(max(h, SIMD2<Double>(repeating: 1.0e-300))))
+            let fDD = SpecialMathHelpers.ddSub(lnQDD, lnTargetEffDD)
+            let f = fDD.hi + fDD.lo
+            let rawStep = f * sx * h
+            let maxStep = 0.5 * sx
+            let step = min(max(rawStep, -maxStep), maxStep)
+            let next = sx + step
+            x = x.replacing(with: next, where: active)
+            active .&= (abs(step) .> 2.0e-15 * sx) .& (abs(f) .> 2.0e-15)
         }
         return x
     }
@@ -1005,7 +1458,7 @@ extension SIMDMath {
         hi: SIMD2<Double>,
         f: SIMD2<Double>,
         pdf: SIMD2<Double>,
-        dLogPdf: SIMD2<Double>,
+        logPdfDeriv: (d1: SIMD2<Double>, d2: SIMD2<Double>),
         prevSpan: SIMD2<Double>,
         iter: Int
     ) -> (next: SIMD2<Double>, converged: SIMDMask<SIMD2<Int64>>) {
@@ -1015,26 +1468,37 @@ extension SIMDMath {
         let finiteMid = ariMid.replacing(with: geoMid, where: (lo .> 0.0) .& (hi .> 100.0 * lo))
         let midpoint = finiteMid.replacing(with: x * 2.0, where: hiInf)
 
-        let safePdf = pdf.replacing(with: 1.0, where: pdf .<= 1.0e-300)
+        let pdfPos = (pdf .> 0.0) .& (pdf .< .infinity)
+        let safePdf = pdf.replacing(with: 1.0, where: .!pdfPos)
         let newton = f / safePdf
-        let denom = 1.0 - 0.5 * newton * dLogPdf
-        let step = newton / denom.replacing(with: 1.0, where: denom .<= 0.5)
+        let denom = 1.0 - 0.5 * newton * logPdfDeriv.d1
+        let finiteDenom = (denom .> 0.5) .& (denom .< .infinity)
+        let step = newton / denom.replacing(with: 1.0, where: .!finiteDenom)
         let cand = x - step
 
         let span = hi - lo
-        let minPos = SIMD2<Double>(repeating: Double.leastNormalMagnitude)
+        let minSub = SIMD2<Double>(repeating: Double.leastNonzeroMagnitude)
         let stalled =
             if iter >= 4 {
                 (.!hiInf) .& (prevSpan .< .infinity) .& (span .> 0.75 * prevSpan)
-                    .& (abs(step) .> 1.0e-6 * max(minPos, x))
+                    .& ((abs(step) .> 1.0e-6 * max(minSub, x)) .| (abs(step * logPdfDeriv.d1) .> 0.25))
             } else {
                 SIMDMask<SIMD2<Int64>>(repeating: false)
             }
-        let inBounds = (cand .> lo) .& (cand .< hi) .& (pdf .> 1.0e-300) .& (.!stalled)
-        let converged =
+        let stepTiny =
+            pdfPos
+            .& (abs(step) .< .infinity)
+            .& ((abs(newton) .<= 4.0e-15 * max(minSub, x))
+                .| ((cand .== x) .& (abs(newton) .<= 0.5 * x)))
+        let inBounds =
+            (cand .> lo) .& (cand .< hi) .& pdfPos .& (.!stalled)
+            .& (abs(step) .< .infinity)
+        let accept = inBounds .| stepTiny
+        let halleyEarly =
             inBounds
-            .& (abs(step) .<= 1.0e-8 * max(minPos, x))
-            .& (abs(step * dLogPdf) .<= 1.0e-6)
-        return (midpoint.replacing(with: cand, where: inBounds), converged)
+            .& (abs(step) .<= 1.0e-7 * max(minSub, x))
+            .& (abs(step * logPdfDeriv.d1) .<= 1.0e-5)
+            .& (step * step * logPdfDeriv.d2 .<= 1.0e-10)
+        return (midpoint.replacing(with: cand, where: accept), stepTiny .| halleyEarly)
     }
 }

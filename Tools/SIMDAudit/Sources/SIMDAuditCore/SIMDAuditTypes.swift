@@ -1,5 +1,25 @@
 public import SwiftSIMDMathTestSupport
 
+public struct SIMDAuditRegimeFailure: Sendable, Equatable {
+    public let ulp: UInt64
+    public let inputBitPatterns: [UInt64]
+
+    public init(ulp: UInt64, inputBitPatterns: [UInt64]) {
+        self.ulp = ulp
+        self.inputBitPatterns = inputBitPatterns
+    }
+
+    public var inputDescription: String {
+        let values = inputBitPatterns.map { Double(bitPattern: $0) }
+        if values.count == 1 {
+            return "x=\(values[0]) (\(formatHexBits(inputBitPatterns[0])))"
+        }
+        let dec = values.map { "\($0)" }.joined(separator: ", ")
+        let hex = inputBitPatterns.map { formatHexBits($0) }.joined(separator: ", ")
+        return "(\(dec)) [\(hex)]"
+    }
+}
+
 public struct SIMDAuditOperationScorecard: Sendable {
     public let operationName: String
     public let qualityBaseline: SIMDQualityBaseline
@@ -12,6 +32,7 @@ public struct SIMDAuditOperationScorecard: Sendable {
     public let worstInputDescription: String
     public let worstInputBitPatterns: [UInt64]
     public let topWorstInputBitPatterns: [[UInt64]]
+    public let topWorstRegimes: [SIMDAuditRegimeFailure]
 
     public init(
         operationName: String,
@@ -24,7 +45,8 @@ public struct SIMDAuditOperationScorecard: Sendable {
         specialValueMismatchCount: Int,
         worstInputDescription: String,
         worstInputBitPatterns: [UInt64],
-        topWorstInputBitPatterns: [[UInt64]]
+        topWorstInputBitPatterns: [[UInt64]],
+        topWorstRegimes: [SIMDAuditRegimeFailure] = []
     ) {
         self.operationName = operationName
         self.qualityBaseline = qualityBaseline
@@ -37,6 +59,11 @@ public struct SIMDAuditOperationScorecard: Sendable {
         self.worstInputDescription = worstInputDescription
         self.worstInputBitPatterns = worstInputBitPatterns
         self.topWorstInputBitPatterns = topWorstInputBitPatterns
+        self.topWorstRegimes = topWorstRegimes
+    }
+
+    public var failingRegimes: [SIMDAuditRegimeFailure] {
+        topWorstRegimes.filter { $0.ulp > contractMaxULP }
     }
 
     public var passed: Bool {
@@ -136,6 +163,15 @@ package struct SIMDAuditRegimeWorstTracker: Sendable {
         for entry in other.entries {
             record(ulp: entry.ulp, regimeKey: entry.regimeKey, b0: entry.b0, b1: entry.b1, b2: entry.b2)
         }
+    }
+
+    package func topEntries() -> [SIMDAuditRegimeFailure] {
+        entries
+            .sorted { lhs, rhs in
+                if lhs.ulp != rhs.ulp { return lhs.ulp > rhs.ulp }
+                return lhs.regimeKey < rhs.regimeKey
+            }
+            .map { SIMDAuditRegimeFailure(ulp: $0.ulp, inputBitPatterns: bitTuple(for: $0)) }
     }
 
     package func topBitPatterns(includingPrimary primary: [UInt64]) -> [[UInt64]] {
