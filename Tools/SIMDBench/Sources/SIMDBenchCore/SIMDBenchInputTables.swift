@@ -283,7 +283,7 @@ extension SIMDBenchInputTables {
                     Self.sampleFastAvoidingCold(
                         contract: contract,
                         isValid: safeCheck,
-                        fallback: { ln, r in domain.sampleCoherent(lane: ln, rng: &r) },
+                        fallback: { ln, r in domain.sampleCoherentBenchmarkLane(lane: ln, rng: &r) },
                         lane: lane,
                         rng: &rng
                     )
@@ -323,12 +323,12 @@ extension SIMDBenchInputTables {
             return inputOk && isValid(adjusted)
         }
         let strata: [(inout DeterministicSplitMix64) -> Double] = (0..<4).map { s in
-            { r in domain.sampleDivergent(stratum: s, rng: &r) }
+            { r in domain.sampleDivergentBenchmarkLane(stratum: s, rng: &r) }
         }
         let samplers = Self.regimeSamplers(
             contract: contract,
             isValid: safeCheck,
-            fastComplement: { ln, r in domain.sampleCoherent(lane: ln, rng: &r) },
+            fastComplement: { ln, r in domain.sampleCoherentBenchmarkLane(lane: ln, rng: &r) },
             domainStrata: strata
         )
         var table: [SIMD8<Double>] = []
@@ -402,8 +402,8 @@ extension SIMDBenchInputTables {
         var rng = DeterministicSplitMix64(seed: Self.seed(for: op.rawValue, salt: 0xC04E_0002))
         let isValid: ((Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1)) }
         let drawPair: (Int, inout DeterministicSplitMix64) -> (Double, Double) = { lane, r in
-            let rawA = spec.domains.0.sampleCoherent(lane: lane, rng: &r)
-            let b = spec.domains.1.sampleCoherent(lane: lane, rng: &r)
+            let rawA = spec.domains.0.sampleCoherentBenchmarkLane(lane: lane, rng: &r)
+            let b = spec.domains.1.sampleCoherentBenchmarkLane(lane: lane, rng: &r)
             if op == .pow {
                 return (Swift.max(Swift.abs(rawA), 0.125), b)
             }
@@ -447,8 +447,8 @@ extension SIMDBenchInputTables {
         var rng = DeterministicSplitMix64(seed: Self.seed(for: op.rawValue, salt: 0xD17E_0002))
         let isValid: ((Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1)) }
         let fastDraw: (Int, inout DeterministicSplitMix64) -> (Double, Double) = { lane, r in
-            let rawA = spec.domains.0.sampleCoherent(lane: lane, rng: &r)
-            let b = spec.domains.1.sampleCoherent(lane: lane, rng: &r)
+            let rawA = spec.domains.0.sampleCoherentBenchmarkLane(lane: lane, rng: &r)
+            let b = spec.domains.1.sampleCoherentBenchmarkLane(lane: lane, rng: &r)
             if op == .pow {
                 return (Swift.max(Swift.abs(rawA), 0.125), b)
             }
@@ -457,8 +457,8 @@ extension SIMDBenchInputTables {
         let strata: [(inout DeterministicSplitMix64) -> (Double, Double)] = (0..<4).map { s in
             { r in
                 (
-                    spec.domains.0.sampleDivergent(stratum: s, rng: &r),
-                    spec.domains.1.sampleDivergent(stratum: (s + 1) & 3, rng: &r)
+                    spec.domains.0.sampleDivergentBenchmarkLane(stratum: s, rng: &r),
+                    spec.domains.1.sampleDivergentBenchmarkLane(stratum: (s + 1) & 3, rng: &r)
                 )
             }
         }
@@ -493,9 +493,9 @@ extension SIMDBenchInputTables {
         let isValid: ((Double, Double, Double)) -> Bool = { Self.isSafeOutput(op.evaluate($0.0, $0.1, $0.2)) }
         let draw: (inout DeterministicSplitMix64) -> (Double, Double, Double) = { r in
             (
-                spec.domains.0.sampleCoherent(lane: Int(r.nextUInt64() & 7), rng: &r),
-                spec.domains.1.sampleCoherent(lane: Int(r.nextUInt64() & 7), rng: &r),
-                spec.domains.2.sampleCoherent(lane: Int(r.nextUInt64() & 7), rng: &r)
+                spec.domains.0.sampleCoherentBenchmarkLane(lane: Int(r.nextUInt64() & 7), rng: &r),
+                spec.domains.1.sampleCoherentBenchmarkLane(lane: Int(r.nextUInt64() & 7), rng: &r),
+                spec.domains.2.sampleCoherentBenchmarkLane(lane: Int(r.nextUInt64() & 7), rng: &r)
             )
         }
         var s0 = SIMD8<Double>.zero
@@ -536,17 +536,17 @@ extension SIMDBenchInputTables {
         let strata: [(inout DeterministicSplitMix64) -> (Double, Double, Double)] = (0..<4).map { s in
             { r in
                 (
-                    spec.domains.0.sampleDivergent(stratum: s, rng: &r),
-                    spec.domains.1.sampleDivergent(stratum: (s + 1) & 3, rng: &r),
-                    spec.domains.2.sampleDivergent(stratum: (s + 2) & 3, rng: &r)
+                    spec.domains.0.sampleDivergentBenchmarkLane(stratum: s, rng: &r),
+                    spec.domains.1.sampleDivergentBenchmarkLane(stratum: (s + 1) & 3, rng: &r),
+                    spec.domains.2.sampleDivergentBenchmarkLane(stratum: (s + 2) & 3, rng: &r)
                 )
             }
         }
         let fastDraw: (Int, inout DeterministicSplitMix64) -> (Double, Double, Double) = { lane, r in
             (
-                spec.domains.0.sampleCoherent(lane: lane, rng: &r),
-                spec.domains.1.sampleCoherent(lane: lane, rng: &r),
-                spec.domains.2.sampleCoherent(lane: lane, rng: &r)
+                spec.domains.0.sampleCoherentBenchmarkLane(lane: lane, rng: &r),
+                spec.domains.1.sampleCoherentBenchmarkLane(lane: lane, rng: &r),
+                spec.domains.2.sampleCoherentBenchmarkLane(lane: lane, rng: &r)
             )
         }
         let samplers = Self.regimeSamplers(

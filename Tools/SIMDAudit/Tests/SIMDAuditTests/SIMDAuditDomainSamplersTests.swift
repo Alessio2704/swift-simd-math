@@ -4,20 +4,23 @@ import Testing
 
 @Suite("SIMDAuditDomainSamplers: Reproducibility & Domain Invariants")
 struct SIMDAuditDomainSamplersTests {
-    @Test("Every SIMDScalarDomain.sampleAudit is bitwise reproducible and stays strictly in-domain")
-    func verifyScalarDomainSampleAuditReproducibilityAndBounds() {
+    @Test("Every SIMDScalarDomain.sampleStratifiedCorpus is bitwise reproducible and stays strictly in-domain")
+    func verifyScalarDomainSampleStratifiedCorpusReproducibilityAndBounds() {
         for (index, domain) in SIMDScalarDomain.allCases.enumerated() {
             let seed = 0x517C_C1B7_2722_0A95 &+ UInt64(index)
-            let first = domain.sampleAudit(
-                count: 600, seed: seed, focusRange: nil, anchors: domain.inDomainPointsOfInterest
+            let first = domain.sampleStratifiedCorpus(
+                count: 600, seed: seed, focusRange: nil, pointsOfInterest: domain.inDomainPointsOfInterest
             )
-            let second = domain.sampleAudit(
-                count: 600, seed: seed, focusRange: nil, anchors: domain.inDomainPointsOfInterest
+            let second = domain.sampleStratifiedCorpus(
+                count: 600, seed: seed, focusRange: nil, pointsOfInterest: domain.inDomainPointsOfInterest
             )
-            #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(domain) sampleAudit not reproducible")
+            #expect(
+                first.map(\.bitPattern) == second.map(\.bitPattern),
+                "\(domain) sampleStratifiedCorpus not reproducible"
+            )
             #expect(
                 first.allSatisfy { domain.contains($0) },
-                "\(domain) sampleAudit emitted out-of-domain value"
+                "\(domain) sampleStratifiedCorpus emitted out-of-domain value"
             )
         }
     }

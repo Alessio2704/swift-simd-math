@@ -10,11 +10,11 @@ package enum SIMDAuditDomainSamplers: Sendable {}
 
 extension SIMDAuditDomainSamplers {
     package static func unarySamples(for spec: SIMDUnarySpec, count: Int, seed: UInt64) -> [Double] {
-        var samples = spec.domain.sampleAudit(
+        var samples = spec.domain.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.derivedFocusRange,
-            anchors: spec.pointsOfInterest
+            pointsOfInterest: spec.pointsOfInterest
         )
         let regimes = spec.coldPathContract.allFiniteRegimes
         if !regimes.isEmpty {
@@ -28,11 +28,11 @@ extension SIMDAuditDomainSamplers {
     }
 
     package static func dualUnarySamples(for spec: SIMDDualUnarySpec, count: Int, seed: UInt64) -> [Double] {
-        var samples = spec.domain.sampleAudit(
+        var samples = spec.domain.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.derivedFocusRange,
-            anchors: spec.pointsOfInterest
+            pointsOfInterest: spec.pointsOfInterest
         )
         let regimes = spec.coldPathContract.allFiniteRegimes
         if !regimes.isEmpty {
@@ -54,17 +54,17 @@ extension SIMDAuditDomainSamplers {
         if isPow {
             return Self.powStressSamples(spec: spec, count: count, seed: seed)
         }
-        let xs = spec.domains.0.sampleAudit(
+        let xs = spec.domains.0.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.0.derivedFocusRange,
-            anchors: spec.pointsOfInterest.map(\.0)
+            pointsOfInterest: spec.pointsOfInterest.map(\.0)
         )
-        let ys = spec.domains.1.sampleAudit(
+        let ys = spec.domains.1.sampleStratifiedCorpus(
             count: count,
             seed: seed &+ 0x9E37_79B9_7F4A_7C15,
             focusRange: spec.allCutoffs.1.derivedFocusRange,
-            anchors: spec.pointsOfInterest.map(\.1)
+            pointsOfInterest: spec.pointsOfInterest.map(\.1)
         )
         var pairs: [(Double, Double)] = []
         let target = Swift.max(count, Swift.min(xs.count, ys.count))
@@ -86,23 +86,23 @@ extension SIMDAuditDomainSamplers {
     package static func ternarySamples(for spec: SIMDTernarySpec, count: Int, seed: UInt64) -> [(
         Double, Double, Double
     )] {
-        let v0 = spec.domains.0.sampleAudit(
+        let v0 = spec.domains.0.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.0.derivedFocusRange,
-            anchors: spec.pointsOfInterest.map(\.0)
+            pointsOfInterest: spec.pointsOfInterest.map(\.0)
         )
-        let v1 = spec.domains.1.sampleAudit(
+        let v1 = spec.domains.1.sampleStratifiedCorpus(
             count: count,
             seed: seed &+ 0x9E37_79B9_7F4A_7C15,
             focusRange: spec.allCutoffs.1.derivedFocusRange,
-            anchors: spec.pointsOfInterest.map(\.1)
+            pointsOfInterest: spec.pointsOfInterest.map(\.1)
         )
-        let v2 = spec.domains.2.sampleAudit(
+        let v2 = spec.domains.2.sampleStratifiedCorpus(
             count: count,
             seed: seed &+ 0xBF58_476D_1CE4_E5B9,
             focusRange: spec.allCutoffs.2.derivedFocusRange,
-            anchors: spec.pointsOfInterest.map(\.2)
+            pointsOfInterest: spec.pointsOfInterest.map(\.2)
         )
         var triplets: [(Double, Double, Double)] = []
         triplets.reserveCapacity(count + 64)

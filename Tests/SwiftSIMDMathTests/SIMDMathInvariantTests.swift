@@ -479,11 +479,11 @@ extension SIMDMathInvariantTests {
     }
 
     private static func verifyTernarySymmetricMidpoint(_ op: SIMDTernaryOperation) {
-        let shapes = op.spec.domains.1.sampleAudit(
+        let shapes = op.spec.domains.1.sampleStratifiedCorpus(
             count: 256,
             seed: 0xC300_5555,
             focusRange: op.spec.allCutoffs.1.derivedFocusRange,
-            anchors: op.spec.pointsOfInterest.map(\.1)
+            pointsOfInterest: op.spec.pointsOfInterest.map(\.1)
         ).filter { $0 > 0.0 && $0.isFinite }
         guard !shapes.isEmpty else { return }
         for width in SIMDEvaluationWidth.allCases {

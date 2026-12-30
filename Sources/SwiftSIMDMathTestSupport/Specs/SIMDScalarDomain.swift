@@ -185,83 +185,34 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
     }
 }
 
-// MARK: - Domain Sampling Utilities
+// MARK: - Benchmark Lane Sampling
 
 extension SIMDScalarDomain {
-    public func sampleCoherent(
+    /// Draws a single fast-path lane value for `SIMDBench` coherent benchmarks.
+    ///
+    /// Spreads lanes `0..<8` smoothly across a typical interior window with slight jitter so all
+    /// lanes in a SIMD vector stay on the same fast branch.
+    public func sampleCoherentBenchmarkLane(
         lane: Int,
         rng: inout DeterministicSplitMix64
     ) -> Double {
         let t = (Double(lane & 7) + 0.5) / 8.0
         let jitter = (rng.nextUnitDouble() - 0.5) * 0.05
         let u = Swift.min(Swift.max(t + jitter, 0.02), 0.98)
-        return self.avoidPoleIfNeeded(defaultCoherentSample(unit: u))
+        return self.avoidPoleIfNeeded(coherentLaneValue(unit: u))
     }
 
-    public func sampleDivergent(
+    /// Draws a single lane value from one of 4 magnitude/boundary strata (`0..<4`) for `SIMDBench`
+    /// divergent benchmarks so mixed lanes force branch divergence.
+    public func sampleDivergentBenchmarkLane(
         stratum: Int,
         rng: inout DeterministicSplitMix64
     ) -> Double {
-        let raw = defaultDivergentSample(stratum: stratum & 3, rng: &rng)
+        let raw = divergentStratumValue(stratum: stratum & 3, rng: &rng)
         return self.avoidPoleIfNeeded(raw)
     }
 
-    package func sampleFullDomain(rng: inout DeterministicSplitMix64) -> Double {
-        let candidate = self.avoidPoleIfNeeded(self.sampleWideAuditCandidate(rng: &rng))
-        return self.contains(candidate) ? candidate : self.safeInteriorPoint
-    }
-
-    public func sampleAudit(
-        count: Int,
-        seed: UInt64,
-        focusRange: ClosedRange<Double>?,
-        anchors: [Double]
-    ) -> [Double] {
-        var samples: [Double] = []
-        samples.reserveCapacity(count + anchors.count * 65)
-        let wideAnchors = count >= 1000
-        for anchor in anchors where self.contains(anchor) {
-            let window = SIMDIEEE754.anchorULPNeighborhood(
-                around: anchor, denseRadius: 32, includePrimeStrides: wideAnchors
-            )
-            samples.append(contentsOf: window.filter { self.contains($0) })
-        }
-        var rng = DeterministicSplitMix64(seed: seed)
-        self.appendStratifiedBaseline(to: &samples, count: count, focusRange: focusRange, rng: &rng)
-        while samples.count < count {
-            let useFocus = focusRange != nil && (rng.nextUInt64() & 1) == 0
-            if useFocus, let focus = focusRange {
-                let candidate = focus.lowerBound + rng.nextUnitDouble() * (focus.upperBound - focus.lowerBound)
-                if self.contains(candidate) { samples.append(candidate) }
-            } else {
-                let candidate = self.sampleWideAuditCandidate(rng: &rng)
-                if self.contains(candidate) { samples.append(candidate) }
-            }
-        }
-        return samples
-    }
-
-    public func avoidPoleIfNeeded(_ x: Double) -> Double {
-        switch self {
-        case .nonPoleReal:
-            if x <= 0.0, x == x.rounded(.down) {
-                return x + 0.125
-            }
-            return x
-
-        case .nonHalfIntegerReal:
-            let frac = x - (x - 0.5).rounded(.toNearestOrAwayFromZero) - 0.5
-            if Swift.abs(frac) == 0.0 {
-                return x + 0.0625
-            }
-            return x
-
-        default:
-            return x
-        }
-    }
-
-    private func defaultCoherentSample(unit u: Double) -> Double {
+    private func coherentLaneValue(unit u: Double) -> Double {
         switch self {
         case .allFinite, .powerOperand: -6.0 + 12.0 * u
         case .positive: 0.1 + 12.0 * u
@@ -276,7 +227,7 @@ extension SIMDScalarDomain {
         }
     }
 
-    private func defaultDivergentSample(stratum: Int, rng: inout DeterministicSplitMix64) -> Double {
+    private func divergentStratumValue(stratum: Int, rng: inout DeterministicSplitMix64) -> Double {
         let sign: Double = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
         switch self {
         case .allFinite, .powerOperand:
@@ -355,6 +306,73 @@ extension SIMDScalarDomain {
             }
         }
     }
+}
+
+// MARK: - Accuracy & Invariant Sampling
+
+extension SIMDScalarDomain {
+    /// Draws a single wide, pole-safe in-domain sample across the full dynamic range
+    /// (used by `SIMDMathGuardTests` to measure cancellation-regime rarity).
+    package func sampleFullDomain(rng: inout DeterministicSplitMix64) -> Double {
+        let candidate = self.avoidPoleIfNeeded(self.drawFullDomainCandidate(rng: &rng))
+        return self.contains(candidate) ? candidate : self.safeInteriorPoint
+    }
+
+    /// Builds a deterministic test corpus for `SIMDAudit` and `SIMDMathInvariantTests` in 3 layers:
+    /// 1. ±32 ULP neighborhoods (plus prime strides when `count >= 1000`) around `pointsOfInterest`.
+    /// 2. Stratified `focusRange` buckets plus a full valid IEEE-754 exponent sweep.
+    /// 3. Wide random fill (mixing `focusRange` and full-domain draws) up to `count`.
+    public func sampleStratifiedCorpus(
+        count: Int,
+        seed: UInt64,
+        focusRange: ClosedRange<Double>?,
+        pointsOfInterest: [Double]
+    ) -> [Double] {
+        var samples: [Double] = []
+        samples.reserveCapacity(count + pointsOfInterest.count * 65)
+        let wideAnchors = count >= 1000
+        for point in pointsOfInterest where self.contains(point) {
+            let window = SIMDIEEE754.anchorULPNeighborhood(
+                around: point, denseRadius: 32, includePrimeStrides: wideAnchors
+            )
+            samples.append(contentsOf: window.filter { self.contains($0) })
+        }
+        var rng = DeterministicSplitMix64(seed: seed)
+        self.appendStratifiedBaseline(to: &samples, count: count, focusRange: focusRange, rng: &rng)
+        while samples.count < count {
+            let useFocus = focusRange != nil && (rng.nextUInt64() & 1) == 0
+            if useFocus, let focus = focusRange {
+                let candidate = focus.lowerBound + rng.nextUnitDouble() * (focus.upperBound - focus.lowerBound)
+                if self.contains(candidate) { samples.append(candidate) }
+            } else {
+                let candidate = self.drawFullDomainCandidate(rng: &rng)
+                if self.contains(candidate) { samples.append(candidate) }
+            }
+        }
+        return samples
+    }
+
+    /// Nudges exact pole hits off non-positive integers (`.nonPoleReal`) and half-integers
+    /// (`.nonHalfIntegerReal`) so sampled inputs remain finite.
+    private func avoidPoleIfNeeded(_ x: Double) -> Double {
+        switch self {
+        case .nonPoleReal:
+            if x <= 0.0, x == x.rounded(.down) {
+                return x + 0.125
+            }
+            return x
+
+        case .nonHalfIntegerReal:
+            let frac = x - (x - 0.5).rounded(.toNearestOrAwayFromZero) - 0.5
+            if Swift.abs(frac) == 0.0 {
+                return x + 0.0625
+            }
+            return x
+
+        default:
+            return x
+        }
+    }
 
     private func appendStratifiedBaseline(
         to samples: inout [Double],
@@ -425,7 +443,7 @@ extension SIMDScalarDomain {
         }
     }
 
-    private func sampleWideAuditCandidate(rng: inout DeterministicSplitMix64) -> Double {
+    private func drawFullDomainCandidate(rng: inout DeterministicSplitMix64) -> Double {
         let pick = rng.nextUInt64() & 3
         switch self {
         case .allFinite, .powerOperand:
