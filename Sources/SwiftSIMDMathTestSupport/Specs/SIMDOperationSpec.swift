@@ -174,6 +174,67 @@ public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
     }
 }
 
+// MARK: - Threshold Probes
+
+/// Kernel piecewise cutoff whose immediate IEEE-754 neighbors (`nextDown`, exact, `nextUp`)
+/// are automatically injected into `pointsOfInterest`.
+public struct SIMDThresholdProbe: Sendable, Equatable {
+    private enum Kind: Sendable, Equatable {
+        case oneSided(Double)
+        case symmetric(Double)
+    }
+
+    private let kind: Kind
+
+    private init(kind: Kind) {
+        self.kind = kind
+    }
+
+    package static func oneSided(_ cutoff: SIMDThreshold) -> Self {
+        Self(kind: .oneSided(cutoff.value))
+    }
+
+    package static func symmetric(_ cutoff: SIMDThreshold) -> Self {
+        Self(kind: .symmetric(cutoff.value))
+    }
+
+    public var cutoffValues: [Double] {
+        switch kind {
+        case .oneSided(let cutoff): [cutoff]
+        case .symmetric(let cutoff): [-cutoff, cutoff]
+        }
+    }
+
+    public var probes: [Double] {
+        let raw: [Double] =
+            switch kind {
+            case .oneSided(let cutoff):
+                [cutoff.nextDown, cutoff, cutoff.nextUp]
+
+            case .symmetric(let cutoff):
+                [(-cutoff).nextDown, -cutoff, (-cutoff).nextUp, cutoff.nextDown, cutoff, cutoff.nextUp]
+            }
+        return SIMDDomainAnchorUtilities.dedupeDoubles(raw.filter(\.isFinite))
+    }
+}
+
+extension [SIMDThresholdProbe] {
+    /// Derives the non-trivial audit focus window from moderate finite kernel cutoffs (`|c| <= 1e10`).
+    public var derivedFocusRange: ClosedRange<Double>? {
+        let moderate = self.flatMap(\.cutoffValues).filter { $0.isFinite && Swift.abs($0) <= 1.0e10 }
+        guard let lo = moderate.min(), let hi = moderate.max() else { return nil }
+        if lo < hi {
+            let pad = Swift.max(1.0, (hi - lo) * 0.02)
+            return (lo - pad)...(hi + pad)
+        }
+        if Swift.abs(lo) > 0.0 {
+            let r = Swift.max(1.0, Swift.abs(lo) * 2.0)
+            return (-r)...r
+        }
+        return nil
+    }
+}
+
 // MARK: - Regime & Cold-Path Contracts
 
 /// Named runtime branch regime pairing a domain predicate with a deterministic `sample` generator
