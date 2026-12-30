@@ -256,6 +256,35 @@ struct SIMDMathInvariantHarnessSelfTests {
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.1.isEmpty)
     }
 
+    @Test("Every SIMDScalarDomain coherent lane and divergentBenchmarkStrata sample stays in-domain")
+    func verifyScalarDomainBenchmarkSamplers() {
+        var benchRng = DeterministicSplitMix64(seed: 0xBEEF_0001)
+        for domain in SIMDScalarDomain.allCases {
+            for lane in 0..<8 {
+                let coherent = domain.sampleCoherentBenchmarkLane(lane: lane, rng: &benchRng)
+                #expect(
+                    domain.contains(coherent),
+                    "\(domain) sampleCoherentBenchmarkLane(lane: \(lane)) emitted out-of-domain \(coherent)"
+                )
+            }
+            let strata = domain.divergentBenchmarkStrata
+            #expect(!strata.isEmpty, "\(domain) divergentBenchmarkStrata empty")
+            #expect(
+                Set(strata.map(\.name)).count == strata.count && strata.allSatisfy { !$0.name.isEmpty },
+                "\(domain) divergentBenchmarkStrata names must be non-empty and unique"
+            )
+            for stratum in strata {
+                for _ in 0..<32 {
+                    let drawn = stratum.sample(&benchRng)
+                    #expect(
+                        domain.contains(drawn),
+                        "\(domain) stratum '\(stratum.name)' emitted out-of-domain \(drawn)"
+                    )
+                }
+            }
+        }
+    }
+
     @Test("Exact reference oracles and operation contracts are consistent")
     func verifySharedContractsAndOracles() {
         func assertDisjointCutoffs(

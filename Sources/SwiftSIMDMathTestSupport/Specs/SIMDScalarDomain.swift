@@ -187,10 +187,21 @@ public enum SIMDScalarDomain: String, Sendable, CaseIterable {
 
 // MARK: - Benchmark Lane Sampling
 
+/// Named input region for divergent `SIMDBench` lane scheduling on domains without explicit cold regimes.
+public struct SIMDBenchmarkStratum: Sendable {
+    public let name: String
+    public let sample: @Sendable (inout DeterministicSplitMix64) -> Double
+
+    init(_ name: String, sample: @escaping @Sendable (inout DeterministicSplitMix64) -> Double) {
+        self.name = name
+        self.sample = sample
+    }
+}
+
 extension SIMDScalarDomain {
     /// Draws a single fast-path lane value for `SIMDBench` coherent benchmarks.
     ///
-    /// Spreads lanes `0..<8` smoothly across a typical interior window with slight jitter so all
+    /// Spreads lanes `0..<8` smoothly across `coherentBenchmarkRange` with slight jitter so all
     /// lanes in a SIMD vector stay on the same fast branch.
     public func sampleCoherentBenchmarkLane(
         lane: Int,
@@ -199,111 +210,178 @@ extension SIMDScalarDomain {
         let t = (Double(lane & 7) + 0.5) / 8.0
         let jitter = (rng.nextUnitDouble() - 0.5) * 0.05
         let u = Swift.min(Swift.max(t + jitter, 0.02), 0.98)
-        return self.avoidPoleIfNeeded(coherentLaneValue(unit: u))
-    }
-
-    /// Draws a single lane value from one of 4 magnitude/boundary strata (`0..<4`) for `SIMDBench`
-    /// divergent benchmarks so mixed lanes force branch divergence.
-    public func sampleDivergentBenchmarkLane(
-        stratum: Int,
-        rng: inout DeterministicSplitMix64
-    ) -> Double {
-        let raw = divergentStratumValue(stratum: stratum & 3, rng: &rng)
+        let range = self.coherentBenchmarkRange
+        let raw = range.lowerBound + (range.upperBound - range.lowerBound) * u
         return self.avoidPoleIfNeeded(raw)
     }
 
-    private func coherentLaneValue(unit u: Double) -> Double {
+    /// Per-domain named input regions for `SIMDBench` divergent lane scheduling on operations
+    /// without explicit finite cold regimes. Every emitted sample is guaranteed pole-safe.
+    public var divergentBenchmarkStrata: [SIMDBenchmarkStratum] {
         switch self {
-        case .allFinite, .powerOperand: -6.0 + 12.0 * u
-        case .positive: 0.1 + 12.0 * u
-        case .nonNegative: 0.05 + 12.0 * u
-        case .greaterThanMinusOne: -0.75 + 6.0 * u
-        case .unitClosed, .unitOpen: -0.92 + 1.84 * u
-        case .probabilityClosed, .probabilityOpen: 0.04 + 0.92 * u
-        case .zeroToTwoOpen: 0.1 + 1.8 * u
-        case .atLeastOne: 1.05 + 10.0 * u
-        case .nonPoleReal: 0.35 + 10.0 * u
-        case .nonHalfIntegerReal: -3.1 + 6.2 * u
+        case .nonPoleReal, .nonHalfIntegerReal:
+            self.rawDivergentBenchmarkStrata.map { stratum in
+                SIMDBenchmarkStratum(stratum.name) { rng in
+                    self.avoidPoleIfNeeded(stratum.sample(&rng))
+                }
+            }
+
+        default:
+            self.rawDivergentBenchmarkStrata
         }
     }
 
-    private func divergentStratumValue(stratum: Int, rng: inout DeterministicSplitMix64) -> Double {
-        let sign: Double = (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+    private var coherentBenchmarkRange: ClosedRange<Double> {
+        switch self {
+        case .allFinite, .powerOperand: -6.0...6.0
+        case .positive: 0.1...12.1
+        case .nonNegative: 0.05...12.05
+        case .greaterThanMinusOne: -0.75...5.25
+        case .unitClosed, .unitOpen: -0.92...0.92
+        case .probabilityClosed, .probabilityOpen: 0.04...0.96
+        case .zeroToTwoOpen: 0.1...1.9
+        case .atLeastOne: 1.05...11.05
+        case .nonPoleReal: 0.35...10.35
+        case .nonHalfIntegerReal: -3.1...3.1
+        }
+    }
+
+    private static func randomSign(_ rng: inout DeterministicSplitMix64) -> Double {
+        (rng.nextUInt64() & 1) == 0 ? 1.0 : -1.0
+    }
+
+    private var rawDivergentBenchmarkStrata: [SIMDBenchmarkStratum] {
         switch self {
         case .allFinite, .powerOperand:
-            return switch stratum {
-            case 0: sign * rng.nextUnitDouble() * 0.25
-            case 1: sign * rng.nextUnitDouble() * 4.0
-            case 2: sign * rng.nextUnitDouble() * 25.0
-            default: sign * rng.nextUnitDouble() * 100.0
-            }
+            [
+                SIMDBenchmarkStratum("nearZero(|x|<=0.25)") { rng in
+                    Self.randomSign(&rng) * rng.nextUnitDouble() * 0.25
+                },
+                SIMDBenchmarkStratum("small(|x|<=4)") { rng in
+                    Self.randomSign(&rng) * rng.nextUnitDouble() * 4.0
+                },
+                SIMDBenchmarkStratum("medium(|x|<=25)") { rng in
+                    Self.randomSign(&rng) * rng.nextUnitDouble() * 25.0
+                },
+                SIMDBenchmarkStratum("large(|x|<=100)") { rng in
+                    Self.randomSign(&rng) * rng.nextUnitDouble() * 100.0
+                }
+            ]
 
         case .positive, .nonNegative:
-            return switch stratum {
-            case 0: rng.nextFiniteDouble(exponent: -1023 - Int(rng.nextUInt64() % 50))
-            case 1: rng.nextExponentDouble(minExp: -40, maxExp: -1, signed: false)
-            case 2: 0.25 + rng.nextUnitDouble() * 12.0
-            default: rng.nextExponentDouble(minExp: 4, maxExp: 120, signed: false)
-            }
+            [
+                SIMDBenchmarkStratum("subnormal") { rng in
+                    rng.nextFiniteDouble(exponent: -1023 - Int(rng.nextUInt64() % 50))
+                },
+                SIMDBenchmarkStratum("tiny(2^-40..0.5)") { rng in
+                    rng.nextExponentDouble(minExp: -40, maxExp: -1, signed: false)
+                },
+                SIMDBenchmarkStratum("ordinary(0.25..12.25)") { rng in
+                    0.25 + rng.nextUnitDouble() * 12.0
+                },
+                SIMDBenchmarkStratum("large(2^4..2^120)") { rng in
+                    rng.nextExponentDouble(minExp: 4, maxExp: 120, signed: false)
+                }
+            ]
 
         case .greaterThanMinusOne:
-            return switch stratum {
-            case 0: -0.999 + rng.nextUnitDouble() * 0.5
-            case 1: -0.25 + rng.nextUnitDouble() * 0.5
-            case 2: 0.5 + rng.nextUnitDouble() * 10.0
-            default: rng.nextExponentDouble(minExp: 4, maxExp: 60, signed: false)
-            }
+            [
+                SIMDBenchmarkStratum("nearMinusOne") { rng in -0.999 + rng.nextUnitDouble() * 0.5 },
+                SIMDBenchmarkStratum("nearZero") { rng in -0.25 + rng.nextUnitDouble() * 0.5 },
+                SIMDBenchmarkStratum("moderate(0.5..10.5)") { rng in 0.5 + rng.nextUnitDouble() * 10.0 },
+                SIMDBenchmarkStratum("large(2^4..2^60)") { rng in
+                    rng.nextExponentDouble(minExp: 4, maxExp: 60, signed: false)
+                }
+            ]
 
-        case .unitClosed, .unitOpen:
-            let delta = rng.nextExponentDouble(minExp: -40, maxExp: -2, signed: false)
-            return switch stratum {
-            case 0: sign * delta
-            case 1: sign * rng.nextUnitDouble() * 0.5
-            case 2: sign * (0.5 + rng.nextUnitDouble() * 0.45)
-            default: sign * (1.0 - Swift.max(delta, 1.0e-12))
-            }
-
-        case .probabilityClosed, .probabilityOpen:
-            let delta = rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false)
-            return switch stratum {
-            case 0: Swift.max(delta, 1.0e-9)
-            case 1: 0.05 + rng.nextUnitDouble() * 0.4
-            case 2: 0.55 + rng.nextUnitDouble() * 0.4
-            default: 1.0 - Swift.max(delta, 1.0e-9)
-            }
-
-        case .zeroToTwoOpen:
-            let delta = rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false)
-            return switch stratum {
-            case 0: Swift.max(delta, 1.0e-9)
-            case 1: 0.1 + rng.nextUnitDouble() * 0.85
-            case 2: 1.05 + rng.nextUnitDouble() * 0.85
-            default: 2.0 - Swift.max(delta, 1.0e-9)
-            }
+        case .unitClosed, .unitOpen, .probabilityClosed, .probabilityOpen, .zeroToTwoOpen:
+            self.boundedDivergentBenchmarkStrata
 
         case .atLeastOne:
-            return switch stratum {
-            case 0: 1.0 + rng.nextExponentDouble(minExp: -30, maxExp: -2, signed: false)
-            case 1: 1.25 + rng.nextUnitDouble() * 4.0
-            case 2: 5.0 + rng.nextUnitDouble() * 100.0
-            default: rng.nextExponentDouble(minExp: 7, maxExp: 26, signed: false)
-            }
+            [
+                SIMDBenchmarkStratum("nearOne") { rng in
+                    1.0 + rng.nextExponentDouble(minExp: -30, maxExp: -2, signed: false)
+                },
+                SIMDBenchmarkStratum("small(1.25..5.25)") { rng in 1.25 + rng.nextUnitDouble() * 4.0 },
+                SIMDBenchmarkStratum("medium(5..105)") { rng in 5.0 + rng.nextUnitDouble() * 100.0 },
+                SIMDBenchmarkStratum("large(2^7..2^26)") { rng in
+                    rng.nextExponentDouble(minExp: 7, maxExp: 26, signed: false)
+                }
+            ]
 
         case .nonPoleReal:
-            return switch stratum {
-            case 0: -50.0 + rng.nextUnitDouble() * 49.5
-            case 1: 0.1 + rng.nextUnitDouble() * 7.5
-            case 2: 8.0 + rng.nextUnitDouble() * 80.0
-            default: 88.0 + rng.nextUnitDouble() * 80.0
-            }
+            [
+                SIMDBenchmarkStratum("negative(-50..-0.5)") { rng in -50.0 + rng.nextUnitDouble() * 49.5 },
+                SIMDBenchmarkStratum("smallPositive(0.1..7.6)") { rng in 0.1 + rng.nextUnitDouble() * 7.5 },
+                SIMDBenchmarkStratum("mediumPositive(8..88)") { rng in 8.0 + rng.nextUnitDouble() * 80.0 },
+                SIMDBenchmarkStratum("largePositive(88..168)") { rng in 88.0 + rng.nextUnitDouble() * 80.0 }
+            ]
 
         case .nonHalfIntegerReal:
-            return switch stratum {
-            case 0: sign * rng.nextUnitDouble() * 0.5
-            case 1: sign * (0.6 + rng.nextUnitDouble() * 6.0)
-            case 2: sign * (10.0 + rng.nextUnitDouble() * 500.0)
-            default: sign * (1000.0 + rng.nextUnitDouble() * 1.0e6)
-            }
+            [
+                SIMDBenchmarkStratum("nearZero(|x|<=0.5)") { rng in
+                    Self.randomSign(&rng) * rng.nextUnitDouble() * 0.5
+                },
+                SIMDBenchmarkStratum("small(0.6..6.6)") { rng in
+                    Self.randomSign(&rng) * (0.6 + rng.nextUnitDouble() * 6.0)
+                },
+                SIMDBenchmarkStratum("medium(10..510)") { rng in
+                    Self.randomSign(&rng) * (10.0 + rng.nextUnitDouble() * 500.0)
+                },
+                SIMDBenchmarkStratum("large(1e3..1e6)") { rng in
+                    Self.randomSign(&rng) * (1000.0 + rng.nextUnitDouble() * 1.0e6)
+                }
+            ]
+        }
+    }
+
+    private var boundedDivergentBenchmarkStrata: [SIMDBenchmarkStratum] {
+        switch self {
+        case .unitClosed, .unitOpen:
+            [
+                SIMDBenchmarkStratum("nearZero") { rng in
+                    Self.randomSign(&rng) * rng.nextExponentDouble(minExp: -40, maxExp: -2, signed: false)
+                },
+                SIMDBenchmarkStratum("inner(|x|<=0.5)") { rng in
+                    Self.randomSign(&rng) * rng.nextUnitDouble() * 0.5
+                },
+                SIMDBenchmarkStratum("outer(0.5..0.95)") { rng in
+                    Self.randomSign(&rng) * (0.5 + rng.nextUnitDouble() * 0.45)
+                },
+                SIMDBenchmarkStratum("nearUnitEdge") { rng in
+                    let delta = rng.nextExponentDouble(minExp: -40, maxExp: -2, signed: false)
+                    return Self.randomSign(&rng) * (1.0 - Swift.max(delta, 1.0e-12))
+                }
+            ]
+
+        case .probabilityClosed, .probabilityOpen:
+            [
+                SIMDBenchmarkStratum("nearZero") { rng in
+                    Swift.max(rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false), 1.0e-9)
+                },
+                SIMDBenchmarkStratum("lowerHalf") { rng in 0.05 + rng.nextUnitDouble() * 0.4 },
+                SIMDBenchmarkStratum("upperHalf") { rng in 0.55 + rng.nextUnitDouble() * 0.4 },
+                SIMDBenchmarkStratum("nearOne") { rng in
+                    let delta = rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false)
+                    return 1.0 - Swift.max(delta, 1.0e-9)
+                }
+            ]
+
+        case .zeroToTwoOpen:
+            [
+                SIMDBenchmarkStratum("nearZero") { rng in
+                    Swift.max(rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false), 1.0e-9)
+                },
+                SIMDBenchmarkStratum("lowerHalf(0.1..0.95)") { rng in 0.1 + rng.nextUnitDouble() * 0.85 },
+                SIMDBenchmarkStratum("upperHalf(1.05..1.9)") { rng in 1.05 + rng.nextUnitDouble() * 0.85 },
+                SIMDBenchmarkStratum("nearTwo") { rng in
+                    let delta = rng.nextExponentDouble(minExp: -20, maxExp: -3, signed: false)
+                    return 2.0 - Swift.max(delta, 1.0e-9)
+                }
+            ]
+
+        default:
+            []
         }
     }
 }
