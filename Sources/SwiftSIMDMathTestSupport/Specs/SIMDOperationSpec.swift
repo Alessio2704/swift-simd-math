@@ -678,7 +678,7 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
         guard let nearZero = self.nearZeroNegativeAbsTolerance else {
             return false
         }
-        let expected = vector.expected
+        let expected = Double(bitPattern: vector.expectedBits)
         guard vector.input < 0.0, actual.isFinite, expected.isFinite, !(expected == 0.0 && actual == 0.0) else {
             return false
         }

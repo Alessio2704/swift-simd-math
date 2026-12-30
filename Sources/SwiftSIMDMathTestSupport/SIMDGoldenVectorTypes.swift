@@ -15,7 +15,6 @@ public struct UnaryGoldenVector: Sendable {
     }
 
     public var input: Double { Double(bitPattern: inputBits) }
-    public var expected: Double { Double(bitPattern: expectedBits) }
 }
 
 /// A single binary mathematical test vector certified against the configured accuracy oracle (exact IEEE-754 Binary64 bit patterns).

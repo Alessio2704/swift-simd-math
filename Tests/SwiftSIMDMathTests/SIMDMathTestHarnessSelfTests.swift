@@ -14,8 +14,9 @@ struct SIMDMathTestHarnessSelfTests {
             maxULP: 4,
             label: "lgamma-near-zero"
         )
-        let withinAbsTol = negNearZero.expected + 4.0 * Double.ulpOfOne
-        let beyondAbsTol = negNearZero.expected + 5.0 * Double.ulpOfOne
+        let expectedNearZero = Double(bitPattern: negNearZero.expectedBits)
+        let withinAbsTol = expectedNearZero + 4.0 * Double.ulpOfOne
+        let beyondAbsTol = expectedNearZero + 5.0 * Double.ulpOfOne
         #expect(SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negNearZero, actual: withinAbsTol))
         #expect(!SIMDUnaryOperation.lgamma.spec.matchesGoldenVector(negNearZero, actual: beyondAbsTol))
         #expect(!SIMDUnaryOperation.exp.spec.matchesGoldenVector(negNearZero, actual: withinAbsTol))
