@@ -29,7 +29,7 @@ extension SIMDBinaryOperation {
         maxULP: 2,
         domains: (.powerOperand, .powerOperand),
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [
+        regimeContract: .finiteRegimes(cold: [
             SIMDRegime(
                 "powColdBase(x <= 0 or subnormal)",
                 sample: { rng in
@@ -67,11 +67,11 @@ extension SIMDBinaryOperation {
         maxULP: 2,
         domains: (.allFinite, .allFinite),
         codomain: .closed((-Double.pi)...Double.pi),
-        kernelCutoffs: (
+        branchlessCutoffs: (
             [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)],
             [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)]
         ),
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.atan2Expectation)
     )
 
@@ -79,7 +79,7 @@ extension SIMDBinaryOperation {
         maxULP: 1,
         domains: (.allFinite, .allFinite),
         codomain: .nonNegative,
-        coldPathContract: .finiteRegimes(cold: [
+        regimeContract: .finiteRegimes(cold: [
             .maxAbsBelow(RootHypotConstants.hypotMinSafe, name: "hypotColdSmall(max < 2^-450)"),
             .maxAbsAtLeast(RootHypotConstants.hypotMaxSafe, name: "hypotColdLarge(max >= 2^500)")
         ]),
@@ -93,7 +93,7 @@ extension SIMDBinaryOperation {
         performanceBaselineFamily: .hardwareIntrinsic,
         domains: (.allFinite, .allFinite),
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
     )
 
@@ -104,7 +104,7 @@ extension SIMDBinaryOperation {
         performanceBaselineFamily: .hardwareIntrinsic,
         domains: (.allFinite, .allFinite),
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum)
     )
 
@@ -115,7 +115,7 @@ extension SIMDBinaryOperation {
         performanceBaselineFamily: .hardwareIntrinsic,
         domains: (.allFinite, .allFinite),
         codomain: .discreteSet([0.0, 1.0]),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), oracle: SIMDExactReferenceOracles.step)
     )
 
@@ -125,7 +125,7 @@ extension SIMDBinaryOperation {
         performanceBaselineFamily: .boostMath,
         domains: (.positive, .positive),
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(
+        regimeContract: .finiteRegimes(
             cold: [
                 SIMDRegime(
                     "lbetaOneLarge(min < 8, max >= 8, min <= 0.25*max)",
@@ -226,7 +226,7 @@ extension SIMDBinaryOperation {
             performanceBaselineFamily: .boostMath,
             domains: (.nonNegative, .positive),
             codomain: .closed(0.0...1.0),
-            coldPathContract: .finiteRegimes(
+            regimeContract: .finiteRegimes(
                 cold: [
                     SIMDRegime(
                         "gammaLargeShape(shape >= 12)",
@@ -305,7 +305,7 @@ extension SIMDBinaryOperation {
                     && !(a < 0.05 && (isUpper ? u > 0.8 : u < 0.2))
             }
         )
-        let contract: SIMDColdPathContract<(Double, Double)> = .finiteRegimes(
+        let contract: SIMDRegimeContract<(Double, Double)> = .finiteRegimes(
             cold: [smallShape],
             fast: [expRegime, generalRegime]
         )
@@ -321,7 +321,7 @@ extension SIMDBinaryOperation {
             performanceBaselineFamily: .boostMath,
             domains: (.probabilityOpen, .positive),
             codomain: .nonNegative,
-            coldPathContract: contract,
+            regimeContract: contract,
             ieee754Spec: ieee754
         )
     }

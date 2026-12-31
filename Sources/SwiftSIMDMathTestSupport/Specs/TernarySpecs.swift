@@ -24,7 +24,7 @@ extension SIMDTernaryOperation {
         qualityBaseline: .exactIEEE754,
         domains: (.allFinite, .allFinite, .allFinite),
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: TernaryIEEE754Spec(domains: (.allFinite, .allFinite, .allFinite)) { x, lo, hi in
             let ref = SIMDExactReferenceOracles.clamp(x, min: lo, max: hi)
             #if !arch(arm64)
@@ -43,7 +43,7 @@ extension SIMDTernaryOperation {
         qualityBaseline: .exactIEEE754,
         domains: (.allFinite, .allFinite, .probabilityClosed),
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: TernaryIEEE754Spec(
             domains: (.allFinite, .allFinite, .probabilityClosed),
             oracle: SIMDExactReferenceOracles.mix
@@ -56,7 +56,7 @@ extension SIMDTernaryOperation {
         qualityBaseline: .exactIEEE754,
         domains: (.allFinite, .allFinite, .allFinite),
         codomain: .closed(0.0...1.0),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: TernaryIEEE754Spec(
             domains: (.allFinite, .allFinite, .allFinite),
             oracle: SIMDExactReferenceOracles.smoothstep
@@ -148,7 +148,7 @@ extension SIMDTernaryOperation {
             performanceBaselineFamily: .boostMath,
             domains: (.probabilityClosed, .positive, .positive),
             codomain: .closed(0.0...1.0),
-            coldPathContract: .finiteRegimes(cold: [asymptoticLarge, largeAB], fast: [general]),
+            regimeContract: .finiteRegimes(cold: [asymptoticLarge, largeAB], fast: [general]),
             ieee754Spec: TernaryIEEE754Spec(
                 domains: (.probabilityClosed, .positive, .positive)
             ) { x, a, b in
@@ -241,7 +241,7 @@ extension SIMDTernaryOperation {
                     && a.isFinite && b.isFinite
             }
         )
-        let contract: SIMDColdPathContract<(Double, Double, Double)> = .finiteRegimes(
+        let contract: SIMDRegimeContract<(Double, Double, Double)> = .finiteRegimes(
             cold: [tinyShape, largeAB],
             fast: [a1, b1, general]
         )
@@ -261,7 +261,7 @@ extension SIMDTernaryOperation {
             performanceBaselineFamily: .boostMath,
             domains: (.probabilityOpen, .positive, .positive),
             codomain: .closed(0.0...1.0),
-            coldPathContract: contract,
+            regimeContract: contract,
             ieee754Spec: ieee754
         )
     }

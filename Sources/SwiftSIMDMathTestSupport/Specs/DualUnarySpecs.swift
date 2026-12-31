@@ -18,7 +18,7 @@ extension SIMDDualUnaryOperation {
             maxULP: sinSpec.maxULP,
             domain: sinSpec.domain,
             codomain: (first: sinSpec.codomain, second: SIMDUnaryOperation.cos.spec.codomain),
-            coldPathContract: sinSpec.coldPathContract,
+            regimeContract: sinSpec.regimeContract,
             ieee754Spec: DualUnaryIEEE754Spec(
                 combining: sinSpec.ieee754Spec,
                 second: SIMDUnaryOperation.cos.spec.ieee754Spec
@@ -32,8 +32,8 @@ extension SIMDDualUnaryOperation {
             maxULP: sinpiSpec.maxULP,
             domain: sinpiSpec.domain,
             codomain: (first: sinpiSpec.codomain, second: SIMDUnaryOperation.cospi.spec.codomain),
-            kernelCutoffs: sinpiSpec.kernelCutoffs,
-            coldPathContract: sinpiSpec.coldPathContract,
+            branchlessCutoffs: sinpiSpec.branchlessCutoffs,
+            regimeContract: sinpiSpec.regimeContract,
             ieee754Spec: DualUnaryIEEE754Spec(
                 combining: sinpiSpec.ieee754Spec,
                 second: SIMDUnaryOperation.cospi.spec.ieee754Spec

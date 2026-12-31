@@ -474,7 +474,7 @@ extension SIMDRegime where Input == (Double, Double) {
 /// Compile-time exhaustive classification of *when* an operation branches into slow or piecewise math
 /// (validated against `Sources/SwiftSIMDMath` and enforced by divergent benchmarks; distinct from
 /// `boundaryAnchors`, which list accuracy-critical inputs regardless of branching).
-public enum SIMDColdPathContract<Input: Sendable>: Sendable {
+public enum SIMDRegimeContract<Input: Sendable>: Sendable {
     /// Purely branchless implementation with no cold-path branch.
     case branchless
     /// Cold path exists only for non-finite or accumulator-overflowing outputs (`±Inf`, `NaN`, or `>= 1e307`).
@@ -668,20 +668,20 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domain: SIMDScalarDomain
     public let codomain: SIMDCodomain
-    public let kernelCutoffs: [SIMDThresholdProbe]
+    public let branchlessCutoffs: [SIMDThresholdProbe]
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
-    public let coldPathContract: SIMDColdPathContract<Double>
+    public let regimeContract: SIMDRegimeContract<Double>
     public let ieee754Spec: UnaryIEEE754Spec
 
     public var allCutoffs: [SIMDThresholdProbe] {
-        kernelCutoffs + coldPathContract.regimeCutoffs()
+        branchlessCutoffs + regimeContract.regimeCutoffs()
     }
 
     public var pointsOfInterest: [Double] {
         let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
         return SIMDDomainAnchorUtilities.dedupeDoubles(
             domain.inDomainPointsOfInterest + cutoffProbes
-                + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples)
+                + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples)
         )
     }
 
@@ -692,9 +692,9 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
         domain: SIMDScalarDomain,
         codomain: SIMDCodomain,
-        kernelCutoffs: [SIMDThresholdProbe] = [],
+        branchlessCutoffs: [SIMDThresholdProbe] = [],
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
-        coldPathContract: SIMDColdPathContract<Double>,
+        regimeContract: SIMDRegimeContract<Double>,
         ieee754Spec: UnaryIEEE754Spec
     ) {
         self.maxULP = maxULP
@@ -703,9 +703,9 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
         self.performanceBaselineFamily = performanceBaselineFamily
         self.domain = domain
         self.codomain = codomain
-        self.kernelCutoffs = kernelCutoffs
+        self.branchlessCutoffs = branchlessCutoffs
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
-        self.coldPathContract = coldPathContract
+        self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
     }
 
@@ -734,14 +734,14 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domains: (SIMDScalarDomain, SIMDScalarDomain)
     public let codomain: SIMDCodomain
-    public let kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe])
-    public let coldPathContract: SIMDColdPathContract<(Double, Double)>
+    public let branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe])
+    public let regimeContract: SIMDRegimeContract<(Double, Double)>
     public let ieee754Spec: BinaryIEEE754Spec
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) {
         (
-            kernelCutoffs.0 + coldPathContract.regimeCutoffs(axis: 0),
-            kernelCutoffs.1 + coldPathContract.regimeCutoffs(axis: 1)
+            branchlessCutoffs.0 + regimeContract.regimeCutoffs(axis: 0),
+            branchlessCutoffs.1 + regimeContract.regimeCutoffs(axis: 1)
         )
     }
 
@@ -756,7 +756,7 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
         )
         let derived = aValues.map { ($0, repB) } + bValues.map { (repA, $0) }
         return SIMDDomainAnchorUtilities.dedupePairs(
-            derived + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples))
+            derived + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples))
     }
 
     public init(
@@ -766,8 +766,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
         domains: (SIMDScalarDomain, SIMDScalarDomain),
         codomain: SIMDCodomain,
-        kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], []),
-        coldPathContract: SIMDColdPathContract<(Double, Double)>,
+        branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], []),
+        regimeContract: SIMDRegimeContract<(Double, Double)>,
         ieee754Spec: BinaryIEEE754Spec
     ) {
         self.maxULP = maxULP
@@ -776,8 +776,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
         self.performanceBaselineFamily = performanceBaselineFamily
         self.domains = domains
         self.codomain = codomain
-        self.kernelCutoffs = kernelCutoffs
-        self.coldPathContract = coldPathContract
+        self.branchlessCutoffs = branchlessCutoffs
+        self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
     }
 
@@ -794,15 +794,15 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain)
     public let codomain: SIMDCodomain
-    public let kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe])
-    public let coldPathContract: SIMDColdPathContract<(Double, Double, Double)>
+    public let branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe])
+    public let regimeContract: SIMDRegimeContract<(Double, Double, Double)>
     public let ieee754Spec: TernaryIEEE754Spec
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) {
         (
-            kernelCutoffs.0 + coldPathContract.regimeCutoffs(axis: 0),
-            kernelCutoffs.1 + coldPathContract.regimeCutoffs(axis: 1),
-            kernelCutoffs.2 + coldPathContract.regimeCutoffs(axis: 2)
+            branchlessCutoffs.0 + regimeContract.regimeCutoffs(axis: 0),
+            branchlessCutoffs.1 + regimeContract.regimeCutoffs(axis: 1),
+            branchlessCutoffs.2 + regimeContract.regimeCutoffs(axis: 2)
         )
     }
 
@@ -824,7 +824,7 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
             + v1.map { (rep0, $0, rep2) }
             + v2.map { (rep0, rep1, $0) }
         return SIMDDomainAnchorUtilities.dedupeTriplets(
-            derived + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples))
+            derived + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples))
     }
 
     public init(
@@ -834,8 +834,8 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .hardwareIntrinsic,
         domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
         codomain: SIMDCodomain,
-        kernelCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], [], []),
-        coldPathContract: SIMDColdPathContract<(Double, Double, Double)>,
+        branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], [], []),
+        regimeContract: SIMDRegimeContract<(Double, Double, Double)>,
         ieee754Spec: TernaryIEEE754Spec
     ) {
         self.maxULP = maxULP
@@ -844,8 +844,8 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
         self.performanceBaselineFamily = performanceBaselineFamily
         self.domains = domains
         self.codomain = codomain
-        self.kernelCutoffs = kernelCutoffs
-        self.coldPathContract = coldPathContract
+        self.branchlessCutoffs = branchlessCutoffs
+        self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
     }
 
@@ -862,19 +862,19 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domain: SIMDScalarDomain
     public let codomain: (first: SIMDCodomain, second: SIMDCodomain)
-    public let kernelCutoffs: [SIMDThresholdProbe]
-    public let coldPathContract: SIMDColdPathContract<Double>
+    public let branchlessCutoffs: [SIMDThresholdProbe]
+    public let regimeContract: SIMDRegimeContract<Double>
     public let ieee754Spec: DualUnaryIEEE754Spec
 
     public var allCutoffs: [SIMDThresholdProbe] {
-        kernelCutoffs + coldPathContract.regimeCutoffs()
+        branchlessCutoffs + regimeContract.regimeCutoffs()
     }
 
     public var pointsOfInterest: [Double] {
         let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
         return SIMDDomainAnchorUtilities.dedupeDoubles(
             domain.inDomainPointsOfInterest + cutoffProbes
-                + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples)
+                + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples)
         )
     }
 
@@ -885,8 +885,8 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
         domain: SIMDScalarDomain,
         codomain: (first: SIMDCodomain, second: SIMDCodomain),
-        kernelCutoffs: [SIMDThresholdProbe] = [],
-        coldPathContract: SIMDColdPathContract<Double>,
+        branchlessCutoffs: [SIMDThresholdProbe] = [],
+        regimeContract: SIMDRegimeContract<Double>,
         ieee754Spec: DualUnaryIEEE754Spec
     ) {
         self.maxULP = maxULP
@@ -895,8 +895,8 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
         self.performanceBaselineFamily = performanceBaselineFamily
         self.domain = domain
         self.codomain = codomain
-        self.kernelCutoffs = kernelCutoffs
-        self.coldPathContract = coldPathContract
+        self.branchlessCutoffs = branchlessCutoffs
+        self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
     }
 

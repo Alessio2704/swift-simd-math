@@ -247,7 +247,7 @@ struct SIMDMathCatalogCoverageTests {
         )
     }
 
-    @Test("Every operation's coldPathContract matches source branch structure and pointsOfInterest")
+    @Test("Every operation's regimeContract matches source branch structure and pointsOfInterest")
     func verifyColdPathContractsMatchSourcesAndAnchors() throws {
         let sourcesDir = Self.swiftSIMDMathSourcesDirectory()
         let swiftFiles = Self.collectSwiftSourceFiles(in: sourcesDir)
@@ -267,7 +267,7 @@ struct SIMDMathCatalogCoverageTests {
             case .unary:
                 for op in SIMDUnaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                        name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
                     ) { op.spec.domain.sampleFullDomain(rng: &$0) }
                     let anchorBits = Set(op.spec.pointsOfInterest.map(\.bitPattern))
                     for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
@@ -281,7 +281,7 @@ struct SIMDMathCatalogCoverageTests {
             case .binary:
                 for op in SIMDBinaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                        name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
                     ) { rng in
                         (op.spec.domains.0.sampleFullDomain(rng: &rng), op.spec.domains.1.sampleFullDomain(rng: &rng))
                     }
@@ -304,7 +304,7 @@ struct SIMDMathCatalogCoverageTests {
             case .ternary:
                 for op in SIMDTernaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                        name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
                     ) { rng in
                         let v0 = op.spec.domains.0.sampleFullDomain(rng: &rng)
                         let v1 = op.spec.domains.1.sampleFullDomain(rng: &rng)
@@ -337,7 +337,7 @@ struct SIMDMathCatalogCoverageTests {
             case .dualUnary:
                 for op in SIMDDualUnaryOperation.allCases {
                     Self.verifyColdContract(
-                        name: op.rawValue, contract: op.spec.coldPathContract, discovery: discovery
+                        name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
                     ) { op.spec.domain.sampleFullDomain(rng: &$0) }
                     let anchorBits = Set(op.spec.pointsOfInterest.map(\.bitPattern))
                     for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
@@ -355,7 +355,7 @@ struct SIMDMathCatalogCoverageTests {
 extension SIMDMathCatalogCoverageTests {
     private static func verifyColdContract<Input>(
         name: String,
-        contract: SIMDColdPathContract<Input>,
+        contract: SIMDRegimeContract<Input>,
         discovery: (branchedOps: Set<String>, coldHelperOps: Set<String>, slowPathOps: Set<String>),
         sampleFullDomain: (inout DeterministicSplitMix64) -> Input
     ) {
@@ -413,7 +413,7 @@ extension SIMDMathCatalogCoverageTests {
     }
     private static func verifyCancellationRegimesAreRare<Input>(
         name: String,
-        contract: SIMDColdPathContract<Input>,
+        contract: SIMDRegimeContract<Input>,
         sampleFullDomain: (inout DeterministicSplitMix64) -> Input
     ) {
         guard case let .finiteRegimes(cold, fast, cancellation) = contract,

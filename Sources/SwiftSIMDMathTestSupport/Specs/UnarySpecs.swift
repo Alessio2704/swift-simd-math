@@ -103,8 +103,8 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .nonNegative,
-        kernelCutoffs: [.oneSided(ExpConstants.expMinClamp), .oneSided(ExpConstants.expMaxClamp)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.oneSided(ExpConstants.expMinClamp), .oneSided(ExpConstants.expMaxClamp)],
+        regimeContract: .branchless,
         ieee754Spec: expIEEE754
     )
 
@@ -112,8 +112,8 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .nonNegative,
-        kernelCutoffs: [.oneSided(ExpConstants.exp2MinClamp), .oneSided(ExpConstants.exp2MaxClamp)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.oneSided(ExpConstants.exp2MinClamp), .oneSided(ExpConstants.exp2MaxClamp)],
+        regimeContract: .branchless,
         ieee754Spec: expIEEE754
     )
 
@@ -121,8 +121,8 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .nonNegative,
-        kernelCutoffs: [.oneSided(ExpConstants.exp10MinClamp), .oneSided(ExpConstants.exp10MaxClamp)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.oneSided(ExpConstants.exp10MinClamp), .oneSided(ExpConstants.exp10MaxClamp)],
+        regimeContract: .branchless,
         ieee754Spec: expIEEE754
     )
 
@@ -130,8 +130,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .atLeast(-1.0),
-        kernelCutoffs: [.oneSided(ExpConstants.expm1MinClamp), .oneSided(ExpConstants.expMaxClamp)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.oneSided(ExpConstants.expm1MinClamp), .oneSided(ExpConstants.expMaxClamp)],
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite) { x in
             if x.isNaN { return .nan }
             if x == -.infinity { return .exact(-1.0) }
@@ -146,7 +146,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: logIEEE754
     )
 
@@ -154,7 +154,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: logIEEE754
     )
 
@@ -162,7 +162,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .positive,
         codomain: .unbounded,
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: logIEEE754
     )
 
@@ -170,8 +170,8 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .greaterThanMinusOne,
         codomain: .unbounded,
-        kernelCutoffs: [.oneSided(LogConstants.log1pFastBound)],
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        branchlessCutoffs: [.oneSided(LogConstants.log1pFastBound)],
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: UnaryIEEE754Spec(domain: .greaterThanMinusOne) { x in
             if x.isNaN || x < -1.0 { return .nan }
             if x == -1.0 { return .negativeInfinity }
@@ -195,7 +195,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        coldPathContract: .finiteRegimes(cold: [payneHanekRegime]),
+        regimeContract: .finiteRegimes(cold: [payneHanekRegime]),
         ieee754Spec: makeTrigIEEE754()
     )
 
@@ -203,7 +203,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        coldPathContract: .finiteRegimes(cold: [payneHanekRegime]),
+        regimeContract: .finiteRegimes(cold: [payneHanekRegime]),
         ieee754Spec: cosIEEE754
     )
 
@@ -211,7 +211,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(cold: [payneHanekRegime]),
+        regimeContract: .finiteRegimes(cold: [payneHanekRegime]),
         ieee754Spec: makeTrigIEEE754()
     )
 
@@ -219,8 +219,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        kernelCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
+        regimeContract: .branchless,
         ieee754Spec: makeTrigIEEE754()
     )
 
@@ -228,8 +228,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        kernelCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
+        regimeContract: .branchless,
         ieee754Spec: cosIEEE754
     )
 
@@ -237,8 +237,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .nonHalfIntegerReal,
         codomain: .unbounded,
-        kernelCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .nonHalfIntegerReal) { x in
             if x.isNaN || x.isInfinite { return .nan }
             if x == 0.0 { return x.sign == .minus ? .negativeZero : .positiveZero }
@@ -256,7 +256,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .unitClosed,
         codomain: .closed((-Double.pi * 0.5)...(Double.pi * 0.5)),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .unitClosed) { x in
             if x.isNaN || x.isInfinite || Swift.abs(x) > 1.0 { return .nan }
             if x == 0.0 { return x.sign == .minus ? .negativeZero : .positiveZero }
@@ -269,7 +269,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .unitClosed,
         codomain: .closed(0.0...Double.pi),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .unitClosed) { x in
             if x.isNaN || x.isInfinite || Swift.abs(x) > 1.0 { return .nan }
             return .anyFinite
@@ -280,7 +280,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed((-Double.pi * 0.5)...(Double.pi * 0.5)),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite) { x in
             if x.isNaN { return .nan }
             if x == -.infinity { return .finite(-Double.pi * 0.5, maxULP: 1) }
@@ -301,7 +301,7 @@ extension SIMDUnaryOperation {
         qualityBaseline: .exactIEEE754,
         domain: .allFinite,
         codomain: .nonNegative,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite, oracle: SIMDExactReferenceOracles.abs)
     )
 
@@ -309,7 +309,7 @@ extension SIMDUnaryOperation {
         maxULP: 1,
         domain: .allFinite,
         codomain: .unbounded,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite) { x in
             if x.isNaN { return .nan }
             if x == -.infinity { return .negativeInfinity }
@@ -325,7 +325,7 @@ extension SIMDUnaryOperation {
         performanceBaselineFamily: .hardwareIntrinsic,
         domain: .positive,
         codomain: .nonNegative,
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .positive) { x in
             if x.isNaN || x < 0.0 { return .nan }
             if x == 0.0 { return x.sign == .minus ? .negativeInfinity : .positiveInfinity }
@@ -341,7 +341,7 @@ extension SIMDUnaryOperation {
         performanceBaselineFamily: .hardwareIntrinsic,
         domain: .allFinite,
         codomain: .discreteSet([-1.0, 0.0, 1.0]),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite, oracle: SIMDExactReferenceOracles.sign)
     )
 
@@ -352,7 +352,7 @@ extension SIMDUnaryOperation {
         performanceBaselineFamily: .hardwareIntrinsic,
         domain: .allFinite,
         codomain: .halfOpenUpper(low: 0.0, high: 1.0),
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite, oracle: SIMDExactReferenceOracles.fract)
     )
 
@@ -360,11 +360,11 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .unbounded,
-        kernelCutoffs: [
+        branchlessCutoffs: [
             .symmetric(HyperbolicConstants.sinhCoshFastBound),
             .symmetric(HyperbolicConstants.sinhCoshOverflowLimit)
         ],
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: sinhIEEE754
     )
 
@@ -372,11 +372,11 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .atLeast(1.0),
-        kernelCutoffs: [
+        branchlessCutoffs: [
             .symmetric(HyperbolicConstants.sinhCoshFastBound),
             .symmetric(HyperbolicConstants.sinhCoshOverflowLimit)
         ],
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite) { x in
             if x.isNaN { return .nan }
             if x.isInfinite { return .positiveInfinity }
@@ -389,11 +389,11 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        kernelCutoffs: [
+        branchlessCutoffs: [
             .symmetric(HyperbolicConstants.tanhPolyBound),
             .symmetric(HyperbolicConstants.tanhMaxClamp)
         ],
-        coldPathContract: .branchless,
+        regimeContract: .branchless,
         ieee754Spec: tanhIEEE754
     )
 
@@ -401,8 +401,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .unbounded,
-        kernelCutoffs: [.symmetric(HyperbolicConstants.asinhPolyBound)],
-        coldPathContract: .finiteRegimes(cold: [
+        branchlessCutoffs: [.symmetric(HyperbolicConstants.asinhPolyBound)],
+        regimeContract: .finiteRegimes(cold: [
             .symmetricAbove(HyperbolicConstants.invHypFastBound, name: "asinhAsymptotic(|x| >= 2^28)")
         ]),
         ieee754Spec: sinhIEEE754
@@ -412,7 +412,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .atLeastOne,
         codomain: .nonNegative,
-        coldPathContract: .finiteRegimes(cold: [
+        regimeContract: .finiteRegimes(cold: [
             .above(HyperbolicConstants.invHypFastBound, name: "acoshAsymptotic(x >= 2^28)")
         ]),
         ieee754Spec: UnaryIEEE754Spec(domain: .atLeastOne) { x in
@@ -427,7 +427,7 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .unitOpen,
         codomain: .unbounded,
-        coldPathContract: .nonFiniteOrOverflowOnly,
+        regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: UnaryIEEE754Spec(domain: .unitOpen) { x in
             if x.isNaN || x.isInfinite || Swift.abs(x) > 1.0 { return .nan }
             if x == -1.0 { return .negativeInfinity }
@@ -442,8 +442,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(-1.0...1.0),
-        kernelCutoffs: [.symmetric(ErfConstants.erfSaturationLimit)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.symmetric(ErfConstants.erfSaturationLimit)],
+        regimeContract: .branchless,
         ieee754Spec: tanhIEEE754
     )
 
@@ -451,8 +451,8 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .allFinite,
         codomain: .closed(0.0...2.0),
-        kernelCutoffs: [.symmetric(ErfConstants.erfSaturationLimit), .oneSided(ErfConstants.erfcUnderflowLimit)],
-        coldPathContract: .branchless,
+        branchlessCutoffs: [.symmetric(ErfConstants.erfSaturationLimit), .oneSided(ErfConstants.erfcUnderflowLimit)],
+        regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite) { x in
             if x.isNaN { return .nan }
             if x == -.infinity { return .exact(2.0) }
@@ -468,8 +468,8 @@ extension SIMDUnaryOperation {
         performanceBaselineFamily: .boostMath,
         domain: .unitOpen,
         codomain: .unbounded,
-        kernelCutoffs: [.symmetric(ErfInvConstants.tailNearCentralBound)],
-        coldPathContract: .finiteRegimes(
+        branchlessCutoffs: [.symmetric(ErfInvConstants.tailNearCentralBound)],
+        regimeContract: .finiteRegimes(
             cold: [
                 .symmetricBetween(
                     ErfInvConstants.centralBound,
@@ -504,7 +504,7 @@ extension SIMDUnaryOperation {
         performanceBaselineFamily: .boostMath,
         domain: .zeroToTwoOpen,
         codomain: .unbounded,
-        coldPathContract: .finiteRegimes(
+        regimeContract: .finiteRegimes(
             cold: [
                 SIMDRegime(
                     "erfcinvTail(x < 0.5 or x > 1.5)",
@@ -549,11 +549,11 @@ extension SIMDUnaryOperation {
         maxULP: 2,
         domain: .nonPoleReal,
         codomain: .unbounded,
-        kernelCutoffs: [
+        branchlessCutoffs: [
             .oneSided(GammaConstants.stirlingThreshold),
             .oneSided(GammaConstants.tgammaOverflowLimit)
         ],
-        coldPathContract: .finiteRegimes(
+        regimeContract: .finiteRegimes(
             cold: [
                 .below(
                     GammaConstants.tgammaFastMin,
@@ -610,7 +610,7 @@ extension SIMDUnaryOperation {
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance(
             absThreshold: 0.5, absTolerance: 4.0 * Double.ulpOfOne
         ),
-        coldPathContract: .finiteRegimes(
+        regimeContract: .finiteRegimes(
             cold: [
                 .below(
                     SIMDThreshold.zero,

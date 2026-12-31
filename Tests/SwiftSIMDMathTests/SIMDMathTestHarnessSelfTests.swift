@@ -211,12 +211,12 @@ struct SIMDMathInvariantHarnessSelfTests {
             #expect(symLogRegime.matches(symLogRegime.sample(&regimeRng)))
             #expect(symLinearRegime.matches(symLinearRegime.sample(&regimeRng)))
         }
-        #expect(SIMDUnaryOperation.sin.spec.kernelCutoffs.isEmpty)
+        #expect(SIMDUnaryOperation.sin.spec.branchlessCutoffs.isEmpty)
         #expect(!SIMDUnaryOperation.sin.spec.allCutoffs.isEmpty)
-        #expect(SIMDUnaryOperation.acosh.spec.kernelCutoffs.isEmpty)
+        #expect(SIMDUnaryOperation.acosh.spec.branchlessCutoffs.isEmpty)
         #expect(!SIMDUnaryOperation.acosh.spec.allCutoffs.isEmpty)
-        #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.0.isEmpty)
-        #expect(SIMDBinaryOperation.hypot.spec.kernelCutoffs.1.isEmpty)
+        #expect(SIMDBinaryOperation.hypot.spec.branchlessCutoffs.0.isEmpty)
+        #expect(SIMDBinaryOperation.hypot.spec.branchlessCutoffs.1.isEmpty)
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.0.isEmpty)
         #expect(!SIMDBinaryOperation.hypot.spec.allCutoffs.1.isEmpty)
     }
@@ -232,7 +232,7 @@ struct SIMDMathInvariantHarnessSelfTests {
             let derivedBits = Set(derived.flatMap(\.probes).map(\.bitPattern))
             #expect(
                 explicitBits.isDisjoint(with: derivedBits),
-                "\(label) duplicates cutoff(s) across kernelCutoffs and coldPathContract"
+                "\(label) duplicates cutoff(s) across branchlessCutoffs and regimeContract"
             )
         }
 
@@ -252,47 +252,47 @@ struct SIMDMathInvariantHarnessSelfTests {
             case .unary(let u):
                 #expect(!u.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
-                    u.spec.kernelCutoffs,
-                    u.spec.coldPathContract.regimeCutoffs(),
+                    u.spec.branchlessCutoffs,
+                    u.spec.regimeContract.regimeCutoffs(),
                     label: u.rawValue
                 )
 
             case .binary(let b):
                 #expect(!b.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
-                    b.spec.kernelCutoffs.0,
-                    b.spec.coldPathContract.regimeCutoffs(axis: 0),
+                    b.spec.branchlessCutoffs.0,
+                    b.spec.regimeContract.regimeCutoffs(axis: 0),
                     label: "\(b.rawValue)[axis0]"
                 )
                 assertDisjointCutoffs(
-                    b.spec.kernelCutoffs.1,
-                    b.spec.coldPathContract.regimeCutoffs(axis: 1),
+                    b.spec.branchlessCutoffs.1,
+                    b.spec.regimeContract.regimeCutoffs(axis: 1),
                     label: "\(b.rawValue)[axis1]"
                 )
 
             case .ternary(let t):
                 #expect(!t.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
-                    t.spec.kernelCutoffs.0,
-                    t.spec.coldPathContract.regimeCutoffs(axis: 0),
+                    t.spec.branchlessCutoffs.0,
+                    t.spec.regimeContract.regimeCutoffs(axis: 0),
                     label: "\(t.rawValue)[axis0]"
                 )
                 assertDisjointCutoffs(
-                    t.spec.kernelCutoffs.1,
-                    t.spec.coldPathContract.regimeCutoffs(axis: 1),
+                    t.spec.branchlessCutoffs.1,
+                    t.spec.regimeContract.regimeCutoffs(axis: 1),
                     label: "\(t.rawValue)[axis1]"
                 )
                 assertDisjointCutoffs(
-                    t.spec.kernelCutoffs.2,
-                    t.spec.coldPathContract.regimeCutoffs(axis: 2),
+                    t.spec.branchlessCutoffs.2,
+                    t.spec.regimeContract.regimeCutoffs(axis: 2),
                     label: "\(t.rawValue)[axis2]"
                 )
 
             case .dualUnary(let d):
                 #expect(!d.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
-                    d.spec.kernelCutoffs,
-                    d.spec.coldPathContract.regimeCutoffs(),
+                    d.spec.branchlessCutoffs,
+                    d.spec.regimeContract.regimeCutoffs(),
                     label: d.rawValue
                 )
             }
@@ -450,7 +450,7 @@ struct SIMDRegimeContractSelfTests {
     func verifyAllCatalogRegimesMatchAndStayInDomain() {
         var rng = DeterministicSplitMix64(seed: 0x243F_6A88_85A3_08D3)
         for op in SIMDUnaryOperation.allCases {
-            for regime in op.spec.coldPathContract.allFiniteRegimes {
+            for regime in op.spec.regimeContract.allFiniteRegimes {
                 for _ in 0..<32 {
                     let x = regime.sample(&rng)
                     #expect(regime.matches(x), "\(op.rawValue)/\(regime.name) produced non-matching \(x)")
@@ -459,7 +459,7 @@ struct SIMDRegimeContractSelfTests {
             }
         }
         for op in SIMDDualUnaryOperation.allCases {
-            for regime in op.spec.coldPathContract.allFiniteRegimes {
+            for regime in op.spec.regimeContract.allFiniteRegimes {
                 for _ in 0..<32 {
                     let x = regime.sample(&rng)
                     #expect(regime.matches(x), "\(op.rawValue)/\(regime.name) produced non-matching \(x)")
@@ -468,7 +468,7 @@ struct SIMDRegimeContractSelfTests {
             }
         }
         for op in SIMDBinaryOperation.allCases {
-            for regime in op.spec.coldPathContract.allFiniteRegimes {
+            for regime in op.spec.regimeContract.allFiniteRegimes {
                 for _ in 0..<32 {
                     let p = regime.sample(&rng)
                     #expect(regime.matches(p), "\(op.rawValue)/\(regime.name) produced non-matching \(p)")
@@ -480,7 +480,7 @@ struct SIMDRegimeContractSelfTests {
             }
         }
         for op in SIMDTernaryOperation.allCases {
-            for regime in op.spec.coldPathContract.allFiniteRegimes {
+            for regime in op.spec.regimeContract.allFiniteRegimes {
                 for _ in 0..<32 {
                     let t = regime.sample(&rng)
                     #expect(regime.matches(t), "\(op.rawValue)/\(regime.name) produced non-matching \(t)")

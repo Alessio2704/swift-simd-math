@@ -16,7 +16,7 @@ extension SIMDAuditDomainSamplers {
             focusRange: spec.allCutoffs.derivedFocusRange,
             pointsOfInterest: spec.pointsOfInterest
         )
-        let regimes = spec.coldPathContract.allFiniteRegimes
+        let regimes = spec.regimeContract.allFiniteRegimes
         if !regimes.isEmpty {
             let perRegime = Swift.max(8, count / (8 * regimes.count))
             var rng = DeterministicSplitMix64(seed: seed &+ 0x517C_C1B7_2722_0A95)
@@ -34,7 +34,7 @@ extension SIMDAuditDomainSamplers {
             focusRange: spec.allCutoffs.derivedFocusRange,
             pointsOfInterest: spec.pointsOfInterest
         )
-        let regimes = spec.coldPathContract.allFiniteRegimes
+        let regimes = spec.regimeContract.allFiniteRegimes
         if !regimes.isEmpty {
             let perRegime = Swift.max(8, count / (8 * regimes.count))
             var rng = DeterministicSplitMix64(seed: seed &+ 0x517C_C1B7_2722_0A95)
@@ -72,7 +72,7 @@ extension SIMDAuditDomainSamplers {
         for idx in 0..<target {
             pairs.append((xs[idx % xs.count], ys[idx % ys.count]))
         }
-        let regimes = spec.coldPathContract.allFiniteRegimes
+        let regimes = spec.regimeContract.allFiniteRegimes
         if !regimes.isEmpty {
             let perRegime = Swift.max(8, count / (8 * regimes.count))
             var rng = DeterministicSplitMix64(seed: seed &+ 0x517C_C1B7_2722_0A95)
@@ -109,7 +109,7 @@ extension SIMDAuditDomainSamplers {
         for idx in 0..<count {
             triplets.append((v0[idx % v0.count], v1[idx % v1.count], v2[idx % v2.count]))
         }
-        let regimes = spec.coldPathContract.allFiniteRegimes
+        let regimes = spec.regimeContract.allFiniteRegimes
         if !regimes.isEmpty {
             let perRegime = Swift.max(8, count / (8 * regimes.count))
             var rng = DeterministicSplitMix64(seed: seed &+ 0x517C_C1B7_2722_0A95)
@@ -158,7 +158,7 @@ extension SIMDAuditDomainSamplers {
             default: pairs.append((x, Double(Int64(rng.nextUInt64() % 100) - 50) + 0.25))
             }
         }
-        for regime in spec.coldPathContract.allFiniteRegimes {
+        for regime in spec.regimeContract.allFiniteRegimes {
             for _ in 0..<Swift.max(8, count / 32) { pairs.append(regime.sample(&rng)) }
         }
         while pairs.count < count {

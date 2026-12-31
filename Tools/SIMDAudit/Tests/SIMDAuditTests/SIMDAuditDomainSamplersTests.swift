@@ -144,7 +144,7 @@ struct SIMDAuditDomainSamplersTests {
             for op in SIMDUnaryOperation.allCases {
                 Self.verifyRegimesCovered(
                     op.rawValue,
-                    contract: op.spec.coldPathContract,
+                    contract: op.spec.regimeContract,
                     samples: op.auditProfile.sampleGenerator(sampleCount)
                 )
             }
@@ -153,7 +153,7 @@ struct SIMDAuditDomainSamplersTests {
             for op in SIMDBinaryOperation.allCases {
                 Self.verifyRegimesCovered(
                     op.rawValue,
-                    contract: op.spec.coldPathContract,
+                    contract: op.spec.regimeContract,
                     samples: op.auditProfile.sampleGenerator(sampleCount)
                 )
             }
@@ -162,7 +162,7 @@ struct SIMDAuditDomainSamplersTests {
             for op in SIMDTernaryOperation.allCases {
                 Self.verifyRegimesCovered(
                     op.rawValue,
-                    contract: op.spec.coldPathContract,
+                    contract: op.spec.regimeContract,
                     samples: op.auditProfile.sampleGenerator(sampleCount)
                 )
             }
@@ -171,7 +171,7 @@ struct SIMDAuditDomainSamplersTests {
             for op in SIMDDualUnaryOperation.allCases {
                 Self.verifyRegimesCovered(
                     op.rawValue,
-                    contract: op.spec.coldPathContract,
+                    contract: op.spec.regimeContract,
                     samples: op.auditProfile.sampleGenerator(sampleCount)
                 )
             }
@@ -180,7 +180,7 @@ struct SIMDAuditDomainSamplersTests {
 
     private static func verifyRegimesCovered<Input: Sendable>(
         _ opName: String,
-        contract: SIMDColdPathContract<Input>,
+        contract: SIMDRegimeContract<Input>,
         samples: [Input]
     ) {
         for regime in contract.allFiniteRegimes {

@@ -4,7 +4,7 @@ import _SIMDTesting
 
 /// Auto-generated, L1-resident 256-vector input tables for `SIMDBench`.
 ///
-/// Every table is derived directly from each operation's `SIMDScalarDomain` and `SIMDColdPathContract`
+/// Every table is derived directly from each operation's `SIMDScalarDomain` and `SIMDRegimeContract`
 /// with startup output-safety filtering (`isFinite && |out| <= 1e280`) — zero hand-written per-operation
 /// seeds, tables, or `benchSafeRange` magic numbers.
 ///
@@ -174,7 +174,7 @@ extension SIMDBenchInputTables {
     }
 
     private static func sampleFastAvoidingCold<Input>(
-        contract: SIMDColdPathContract<Input>,
+        contract: SIMDRegimeContract<Input>,
         isValid: (Input) -> Bool,
         fallback: (Int, inout DeterministicSplitMix64) -> Input,
         lane: Int,
@@ -221,7 +221,7 @@ extension SIMDBenchInputTables {
     }
 
     private static func regimeSamplers<Input>(
-        contract: SIMDColdPathContract<Input>,
+        contract: SIMDRegimeContract<Input>,
         isValid: @escaping (Input) -> Bool,
         fastComplement: @escaping (Int, inout DeterministicSplitMix64) -> Input,
         domainStrata: [(inout DeterministicSplitMix64) -> Input]
@@ -260,7 +260,7 @@ extension SIMDBenchInputTables {
     private static func buildCoherentScalarTable(
         name: String,
         domain: SIMDScalarDomain,
-        contract: SIMDColdPathContract<Double>,
+        contract: SIMDRegimeContract<Double>,
         isTan: Bool,
         isTanPi: Bool,
         maxInputAbs: Double?,
@@ -310,7 +310,7 @@ extension SIMDBenchInputTables {
     private static func buildDivergentScalarTable(
         name: String,
         domain: SIMDScalarDomain,
-        contract: SIMDColdPathContract<Double>,
+        contract: SIMDRegimeContract<Double>,
         isTan: Bool,
         isTanPi: Bool,
         maxInputAbs: Double?,
@@ -346,7 +346,7 @@ extension SIMDBenchInputTables {
         return Self.buildCoherentScalarTable(
             name: op.rawValue,
             domain: spec.domain,
-            contract: spec.coldPathContract,
+            contract: spec.regimeContract,
             isTan: op == .tan,
             isTanPi: op == .tanpi,
             maxInputAbs: Self.scalarMaxInputAbs(for: op)
@@ -358,7 +358,7 @@ extension SIMDBenchInputTables {
         return Self.buildDivergentScalarTable(
             name: op.rawValue,
             domain: spec.domain,
-            contract: spec.coldPathContract,
+            contract: spec.regimeContract,
             isTan: op == .tan,
             isTanPi: op == .tanpi,
             maxInputAbs: Self.scalarMaxInputAbs(for: op)
@@ -370,7 +370,7 @@ extension SIMDBenchInputTables {
         return Self.buildCoherentScalarTable(
             name: op.rawValue,
             domain: spec.domain,
-            contract: spec.coldPathContract,
+            contract: spec.regimeContract,
             isTan: false,
             isTanPi: false,
             maxInputAbs: op == .sincospi ? Self.piTrigBenchMaxAbs : nil
@@ -385,7 +385,7 @@ extension SIMDBenchInputTables {
         return Self.buildDivergentScalarTable(
             name: op.rawValue,
             domain: spec.domain,
-            contract: spec.coldPathContract,
+            contract: spec.regimeContract,
             isTan: false,
             isTanPi: false,
             maxInputAbs: op == .sincospi ? Self.piTrigBenchMaxAbs : nil
@@ -411,7 +411,7 @@ extension SIMDBenchInputTables {
         var seedB = SIMD8<Double>.zero
         for lane in 0..<8 {
             let p = Self.sampleFastAvoidingCold(
-                contract: spec.coldPathContract, isValid: isValid, fallback: drawPair, lane: lane, rng: &rng
+                contract: spec.regimeContract, isValid: isValid, fallback: drawPair, lane: lane, rng: &rng
             )
             seedA[lane] = p.0
             seedB[lane] = p.1
@@ -428,7 +428,7 @@ extension SIMDBenchInputTables {
                 let ca = seedA[lane] + d
                 let cb = op == .pow && seedA[lane] < 0.0 ? seedB[lane] : seedB[lane] + d
                 let valid = spec.domains.0.contains(ca) && spec.domains.1.contains(cb) && isValid((ca, cb))
-                let inCold = spec.coldPathContract.coldRegimes.contains { $0.matches((ca, cb)) }
+                let inCold = spec.regimeContract.coldRegimes.contains { $0.matches((ca, cb)) }
                 if valid, !inCold, !(op == .pow && ca < 0.0) {
                     va[lane] = ca
                     vb[lane] = cb
@@ -461,7 +461,7 @@ extension SIMDBenchInputTables {
                 return { rng in (first.sample(&rng), second.sample(&rng)) }
             }
         let samplers = Self.regimeSamplers(
-            contract: spec.coldPathContract,
+            contract: spec.regimeContract,
             isValid: isValid,
             fastComplement: fastDraw,
             domainStrata: strata
@@ -550,7 +550,7 @@ extension SIMDBenchInputTables {
             )
         }
         let samplers = Self.regimeSamplers(
-            contract: spec.coldPathContract,
+            contract: spec.regimeContract,
             isValid: isValid,
             fastComplement: fastDraw,
             domainStrata: strata
