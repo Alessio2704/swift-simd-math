@@ -241,7 +241,7 @@ extension [SIMDThresholdProbe] {
 // MARK: - Regime & Cold-Path Contracts
 
 /// Named runtime branch regime pairing a domain predicate with a deterministic `sample` generator
-/// and optional axis-indexed `cutoffs` from which `anchors`, focus windows, audit samples, and
+/// and optional axis-indexed `cutoffs` from which `representativeSamples`, focus windows, audit samples, and
 /// divergent benchmark tables are automatically derived.
 public struct SIMDRegime<Input: Sendable>: Sendable {
     public let name: String
@@ -265,8 +265,8 @@ public struct SIMDRegime<Input: Sendable>: Sendable {
         matcher(input)
     }
 
-    /// Deterministically derives representative anchors from 6 seeded draws of `sample`.
-    public var anchors: [Input] {
+    /// Deterministically derives representative samples from 6 seeded draws of `sample`.
+    public var representativeSamples: [Input] {
         var rng = DeterministicSplitMix64(seed: SIMDDomainAnchorUtilities.fnv1a64(name))
         var derived: [Input] = []
         derived.reserveCapacity(6)
@@ -512,7 +512,7 @@ public enum SIMDColdPathContract<Input: Sendable>: Sendable {
         return []
     }
 
-    public func derivedCutoffs(axis: Int = 0) -> [SIMDThresholdProbe] {
+    public func regimeCutoffs(axis: Int = 0) -> [SIMDThresholdProbe] {
         allFiniteRegimes.flatMap { axis < $0.cutoffs.count ? $0.cutoffs[axis] : [] }
     }
 }
@@ -699,13 +699,14 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public let ieee754Spec: UnaryIEEE754Spec
 
     public var allCutoffs: [SIMDThresholdProbe] {
-        kernelCutoffs + coldPathContract.derivedCutoffs()
+        kernelCutoffs + coldPathContract.regimeCutoffs()
     }
 
     public var pointsOfInterest: [Double] {
         let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
         return SIMDDomainAnchorUtilities.dedupeDoubles(
-            domain.inDomainPointsOfInterest + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
+            domain.inDomainPointsOfInterest + cutoffProbes
+                + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples)
         )
     }
 
@@ -764,8 +765,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) {
         (
-            kernelCutoffs.0 + coldPathContract.derivedCutoffs(axis: 0),
-            kernelCutoffs.1 + coldPathContract.derivedCutoffs(axis: 1)
+            kernelCutoffs.0 + coldPathContract.regimeCutoffs(axis: 0),
+            kernelCutoffs.1 + coldPathContract.regimeCutoffs(axis: 1)
         )
     }
 
@@ -779,7 +780,8 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
             domains.1.inDomainPointsOfInterest + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
         )
         let derived = aValues.map { ($0, repB) } + bValues.map { (repA, $0) }
-        return SIMDDomainAnchorUtilities.dedupePairs(derived + coldPathContract.allFiniteRegimes.flatMap(\.anchors))
+        return SIMDDomainAnchorUtilities.dedupePairs(
+            derived + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples))
     }
 
     public init(
@@ -823,9 +825,9 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) {
         (
-            kernelCutoffs.0 + coldPathContract.derivedCutoffs(axis: 0),
-            kernelCutoffs.1 + coldPathContract.derivedCutoffs(axis: 1),
-            kernelCutoffs.2 + coldPathContract.derivedCutoffs(axis: 2)
+            kernelCutoffs.0 + coldPathContract.regimeCutoffs(axis: 0),
+            kernelCutoffs.1 + coldPathContract.regimeCutoffs(axis: 1),
+            kernelCutoffs.2 + coldPathContract.regimeCutoffs(axis: 2)
         )
     }
 
@@ -846,7 +848,8 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
             v0.map { ($0, rep1, rep2) }
             + v1.map { (rep0, $0, rep2) }
             + v2.map { (rep0, rep1, $0) }
-        return SIMDDomainAnchorUtilities.dedupeTriplets(derived + coldPathContract.allFiniteRegimes.flatMap(\.anchors))
+        return SIMDDomainAnchorUtilities.dedupeTriplets(
+            derived + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples))
     }
 
     public init(
@@ -889,13 +892,14 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public let ieee754Spec: DualUnaryIEEE754Spec
 
     public var allCutoffs: [SIMDThresholdProbe] {
-        kernelCutoffs + coldPathContract.derivedCutoffs()
+        kernelCutoffs + coldPathContract.regimeCutoffs()
     }
 
     public var pointsOfInterest: [Double] {
         let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
         return SIMDDomainAnchorUtilities.dedupeDoubles(
-            domain.inDomainPointsOfInterest + cutoffProbes + coldPathContract.allFiniteRegimes.flatMap(\.anchors)
+            domain.inDomainPointsOfInterest + cutoffProbes
+                + coldPathContract.allFiniteRegimes.flatMap(\.representativeSamples)
         )
     }
 

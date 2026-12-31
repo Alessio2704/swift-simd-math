@@ -253,7 +253,7 @@ struct SIMDMathInvariantHarnessSelfTests {
                 #expect(!u.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     u.spec.kernelCutoffs,
-                    u.spec.coldPathContract.derivedCutoffs(),
+                    u.spec.coldPathContract.regimeCutoffs(),
                     label: u.rawValue
                 )
 
@@ -261,12 +261,12 @@ struct SIMDMathInvariantHarnessSelfTests {
                 #expect(!b.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     b.spec.kernelCutoffs.0,
-                    b.spec.coldPathContract.derivedCutoffs(axis: 0),
+                    b.spec.coldPathContract.regimeCutoffs(axis: 0),
                     label: "\(b.rawValue)[axis0]"
                 )
                 assertDisjointCutoffs(
                     b.spec.kernelCutoffs.1,
-                    b.spec.coldPathContract.derivedCutoffs(axis: 1),
+                    b.spec.coldPathContract.regimeCutoffs(axis: 1),
                     label: "\(b.rawValue)[axis1]"
                 )
 
@@ -274,17 +274,17 @@ struct SIMDMathInvariantHarnessSelfTests {
                 #expect(!t.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     t.spec.kernelCutoffs.0,
-                    t.spec.coldPathContract.derivedCutoffs(axis: 0),
+                    t.spec.coldPathContract.regimeCutoffs(axis: 0),
                     label: "\(t.rawValue)[axis0]"
                 )
                 assertDisjointCutoffs(
                     t.spec.kernelCutoffs.1,
-                    t.spec.coldPathContract.derivedCutoffs(axis: 1),
+                    t.spec.coldPathContract.regimeCutoffs(axis: 1),
                     label: "\(t.rawValue)[axis1]"
                 )
                 assertDisjointCutoffs(
                     t.spec.kernelCutoffs.2,
-                    t.spec.coldPathContract.derivedCutoffs(axis: 2),
+                    t.spec.coldPathContract.regimeCutoffs(axis: 2),
                     label: "\(t.rawValue)[axis2]"
                 )
 
@@ -292,7 +292,7 @@ struct SIMDMathInvariantHarnessSelfTests {
                 #expect(!d.spec.pointsOfInterest.isEmpty)
                 assertDisjointCutoffs(
                     d.spec.kernelCutoffs,
-                    d.spec.coldPathContract.derivedCutoffs(),
+                    d.spec.coldPathContract.regimeCutoffs(),
                     label: d.rawValue
                 )
             }

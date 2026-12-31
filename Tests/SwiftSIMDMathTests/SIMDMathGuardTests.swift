@@ -391,13 +391,13 @@ extension SIMDMathCatalogCoverageTests {
             for regime in regimes {
                 #expect(!regime.name.isEmpty, "Operation '\(name)' regime must be named")
                 #expect(
-                    !regime.anchors.isEmpty,
-                    "Operation '\(name)' regime '\(regime.name)' must derive at least one anchor"
+                    !regime.representativeSamples.isEmpty,
+                    "Operation '\(name)' regime '\(regime.name)' must derive at least one representative sample"
                 )
-                for anchor in regime.anchors {
+                for sample in regime.representativeSamples {
                     #expect(
-                        regime.matches(anchor),
-                        "Operation '\(name)' regime '\(regime.name)' anchor \(anchor) violates its own predicate"
+                        regime.matches(sample),
+                        "Operation '\(name)' regime '\(regime.name)' sample \(sample) violates its own predicate"
                     )
                 }
                 var rng = DeterministicSplitMix64(seed: 0x5EED_6464)
