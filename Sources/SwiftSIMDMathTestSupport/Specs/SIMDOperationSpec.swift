@@ -195,7 +195,10 @@ public struct SIMDThresholdProbe: Sendable, Equatable {
     }
 
     package static func symmetric(_ cutoff: SIMDThreshold) -> Self {
-        Self(kind: .symmetric(cutoff.value))
+        precondition(
+            cutoff.value > 0.0 && cutoff.value.isFinite,
+            "SIMDThresholdProbe.symmetric requires a finite positive cutoff")
+        return Self(kind: .symmetric(cutoff.value))
     }
 
     public var cutoffValues: [Double] {
@@ -214,7 +217,7 @@ public struct SIMDThresholdProbe: Sendable, Equatable {
             case .symmetric(let cutoff):
                 [(-cutoff).nextDown, -cutoff, (-cutoff).nextUp, cutoff.nextDown, cutoff, cutoff.nextUp]
             }
-        return SIMDDomainAnchorUtilities.dedupeDoubles(raw.filter(\.isFinite))
+        return raw.filter(\.isFinite)
     }
 }
 
