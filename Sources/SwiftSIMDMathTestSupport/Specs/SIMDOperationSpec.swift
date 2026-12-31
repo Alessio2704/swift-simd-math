@@ -176,8 +176,17 @@ public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
 
 // MARK: - Threshold Probes
 
-/// Kernel piecewise cutoff whose immediate IEEE-754 neighbors (`nextDown`, exact, `nextUp`)
-/// are automatically injected into `pointsOfInterest`.
+/// A numeric threshold (`cutoff`) where two kernel formulas meet, injecting its immediate
+/// IEEE-754 seam neighbors (`nextDown`, exact, `nextUp`) into `pointsOfInterest` and
+/// `derivedFocusRange`.
+///
+/// Cutoffs appear in two places depending on how the kernel switches at the threshold:
+/// - **Regime boundary (`SIMDRegime.cutoffs`)**: where a runtime `if` branch enters or leaves a
+///   distinct algorithm (e.g., `|x| >= 2^27` for Payne–Hanek in `sin`, `min(a, b) >= 10_000` for
+///   Temme asymptotics in `regularizedIncompleteBeta`).
+/// - **Branchless mask/clamp (`spec.branchlessCutoffs`)**: where a SIMD lane mask or clamp blends
+///   two formulas without an `if` branch (e.g., `tanhPolyBound`/`tanhMaxClamp` in `tanh`,
+///   `expMinClamp`/`expMaxClamp` in `exp`, or `asinhPolyBound` inside `asinh`'s fast path).
 public struct SIMDThresholdProbe: Sendable, Equatable {
     private enum Kind: Sendable, Equatable {
         case oneSided(Double)
@@ -240,9 +249,17 @@ extension [SIMDThresholdProbe] {
 
 // MARK: - Regime & Cold-Path Contracts
 
-/// Named runtime branch regime pairing a domain predicate with a deterministic `sample` generator
-/// and optional axis-indexed `cutoffs` from which `representativeSamples`, focus windows, audit samples, and
-/// divergent benchmark tables are automatically derived.
+/// A distinct runtime-branched (`if`) algorithm or code path inside a kernel.
+///
+/// Unlike a cutoff (a single threshold value where two formulas stitch together), a regime is an
+/// entire region of input space with its own execution path — so `SIMDAudit`, `SIMDCoverage`, and
+/// `SIMDBench --divergent` need a `matches` predicate and `sample` generator to exercise it.
+///
+/// A regime may optionally declare axis-indexed `cutoffs` for the numeric thresholds where its
+/// `if` branch starts or ends (e.g., `2^27` for Payne–Hanek, `10_000` for `betaAsymptoticLarge`).
+/// Regimes whose boundary is already a domain landmark (e.g., `x <= 0` or subnormals in `pow`)
+/// leave `cutoffs` empty. Any branchless SIMD mask/clamp thresholds *inside* a regime (or in a
+/// `.branchless` op) belong on `spec.branchlessCutoffs` instead.
 public struct SIMDRegime<Input: Sendable>: Sendable {
     public let name: String
     public let cutoffs: [[SIMDThresholdProbe]]
@@ -471,9 +488,9 @@ extension SIMDRegime where Input == (Double, Double) {
     }
 }
 
-/// Compile-time exhaustive classification of *when* an operation branches into slow or piecewise math
-/// (validated against `Sources/SwiftSIMDMath` and enforced by divergent benchmarks; distinct from
-/// `boundaryAnchors`, which list accuracy-critical inputs regardless of branching).
+/// Compile-time exhaustive classification of an operation's runtime-branched execution regimes
+/// (validated against `Sources/SwiftSIMDMath` by guard tests and enforced by divergent benchmarks).
+/// Distinct from `branchlessCutoffs`, which record non-branching SIMD mask/clamp seams.
 public enum SIMDRegimeContract<Input: Sendable>: Sendable {
     /// Purely branchless implementation with no cold-path branch.
     case branchless
@@ -668,11 +685,13 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
     public let domain: SIMDScalarDomain
     public let codomain: SIMDCodomain
+    /// Non-branching SIMD mask/clamp seams (`replacing(with:where:)`); disjoint from `regimeContract.regimeCutoffs()`.
     public let branchlessCutoffs: [SIMDThresholdProbe]
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
     public let regimeContract: SIMDRegimeContract<Double>
     public let ieee754Spec: UnaryIEEE754Spec
 
+    /// Union of branchless mask/clamp cutoffs and runtime-branched regime boundary cutoffs.
     public var allCutoffs: [SIMDThresholdProbe] {
         branchlessCutoffs + regimeContract.regimeCutoffs()
     }
