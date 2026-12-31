@@ -93,7 +93,7 @@ struct SIMDMathIEEE754Tests {
                 name: t.rawValue,
                 matrixInputs: t.spec.ieee754Spec.classMatrixCases.map(\.0),
                 regimeAnchors: t.spec.pointsOfInterest.map { anchor in
-                    TernaryInput(x: anchor.0, lower: anchor.1, upper: anchor.2)
+                    TernaryInput(a: anchor.0, b: anchor.1, c: anchor.2)
                 },
                 evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
                 bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }

@@ -469,7 +469,7 @@ public enum SIMDAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.auditProfile,
-                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.x, $0.0.lower, $0.0.upper), $0.1) },
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.a, $0.0.b, $0.0.c), $0.1) },
                     samplesPerOp: samplesPerOp,
                     evaluators: SIMDTernaryAuditEvaluators(
                         eval1: { op.evaluate($0.0, $0.1, $0.2) },

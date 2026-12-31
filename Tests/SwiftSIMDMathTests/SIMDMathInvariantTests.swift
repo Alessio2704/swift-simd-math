@@ -104,9 +104,9 @@ struct SIMDMathInvariantTests {
 
         let count = triplets.count
         for base in stride(from: 0, to: count, by: 4) {
-            let vx = SIMD4((0..<4).map { triplets[(base + $0) % count].x })
-            let vl = SIMD4((0..<4).map { triplets[(base + $0) % count].lower })
-            let vu = SIMD4((0..<4).map { triplets[(base + $0) % count].upper })
+            let vx = SIMD4((0..<4).map { triplets[(base + $0) % count].a })
+            let vl = SIMD4((0..<4).map { triplets[(base + $0) % count].b })
+            let vu = SIMD4((0..<4).map { triplets[(base + $0) % count].c })
             let out = op.evaluate(vx, vl, vu)
             let idem = inv.enforcesBoundsAndIdempotence ? op.evaluate(out, vl, vu) : .zero
             for lane in 0..<4 {
@@ -445,15 +445,15 @@ extension SIMDMathInvariantTests {
         let valid = Self.strideSelect(
             triplets.compactMap { t -> (TernaryInput, TernaryInput)? in
                 guard
-                    t.x > 0.0, t.x < 1.0, t.lower > 0.0, t.upper > 0.0,
-                    t.lower.isFinite, t.upper.isFinite
+                    t.a > 0.0, t.a < 1.0, t.b > 0.0, t.c > 0.0,
+                    t.b.isFinite, t.c.isFinite
                 else { return nil }
-                let y = 1.0 - t.x
+                let y = 1.0 - t.a
                 let xExact = 1.0 - y
                 guard y > 0.0, y < 1.0, xExact > 0.0, xExact < 1.0 else { return nil }
                 return (
-                    TernaryInput(x: xExact, lower: t.lower, upper: t.upper),
-                    TernaryInput(x: y, lower: t.upper, upper: t.lower)
+                    TernaryInput(a: xExact, b: t.b, c: t.c),
+                    TernaryInput(a: y, b: t.c, c: t.b)
                 )
             },
             maxCount: 256
@@ -491,13 +491,13 @@ extension SIMDMathInvariantTests {
             for base in stride(from: 0, to: shapes.count, by: lanes) {
                 let batch = (0..<lanes).map { lane in
                     let s = shapes[(base + lane) % shapes.count]
-                    return TernaryInput(x: 0.5, lower: s, upper: s)
+                    return TernaryInput(a: 0.5, b: s, c: s)
                 }
                 let out = op.evaluateLanes(at: width, inputs: batch)
                 for lane in 0..<lanes {
                     #expect(
                         out[lane] == 0.5,
-                        "\(op) midpoint at a=\(batch[lane].lower) [\(width.swiftTypeName)] = \(out[lane])"
+                        "\(op) midpoint at a=\(batch[lane].b) [\(width.swiftTypeName)] = \(out[lane])"
                     )
                 }
             }
@@ -511,8 +511,8 @@ extension SIMDMathInvariantTests {
     ) {
         let valid = Self.strideSelect(
             triplets.filter { t in
-                t.x > 0.0 && t.x < 1.0 && t.lower > 0.0 && t.upper > 0.0
-                    && t.lower.isFinite && t.upper.isFinite
+                t.a > 0.0 && t.a < 1.0 && t.b > 0.0 && t.c > 0.0
+                    && t.b.isFinite && t.c.isFinite
             },
             maxCount: 256
         )
@@ -525,23 +525,23 @@ extension SIMDMathInvariantTests {
                 let rBatch = op.evaluateLanes(at: width, inputs: batch)
                 let loBatch = (0..<lanes).map { lane in
                     TernaryInput(
-                        x: Swift.max(0.0, Self.stepULP(rBatch[lane], by: -k)),
-                        lower: batch[lane].lower,
-                        upper: batch[lane].upper
+                        a: Swift.max(0.0, Self.stepULP(rBatch[lane], by: -k)),
+                        b: batch[lane].b,
+                        c: batch[lane].c
                     )
                 }
                 let hiBatch = (0..<lanes).map { lane in
                     TernaryInput(
-                        x: Swift.min(1.0, Self.stepULP(rBatch[lane], by: k)),
-                        lower: batch[lane].lower,
-                        upper: batch[lane].upper
+                        a: Swift.min(1.0, Self.stepULP(rBatch[lane], by: k)),
+                        b: batch[lane].b,
+                        c: batch[lane].c
                     )
                 }
                 let yLoBatch = forward.evaluateLanes(at: width, inputs: loBatch)
                 let yHiBatch = forward.evaluateLanes(at: width, inputs: hiBatch)
                 for lane in 0..<lanes where rBatch[lane].isFinite {
                     Self.verifyBracketedRoundTrip(
-                        u: batch[lane].x,
+                        u: batch[lane].a,
                         yLo: yLoBatch[lane],
                         yHi: yHiBatch[lane],
                         forwardMaxULP: forward.spec.maxULP,

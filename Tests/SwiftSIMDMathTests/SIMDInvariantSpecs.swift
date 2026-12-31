@@ -174,7 +174,7 @@ enum SIMDInvariantSampleFactory {
         )
         let n = Swift.max(v0.count, Swift.max(v1.count, v2.count))
         return (0..<n).map { idx in
-            TernaryInput(x: v0[idx % v0.count], lower: v1[idx % v1.count], upper: v2[idx % v2.count])
+            TernaryInput(a: v0[idx % v0.count], b: v1[idx % v1.count], c: v2[idx % v2.count])
         }
     }
 }
@@ -371,29 +371,29 @@ extension SIMDTernaryOperation {
         case .mix:
             TernaryInvariantSpec {
                 [
-                    (TernaryInput(x: -10.0, lower: 20.0, upper: 0.0), .exact(-10.0)),
-                    (TernaryInput(x: -10.0, lower: 20.0, upper: 1.0), .exact(20.0)),
-                    (TernaryInput(x: 1.0, lower: 5.0, upper: 0.5), .exact(3.0)),
-                    (TernaryInput(x: 7.5, lower: 7.5, upper: 0.375), .exact(7.5))
+                    (TernaryInput(a: -10.0, b: 20.0, c: 0.0), .exact(-10.0)),
+                    (TernaryInput(a: -10.0, b: 20.0, c: 1.0), .exact(20.0)),
+                    (TernaryInput(a: 1.0, b: 5.0, c: 0.5), .exact(3.0)),
+                    (TernaryInput(a: 7.5, b: 7.5, c: 0.375), .exact(7.5))
                 ]
             }
 
         case .smoothstep:
             TernaryInvariantSpec {
                 [
-                    (TernaryInput(x: -1.0, lower: 0.0, upper: 1.0), .exact(0.0)),
-                    (TernaryInput(x: 0.0, lower: 0.0, upper: 1.0), .exact(0.0)),
-                    (TernaryInput(x: 0.5, lower: 0.0, upper: 1.0), .exact(0.5)),
-                    (TernaryInput(x: 1.0, lower: 0.0, upper: 1.0), .exact(1.0)),
-                    (TernaryInput(x: 2.0, lower: 0.0, upper: 1.0), .exact(1.0)),
-                    (TernaryInput(x: 5.0, lower: 2.0, upper: 8.0), .exact(0.5))
+                    (TernaryInput(a: -1.0, b: 0.0, c: 1.0), .exact(0.0)),
+                    (TernaryInput(a: 0.0, b: 0.0, c: 1.0), .exact(0.0)),
+                    (TernaryInput(a: 0.5, b: 0.0, c: 1.0), .exact(0.5)),
+                    (TernaryInput(a: 1.0, b: 0.0, c: 1.0), .exact(1.0)),
+                    (TernaryInput(a: 2.0, b: 0.0, c: 1.0), .exact(1.0)),
+                    (TernaryInput(a: 5.0, b: 2.0, c: 8.0), .exact(0.5))
                 ]
             }
 
         case .regularizedIncompleteBeta:
             TernaryInvariantSpec(hasSymmetricComplement: true) {
                 [
-                    (TernaryInput(x: 0.4, lower: 1.0, upper: 1.0), .finite(0.4, maxULP: 4))
+                    (TernaryInput(a: 0.4, b: 1.0, c: 1.0), .finite(0.4, maxULP: 4))
                 ]
             }
 
@@ -404,7 +404,7 @@ extension SIMDTernaryOperation {
                 hasSymmetricMidpoint: true
             ) {
                 [
-                    (TernaryInput(x: 0.5, lower: 1.0, upper: 1.0), .finite(0.5, maxULP: 4))
+                    (TernaryInput(a: 0.5, b: 1.0, c: 1.0), .finite(0.5, maxULP: 4))
                 ]
             }
         }

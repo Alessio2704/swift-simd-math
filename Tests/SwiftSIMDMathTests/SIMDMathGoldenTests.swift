@@ -36,7 +36,7 @@ struct SIMDMathGoldenTests {
             Self.verifyGoldenVectors(
                 name: t.rawValue,
                 vectors: t.goldenVectors,
-                input: { TernaryInput(x: $0.firstInput, lower: $0.secondInput, upper: $0.thirdInput) },
+                input: { TernaryInput(a: $0.firstInput, b: $0.secondInput, c: $0.thirdInput) },
                 evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
                 matches: { vector, out in
                     t.spec.matchesGoldenVector(vector, actual: out)

@@ -600,7 +600,7 @@ extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE7
     ) {
         let base = IEEE754Class.allCases.map(\.representative)
         let inputs = Self.ternaryProbeInputs(base: base, domains: domains)
-        self.classMatrixCases = inputs.map { ($0, expectation($0.x, $0.lower, $0.upper)) }
+        self.classMatrixCases = inputs.map { ($0, expectation($0.a, $0.b, $0.c)) }
     }
 
     /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
@@ -619,7 +619,7 @@ extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE7
         var out: [TernaryInput] = []
         func append(_ x: Double, _ lo: Double, _ hi: Double) {
             if seen.insert("\(x.bitPattern):\(lo.bitPattern):\(hi.bitPattern)").inserted {
-                out.append(TernaryInput(x: x, lower: lo, upper: hi))
+                out.append(TernaryInput(a: x, b: lo, c: hi))
             }
         }
         for x in base {

@@ -95,14 +95,14 @@ public struct BinaryInput: Sendable {
 }
 
 public struct TernaryInput: Sendable {
-    public let x: Double
-    public let lower: Double
-    public let upper: Double
+    public let a: Double
+    public let b: Double
+    public let c: Double
 
-    public init(x: Double, lower: Double, upper: Double) {
-        self.x = x
-        self.lower = lower
-        self.upper = upper
+    public init(a: Double, b: Double, c: Double) {
+        self.a = a
+        self.b = b
+        self.c = c
     }
 }
 
@@ -571,27 +571,27 @@ extension SIMDBinaryOperation {
 extension SIMDTernaryOperation {
     public func evaluateLanes(at width: SIMDEvaluationWidth, inputs: [TernaryInput]) -> [Double] {
         switch width {
-        case .scalar: return [evaluate(inputs[0].x, inputs[0].lower, inputs[0].upper)]
+        case .scalar: return [evaluate(inputs[0].a, inputs[0].b, inputs[0].c)]
 
         case .vector(.lanes2):
             let r = evaluate(
-                SIMD2(inputs[0].x, inputs[1].x),
-                SIMD2(inputs[0].lower, inputs[1].lower),
-                SIMD2(inputs[0].upper, inputs[1].upper))
+                SIMD2(inputs[0].a, inputs[1].a),
+                SIMD2(inputs[0].b, inputs[1].b),
+                SIMD2(inputs[0].c, inputs[1].c))
             return [r[0], r[1]]
 
         case .vector(.lanes4):
             let r = evaluate(
-                SIMD4((0..<4).map { inputs[$0].x }),
-                SIMD4((0..<4).map { inputs[$0].lower }),
-                SIMD4((0..<4).map { inputs[$0].upper }))
+                SIMD4((0..<4).map { inputs[$0].a }),
+                SIMD4((0..<4).map { inputs[$0].b }),
+                SIMD4((0..<4).map { inputs[$0].c }))
             return [r[0], r[1], r[2], r[3]]
 
         case .vector(.lanes8):
             let r = evaluate(
-                SIMD8((0..<8).map { inputs[$0].x }),
-                SIMD8((0..<8).map { inputs[$0].lower }),
-                SIMD8((0..<8).map { inputs[$0].upper }))
+                SIMD8((0..<8).map { inputs[$0].a }),
+                SIMD8((0..<8).map { inputs[$0].b }),
+                SIMD8((0..<8).map { inputs[$0].c }))
             return (0..<8).map { r[$0] }
         }
     }
