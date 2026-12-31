@@ -549,10 +549,6 @@ public struct DualExpectedResult: Sendable {
 /// Generic IEEE-754 special-value class matrix container parameterized by input and expected-result types.
 public struct SIMDIEEE754Spec<Input: Sendable, Expected: Sendable>: Sendable {
     public let classMatrixCases: [(Input, Expected)]
-
-    public init(classMatrixCases: [(Input, Expected)]) {
-        self.classMatrixCases = classMatrixCases
-    }
 }
 
 public typealias UnaryIEEE754Spec = SIMDIEEE754Spec<Double, ExpectedIEEE754Result>
