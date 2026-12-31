@@ -565,8 +565,9 @@ extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Resu
         domain: SIMDScalarDomain,
         expectation: (Double) -> ExpectedIEEE754Result
     ) {
-        let inputs = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domain.ieee754BoundaryAndPoleProbes
+        let inputs = SIMDDomainAnchorUtilities.dedupe(
+            IEEE754Class.allCases.map(\.representative) + domain.ieee754BoundaryAndPoleProbes,
+            by: \.bitPattern
         )
         self.classMatrixCases = inputs.map { ($0, expectation($0)) }
     }
@@ -585,11 +586,13 @@ extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE75
         domains: (SIMDScalarDomain, SIMDScalarDomain),
         expectation: (Double, Double) -> ExpectedIEEE754Result
     ) {
-        let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754BoundaryAndPoleProbes
+        let aValues = SIMDDomainAnchorUtilities.dedupe(
+            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754BoundaryAndPoleProbes,
+            by: \.bitPattern
         )
-        let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754BoundaryAndPoleProbes
+        let bValues = SIMDDomainAnchorUtilities.dedupe(
+            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754BoundaryAndPoleProbes,
+            by: \.bitPattern
         )
         var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
         matrix.reserveCapacity(aValues.count * bValues.count)
@@ -678,7 +681,47 @@ extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult 
 
 // MARK: - Unified Per-Operation Spec Containers
 
-public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
+/// Shared axis-generic contract unifying per-axis cutoff derivation and `pointsOfInterest`
+/// synthesis identically across unary, binary, ternary, and dual-unary operation specs.
+private protocol SIMDOperationAxisSpec {
+    associatedtype Input: Sendable
+    var axisDomains: [SIMDScalarDomain] { get }
+    var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { get }
+    var regimeContract: SIMDRegimeContract<Input> { get }
+    func makeInput(fromAxes values: [Double]) -> Input
+    func bitPatternKey(for input: Input) -> [UInt64]
+}
+
+extension SIMDOperationAxisSpec {
+    /// Union of branchless mask/clamp cutoffs and runtime-branched regime boundary cutoffs for `axis`.
+    func axisAllCutoffs(axis: Int) -> [SIMDThresholdProbe] {
+        axisBranchlessCutoffs[axis] + regimeContract.regimeCutoffs(axis: axis)
+    }
+
+    /// Single-source-of-truth in-domain points of interest derived identically for every arity:
+    /// per-axis domain landmarks + cutoff seam probes (holding sibling axes at `safeInteriorPoint`),
+    /// followed by each declared regime's `representativeSamples`, deduplicated by IEEE-754 bit pattern.
+    var derivedPointsOfInterest: [Input] {
+        let base = axisDomains.map(\.safeInteriorPoint)
+        var derived: [Input] = []
+        for (axis, domain) in axisDomains.enumerated() {
+            let cutoffProbes = axisAllCutoffs(axis: axis).flatMap(\.probes).filter { domain.contains($0) }
+            let axisValues = SIMDDomainAnchorUtilities.dedupe(
+                domain.inDomainPointsOfInterest + cutoffProbes,
+                by: \.bitPattern
+            )
+            for value in axisValues {
+                var coords = base
+                coords[axis] = value
+                derived.append(makeInput(fromAxes: coords))
+            }
+        }
+        let combined = derived + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples)
+        return SIMDDomainAnchorUtilities.dedupe(combined, by: bitPatternKey)
+    }
+}
+
+public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
@@ -693,16 +736,17 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
 
     /// Union of branchless mask/clamp cutoffs and runtime-branched regime boundary cutoffs.
     public var allCutoffs: [SIMDThresholdProbe] {
-        branchlessCutoffs + regimeContract.regimeCutoffs()
+        axisAllCutoffs(axis: 0)
     }
 
     public var pointsOfInterest: [Double] {
-        let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
-        return SIMDDomainAnchorUtilities.dedupeDoubles(
-            domain.inDomainPointsOfInterest + cutoffProbes
-                + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples)
-        )
+        derivedPointsOfInterest
     }
+
+    fileprivate var axisDomains: [SIMDScalarDomain] { [domain] }
+    fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { [branchlessCutoffs] }
+    fileprivate func makeInput(fromAxes values: [Double]) -> Double { values[0] }
+    fileprivate func bitPatternKey(for input: Double) -> [UInt64] { [input.bitPattern] }
 
     public init(
         maxULP: UInt64,
@@ -746,7 +790,7 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata {
     }
 }
 
-public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
+public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
@@ -758,24 +802,18 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     public let ieee754Spec: BinaryIEEE754Spec
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) {
-        (
-            branchlessCutoffs.0 + regimeContract.regimeCutoffs(axis: 0),
-            branchlessCutoffs.1 + regimeContract.regimeCutoffs(axis: 1)
-        )
+        (axisAllCutoffs(axis: 0), axisAllCutoffs(axis: 1))
     }
 
     public var pointsOfInterest: [(Double, Double)] {
-        let repA = domains.0.safeInteriorPoint
-        let repB = domains.1.safeInteriorPoint
-        let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.0.inDomainPointsOfInterest + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
-        )
-        let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.1.inDomainPointsOfInterest + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
-        )
-        let derived = aValues.map { ($0, repB) } + bValues.map { (repA, $0) }
-        return SIMDDomainAnchorUtilities.dedupePairs(
-            derived + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples))
+        derivedPointsOfInterest
+    }
+
+    fileprivate var axisDomains: [SIMDScalarDomain] { [domains.0, domains.1] }
+    fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { [branchlessCutoffs.0, branchlessCutoffs.1] }
+    fileprivate func makeInput(fromAxes values: [Double]) -> (Double, Double) { (values[0], values[1]) }
+    fileprivate func bitPatternKey(for input: (Double, Double)) -> [UInt64] {
+        [input.0.bitPattern, input.1.bitPattern]
     }
 
     public init(
@@ -806,7 +844,7 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata {
     }
 }
 
-public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
+public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
@@ -818,32 +856,22 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     public let ieee754Spec: TernaryIEEE754Spec
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) {
-        (
-            branchlessCutoffs.0 + regimeContract.regimeCutoffs(axis: 0),
-            branchlessCutoffs.1 + regimeContract.regimeCutoffs(axis: 1),
-            branchlessCutoffs.2 + regimeContract.regimeCutoffs(axis: 2)
-        )
+        (axisAllCutoffs(axis: 0), axisAllCutoffs(axis: 1), axisAllCutoffs(axis: 2))
     }
 
     public var pointsOfInterest: [(Double, Double, Double)] {
-        let rep0 = domains.0.safeInteriorPoint
-        let rep1 = domains.1.safeInteriorPoint
-        let rep2 = domains.2.safeInteriorPoint
-        let v0 = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.0.inDomainPointsOfInterest + allCutoffs.0.flatMap(\.probes).filter { domains.0.contains($0) }
-        )
-        let v1 = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.1.inDomainPointsOfInterest + allCutoffs.1.flatMap(\.probes).filter { domains.1.contains($0) }
-        )
-        let v2 = SIMDDomainAnchorUtilities.dedupeDoubles(
-            domains.2.inDomainPointsOfInterest + allCutoffs.2.flatMap(\.probes).filter { domains.2.contains($0) }
-        )
-        let derived =
-            v0.map { ($0, rep1, rep2) }
-            + v1.map { (rep0, $0, rep2) }
-            + v2.map { (rep0, rep1, $0) }
-        return SIMDDomainAnchorUtilities.dedupeTriplets(
-            derived + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples))
+        derivedPointsOfInterest
+    }
+
+    fileprivate var axisDomains: [SIMDScalarDomain] { [domains.0, domains.1, domains.2] }
+    fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] {
+        [branchlessCutoffs.0, branchlessCutoffs.1, branchlessCutoffs.2]
+    }
+    fileprivate func makeInput(fromAxes values: [Double]) -> (Double, Double, Double) {
+        (values[0], values[1], values[2])
+    }
+    fileprivate func bitPatternKey(for input: (Double, Double, Double)) -> [UInt64] {
+        [input.0.bitPattern, input.1.bitPattern, input.2.bitPattern]
     }
 
     public init(
@@ -874,7 +902,7 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata {
     }
 }
 
-public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
+public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let maxULP: UInt64
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
@@ -886,16 +914,17 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata {
     public let ieee754Spec: DualUnaryIEEE754Spec
 
     public var allCutoffs: [SIMDThresholdProbe] {
-        branchlessCutoffs + regimeContract.regimeCutoffs()
+        axisAllCutoffs(axis: 0)
     }
 
     public var pointsOfInterest: [Double] {
-        let cutoffProbes = allCutoffs.flatMap(\.probes).filter { domain.contains($0) }
-        return SIMDDomainAnchorUtilities.dedupeDoubles(
-            domain.inDomainPointsOfInterest + cutoffProbes
-                + regimeContract.allFiniteRegimes.flatMap(\.representativeSamples)
-        )
+        derivedPointsOfInterest
     }
+
+    fileprivate var axisDomains: [SIMDScalarDomain] { [domain] }
+    fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { [branchlessCutoffs] }
+    fileprivate func makeInput(fromAxes values: [Double]) -> Double { values[0] }
+    fileprivate func bitPatternKey(for input: Double) -> [UInt64] { [input.bitPattern] }
 
     public init(
         maxULP: UInt64,
@@ -939,36 +968,13 @@ private enum SIMDDomainAnchorUtilities {
         return hash
     }
 
-    static func dedupeDoubles(_ values: [Double]) -> [Double] {
-        var seen = Set<UInt64>()
+    static func dedupe<T, Key: Hashable>(_ values: [T], by key: (T) -> Key) -> [T] {
+        var seen = Set<Key>()
         seen.reserveCapacity(values.count)
-        var out: [Double] = []
+        var out: [T] = []
         out.reserveCapacity(values.count)
-        for val in values where seen.insert(val.bitPattern).inserted {
-            out.append(val)
-        }
-        return out
-    }
-
-    static func dedupePairs(_ values: [(Double, Double)]) -> [(Double, Double)] {
-        var seen = Set<String>()
-        seen.reserveCapacity(values.count)
-        var out: [(Double, Double)] = []
-        out.reserveCapacity(values.count)
-        for pair in values where seen.insert("\(pair.0.bitPattern):\(pair.1.bitPattern)").inserted {
-            out.append(pair)
-        }
-        return out
-    }
-
-    static func dedupeTriplets(_ values: [(Double, Double, Double)]) -> [(Double, Double, Double)] {
-        var seen = Set<String>()
-        seen.reserveCapacity(values.count)
-        var out: [(Double, Double, Double)] = []
-        out.reserveCapacity(values.count)
-        for trip in values {
-            let key = "\(trip.0.bitPattern):\(trip.1.bitPattern):\(trip.2.bitPattern)"
-            if seen.insert(key).inserted { out.append(trip) }
+        for value in values where seen.insert(key(value)).inserted {
+            out.append(value)
         }
         return out
     }

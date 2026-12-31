@@ -72,11 +72,11 @@ struct SIMDMathGoldenTests {
                 vectors.allSatisfy { $0.maxULP == u.spec.maxULP },
                 "\(u) golden maxULP drifted from contractMaxULP (\(u.spec.maxULP)). \(regenHint)"
             )
-            let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
-            let expectedAnchors = Set(u.spec.pointsOfInterest.map(\.bitPattern))
+            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits)
+            let expectedAnchors = u.spec.pointsOfInterest.map(\.bitPattern)
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(u) golden anchors drifted from pointsOfInterest. \(regenHint)"
+                "\(u) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
             )
 
         case .binary(let b):
@@ -85,13 +85,13 @@ struct SIMDMathGoldenTests {
                 vectors.allSatisfy { $0.maxULP == b.spec.maxULP },
                 "\(b) golden maxULP drifted from contractMaxULP (\(b.spec.maxULP)). \(regenHint)"
             )
-            let emittedAnchors = Set(
-                vectors.filter { $0.label.hasPrefix("anchor-") }.map { "\($0.firstInputBits):\($0.secondInputBits)" }
-            )
-            let expectedAnchors = Set(b.spec.pointsOfInterest.map { "\($0.0.bitPattern):\($0.1.bitPattern)" })
+            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
+                [v.firstInputBits, v.secondInputBits]
+            }
+            let expectedAnchors = b.spec.pointsOfInterest.map { [$0.0.bitPattern, $0.1.bitPattern] }
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(b) golden anchors drifted from pointsOfInterest. \(regenHint)"
+                "\(b) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
             )
 
         case .ternary(let t):
@@ -100,17 +100,15 @@ struct SIMDMathGoldenTests {
                 vectors.allSatisfy { $0.maxULP == t.spec.maxULP },
                 "\(t) golden maxULP drifted from contractMaxULP (\(t.spec.maxULP)). \(regenHint)"
             )
-            let emittedAnchors = Set(
-                vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
-                    "\(v.firstInputBits):\(v.secondInputBits):\(v.thirdInputBits)"
-                }
-            )
-            let expectedAnchors = Set(
-                t.spec.pointsOfInterest.map { "\($0.0.bitPattern):\($0.1.bitPattern):\($0.2.bitPattern)" }
-            )
+            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
+                [v.firstInputBits, v.secondInputBits, v.thirdInputBits]
+            }
+            let expectedAnchors = t.spec.pointsOfInterest.map { trip in
+                [trip.0.bitPattern, trip.1.bitPattern, trip.2.bitPattern]
+            }
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(t) golden anchors drifted from pointsOfInterest. \(regenHint)"
+                "\(t) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
             )
 
         case .dualUnary(let d):
@@ -119,11 +117,11 @@ struct SIMDMathGoldenTests {
                 vectors.allSatisfy { $0.maxULP == d.spec.maxULP },
                 "\(d) golden maxULP drifted from contractMaxULP (\(d.spec.maxULP)). \(regenHint)"
             )
-            let emittedAnchors = Set(vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits))
-            let expectedAnchors = Set(d.spec.pointsOfInterest.map(\.bitPattern))
+            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits)
+            let expectedAnchors = d.spec.pointsOfInterest.map(\.bitPattern)
             #expect(
                 emittedAnchors == expectedAnchors,
-                "\(d) golden anchors drifted from pointsOfInterest. \(regenHint)"
+                "\(d) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
             )
         }
     }
