@@ -509,12 +509,15 @@ extension SIMDUnaryOperation {
                 SIMDRegime(
                     "erfcinvTail(x < 0.5 or x > 1.5)",
                     sample: { rng in
-                        let c = rng.nextExponentDouble(minExp: -1074, maxExp: -2, signed: false)
-                        let safeC = Swift.min(c, ErfInvConstants.centralBound.value.nextDown)
+                        let central = ErfInvConstants.centralBound.value
+                        let maxDist = central.nextDown
                         if (rng.nextUInt64() & 1) == 0 {
-                            return safeC
+                            return Swift.min(rng.nextExponentDouble(minExp: -1074, maxExp: -2, signed: false), maxDist)
                         }
-                        return 2.0 - Swift.max(safeC, Double(2.0).ulp)
+                        let rightDist = Swift.min(
+                            rng.nextExponentDouble(minExp: -52, maxExp: -2, signed: false), maxDist
+                        )
+                        return Swift.max((2.0 - central).nextUp, Swift.min(2.0 - rightDist, Double(2.0).nextDown))
                     },
                     matches: { x in
                         (x > 0.0 && x < ErfInvConstants.centralBound.value)

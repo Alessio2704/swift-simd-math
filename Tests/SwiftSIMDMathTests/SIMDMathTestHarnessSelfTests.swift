@@ -446,52 +446,87 @@ struct SIMDRegimeContractSelfTests {
         }
     }
 
-    @Test("Every declared SIMDRegime across all 52 catalog operations produces matching in-domain samples")
+    @Test("Every declared SIMDRegime across all 52 catalog operations produces matching, unique in-domain samples")
     func verifyAllCatalogRegimesMatchAndStayInDomain() {
         var rng = DeterministicSplitMix64(seed: 0x243F_6A88_85A3_08D3)
         for op in SIMDUnaryOperation.allCases {
             for regime in op.spec.regimeContract.allFiniteRegimes {
-                for _ in 0..<32 {
-                    let x = regime.sample(&rng)
-                    #expect(regime.matches(x), "\(op.rawValue)/\(regime.name) produced non-matching \(x)")
-                    #expect(op.spec.domain.contains(x), "\(op.rawValue)/\(regime.name) out-of-domain \(x)")
-                }
+                Self.verifyRegimeSampling(
+                    opName: op.rawValue,
+                    regime: regime,
+                    inDomain: { op.spec.domain.contains($0) },
+                    bitKey: { $0.bitPattern },
+                    rng: &rng
+                )
             }
         }
         for op in SIMDDualUnaryOperation.allCases {
             for regime in op.spec.regimeContract.allFiniteRegimes {
-                for _ in 0..<32 {
-                    let x = regime.sample(&rng)
-                    #expect(regime.matches(x), "\(op.rawValue)/\(regime.name) produced non-matching \(x)")
-                    #expect(op.spec.domain.contains(x), "\(op.rawValue)/\(regime.name) out-of-domain \(x)")
-                }
+                Self.verifyRegimeSampling(
+                    opName: op.rawValue,
+                    regime: regime,
+                    inDomain: { op.spec.domain.contains($0) },
+                    bitKey: { $0.bitPattern },
+                    rng: &rng
+                )
             }
         }
         for op in SIMDBinaryOperation.allCases {
             for regime in op.spec.regimeContract.allFiniteRegimes {
-                for _ in 0..<32 {
-                    let p = regime.sample(&rng)
-                    #expect(regime.matches(p), "\(op.rawValue)/\(regime.name) produced non-matching \(p)")
-                    #expect(
-                        op.spec.domains.0.contains(p.0) && op.spec.domains.1.contains(p.1),
-                        "\(op.rawValue)/\(regime.name) out-of-domain \(p)"
-                    )
-                }
+                Self.verifyRegimeSampling(
+                    opName: op.rawValue,
+                    regime: regime,
+                    inDomain: { op.spec.domains.0.contains($0.0) && op.spec.domains.1.contains($0.1) },
+                    bitKey: { [$0.0.bitPattern, $0.1.bitPattern] },
+                    rng: &rng
+                )
             }
         }
         for op in SIMDTernaryOperation.allCases {
             for regime in op.spec.regimeContract.allFiniteRegimes {
-                for _ in 0..<32 {
-                    let t = regime.sample(&rng)
-                    #expect(regime.matches(t), "\(op.rawValue)/\(regime.name) produced non-matching \(t)")
-                    #expect(
-                        op.spec.domains.0.contains(t.0)
-                            && op.spec.domains.1.contains(t.1)
-                            && op.spec.domains.2.contains(t.2),
-                        "\(op.rawValue)/\(regime.name) out-of-domain \(t)"
-                    )
-                }
+                Self.verifyRegimeSampling(
+                    opName: op.rawValue,
+                    regime: regime,
+                    inDomain: { trip in
+                        op.spec.domains.0.contains(trip.0)
+                            && op.spec.domains.1.contains(trip.1)
+                            && op.spec.domains.2.contains(trip.2)
+                    },
+                    bitKey: { [$0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern] },
+                    rng: &rng
+                )
             }
         }
+    }
+}
+
+extension SIMDRegimeContractSelfTests {
+    private static func verifyRegimeSampling<Input: Sendable, Key: Hashable>(
+        opName: String,
+        regime: SIMDRegime<Input>,
+        inDomain: (Input) -> Bool,
+        bitKey: (Input) -> Key,
+        rng: inout DeterministicSplitMix64
+    ) {
+        let drawCount = 10_000
+        // Log-uniform tail approach to ±1.0 (`erfinvTail`) saturates the closest ULP bins
+        // (~9047/10000 unique by pigeonhole), while real clamp collapses (e.g. ~5200/10000) fail cleanly.
+        let minUnique = 8500
+        for rep in regime.representativeSamples {
+            #expect(regime.matches(rep), "\(opName)/\(regime.name) representativeSample failed matches: \(rep)")
+            #expect(inDomain(rep), "\(opName)/\(regime.name) representativeSample out-of-domain: \(rep)")
+        }
+        var unique = Set<Key>()
+        unique.reserveCapacity(drawCount)
+        for _ in 0..<drawCount {
+            let value = regime.sample(&rng)
+            #expect(regime.matches(value), "\(opName)/\(regime.name) produced non-matching \(value)")
+            #expect(inDomain(value), "\(opName)/\(regime.name) out-of-domain \(value)")
+            unique.insert(bitKey(value))
+        }
+        #expect(
+            unique.count >= minUnique,
+            "\(opName)/\(regime.name) produced only \(unique.count)/\(drawCount) unique samples (< \(minUnique))"
+        )
     }
 }
