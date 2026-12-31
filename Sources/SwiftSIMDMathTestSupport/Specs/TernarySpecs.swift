@@ -34,7 +34,8 @@ extension SIMDTernaryOperation {
                 }
             #endif
             return ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)
-        }
+        },
+        invariantSpec: TernaryInvariantSpec(enforcesBoundsAndIdempotence: true)
     )
 
     private static let mixSpec = SIMDTernarySpec(
@@ -47,7 +48,15 @@ extension SIMDTernaryOperation {
         ieee754Spec: TernaryIEEE754Spec(
             domains: (.allFinite, .allFinite, .probabilityClosed),
             oracle: SIMDExactReferenceOracles.mix
-        )
+        ),
+        invariantSpec: TernaryInvariantSpec {
+            [
+                (TernaryInput(a: -10.0, b: 20.0, c: 0.0), .exact(-10.0)),
+                (TernaryInput(a: -10.0, b: 20.0, c: 1.0), .exact(20.0)),
+                (TernaryInput(a: 1.0, b: 5.0, c: 0.5), .exact(3.0)),
+                (TernaryInput(a: 7.5, b: 7.5, c: 0.375), .exact(7.5))
+            ]
+        }
     )
 
     private static let smoothstepSpec = SIMDTernarySpec(
@@ -60,7 +69,17 @@ extension SIMDTernaryOperation {
         ieee754Spec: TernaryIEEE754Spec(
             domains: (.allFinite, .allFinite, .allFinite),
             oracle: SIMDExactReferenceOracles.smoothstep
-        )
+        ),
+        invariantSpec: TernaryInvariantSpec {
+            [
+                (TernaryInput(a: -1.0, b: 0.0, c: 1.0), .exact(0.0)),
+                (TernaryInput(a: 0.0, b: 0.0, c: 1.0), .exact(0.0)),
+                (TernaryInput(a: 0.5, b: 0.0, c: 1.0), .exact(0.5)),
+                (TernaryInput(a: 1.0, b: 0.0, c: 1.0), .exact(1.0)),
+                (TernaryInput(a: 2.0, b: 0.0, c: 1.0), .exact(1.0)),
+                (TernaryInput(a: 5.0, b: 2.0, c: 8.0), .exact(0.5))
+            ]
+        }
     )
 
     private static let betaCDFSpec: SIMDTernarySpec = Self.makeBetaCDFSpec()
@@ -158,6 +177,11 @@ extension SIMDTernaryOperation {
                 if x <= 0.0 { return .positiveZero }
                 if x >= 1.0 { return .exact(1.0) }
                 return .anyFinite
+            },
+            invariantSpec: TernaryInvariantSpec(hasSymmetricComplement: true) {
+                [
+                    (TernaryInput(a: 0.4, b: 1.0, c: 1.0), .finite(0.4, maxULP: 4))
+                ]
             }
         )
     }
@@ -262,7 +286,18 @@ extension SIMDTernaryOperation {
             domains: (.probabilityOpen, .positive, .positive),
             codomain: .closed(0.0...1.0),
             regimeContract: contract,
-            ieee754Spec: ieee754
+            ieee754Spec: ieee754,
+            invariantSpec: Self.betaInvInvariant
         )
+    }
+
+    private static let betaInvInvariant = TernaryInvariantSpec(
+        inverseOf: .regularizedIncompleteBeta,
+        hasSymmetricComplement: true,
+        hasSymmetricMidpoint: true
+    ) {
+        [
+            (TernaryInput(a: 0.5, b: 1.0, c: 1.0), .finite(0.5, maxULP: 4))
+        ]
     }
 }

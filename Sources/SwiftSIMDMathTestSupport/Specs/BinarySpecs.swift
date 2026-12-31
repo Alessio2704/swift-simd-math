@@ -60,7 +60,8 @@ extension SIMDBinaryOperation {
         ieee754Spec: BinaryIEEE754Spec(
             domains: (.powerOperand, .powerOperand),
             expectation: Self.powExpectation
-        )
+        ),
+        invariantSpec: Self.powInvariant
     )
 
     private static let atan2Spec = SIMDBinarySpec(
@@ -72,7 +73,8 @@ extension SIMDBinaryOperation {
             [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)]
         ),
         regimeContract: .nonFiniteOrOverflowOnly,
-        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.atan2Expectation)
+        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.atan2Expectation),
+        invariantSpec: Self.atan2Invariant
     )
 
     private static let hypotSpec = SIMDBinarySpec(
@@ -83,7 +85,8 @@ extension SIMDBinaryOperation {
             .maxAbsBelow(RootHypotConstants.hypotMinSafe, name: "hypotColdSmall(max < 2^-450)"),
             .maxAbsAtLeast(RootHypotConstants.hypotMaxSafe, name: "hypotColdLarge(max >= 2^500)")
         ]),
-        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.hypotExpectation)
+        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.hypotExpectation),
+        invariantSpec: Self.hypotInvariant
     )
 
     private static let minSpec = SIMDBinarySpec(
@@ -94,7 +97,8 @@ extension SIMDBinaryOperation {
         domains: (.allFinite, .allFinite),
         codomain: .unbounded,
         regimeContract: .branchless,
-        ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum)
+        ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum),
+        invariantSpec: BinaryInvariantSpec(isCommutative: true)
     )
 
     private static let maxSpec = SIMDBinarySpec(
@@ -105,7 +109,8 @@ extension SIMDBinaryOperation {
         domains: (.allFinite, .allFinite),
         codomain: .unbounded,
         regimeContract: .branchless,
-        ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum)
+        ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum),
+        invariantSpec: BinaryInvariantSpec(isCommutative: true)
     )
 
     private static let stepSpec = SIMDBinarySpec(
@@ -116,7 +121,8 @@ extension SIMDBinaryOperation {
         domains: (.allFinite, .allFinite),
         codomain: .discreteSet([0.0, 1.0]),
         regimeContract: .branchless,
-        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), oracle: SIMDExactReferenceOracles.step)
+        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), oracle: SIMDExactReferenceOracles.step),
+        invariantSpec: Self.stepInvariant
     )
 
     private static let lbetaSpec = SIMDBinarySpec(
@@ -211,7 +217,8 @@ extension SIMDBinaryOperation {
             if a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 { return .nan }
             if a.isInfinite || b.isInfinite { return .negativeInfinity }
             return .anyFinite
-        }
+        },
+        invariantSpec: Self.lbetaInvariant
     )
 
     private static let regularizedLowerGammaSpec = Self.makeGammaCDFSpec(isUpper: false)
@@ -265,7 +272,8 @@ extension SIMDBinaryOperation {
                 if x <= 0.0 { return isUpper ? .exact(1.0) : .positiveZero }
                 if x.isInfinite { return isUpper ? .positiveZero : .exact(1.0) }
                 return .anyFinite
-            }
+            },
+            invariantSpec: isUpper ? BinaryInvariantSpec(complement: .regularizedLowerGamma) : BinaryInvariantSpec()
         )
     }
 
@@ -322,8 +330,67 @@ extension SIMDBinaryOperation {
             domains: (.probabilityOpen, .positive),
             codomain: .nonNegative,
             regimeContract: contract,
-            ieee754Spec: ieee754
+            ieee754Spec: ieee754,
+            invariantSpec: BinaryInvariantSpec(inverseOf: isUpper ? .regularizedUpperGamma : .regularizedLowerGamma)
         )
+    }
+}
+
+// MARK: - Binary Algebraic Invariant Checks
+
+extension SIMDBinaryOperation {
+    private static let powInvariant = BinaryInvariantSpec {
+        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+        for exp in stride(from: -1074, through: 1023, by: 7) {
+            let exact = scalbn(1.0, exp)
+            checks.append((BinaryInput(a: 2.0, b: Double(exp)), .exact(exact)))
+        }
+        checks.append((BinaryInput(a: 2.0, b: -1074.0), .exact(Double.leastNonzeroMagnitude)))
+        checks.append((BinaryInput(a: 2.0, b: 1023.0), .exact(scalbn(1.0, 1023))))
+        for x in [0.125, 0.7, 1.0, 1.5, 3.141592653589793, 42.5, 1e100] {
+            checks.append((BinaryInput(a: x, b: 1.0), .finite(x, maxULP: 1)))
+            checks.append((BinaryInput(a: x, b: 2.0), .finite(x * x, maxULP: 1)))
+            checks.append((BinaryInput(a: x, b: 0.5), .finite(x.squareRoot(), maxULP: 1)))
+        }
+        return checks
+    }
+
+    private static let atan2Invariant = BinaryInvariantSpec {
+        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+        for v in [Double.leastNonzeroMagnitude, 1.0e-100, 0.5, 1.0, 42.0, 1.0e100, Double.greatestFiniteMagnitude] {
+            checks.append((BinaryInput(a: v, b: v), .finite(Double.pi * 0.25, maxULP: 1)))
+            checks.append((BinaryInput(a: -v, b: v), .finite(-Double.pi * 0.25, maxULP: 1)))
+            checks.append((BinaryInput(a: v, b: -v), .finite(3.0 * Double.pi * 0.25, maxULP: 1)))
+            checks.append((BinaryInput(a: -v, b: -v), .finite(-3.0 * Double.pi * 0.25, maxULP: 1)))
+        }
+        return checks
+    }
+
+    private static let hypotInvariant = BinaryInvariantSpec(isCommutative: true) {
+        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+        for scale in [0x1.0p-1000, 0x1.0p-500, 1.0, 0x1.0p500, 0x1.0p1000] {
+            checks.append((BinaryInput(a: 3.0 * scale, b: 4.0 * scale), .finite(5.0 * scale, maxULP: 1)))
+            checks.append((BinaryInput(a: 5.0 * scale, b: 12.0 * scale), .finite(13.0 * scale, maxULP: 1)))
+        }
+        return checks
+    }
+
+    private static let stepInvariant = BinaryInvariantSpec {
+        [-100.0, -1.0, 0.0, 1.0, 1.0e100].flatMap { edge in
+            [
+                (BinaryInput(a: edge.nextDown, b: edge), .exact(0.0)),
+                (BinaryInput(a: edge, b: edge), .exact(1.0)),
+                (BinaryInput(a: edge.nextUp, b: edge), .exact(1.0))
+            ]
+        }
+    }
+
+    private static let lbetaInvariant = BinaryInvariantSpec(isCommutative: true) {
+        [
+            (BinaryInput(a: 1.0, b: 1.0), .positiveZero),
+            (BinaryInput(a: 2.0, b: 3.0), .finite(Foundation.log(1.0 / 12.0), maxULP: 4)),
+            (BinaryInput(a: 0.5, b: 0.5), .finite(Foundation.log(.pi), maxULP: 4))
+        ]
     }
 }
 

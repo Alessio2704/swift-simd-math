@@ -22,6 +22,13 @@ extension SIMDDualUnaryOperation {
             ieee754Spec: DualUnaryIEEE754Spec(
                 combining: sinSpec.ieee754Spec,
                 second: SIMDUnaryOperation.cos.spec.ieee754Spec
+            ),
+            invariantSpec: DualUnaryInvariantSpec(
+                firstComponent: .sin,
+                secondComponent: .cos,
+                firstParity: .odd,
+                secondParity: .even,
+                pythagoreanSumIsOne: true
             )
         )
     }()
@@ -37,6 +44,13 @@ extension SIMDDualUnaryOperation {
             ieee754Spec: DualUnaryIEEE754Spec(
                 combining: sinpiSpec.ieee754Spec,
                 second: SIMDUnaryOperation.cospi.spec.ieee754Spec
+            ),
+            invariantSpec: DualUnaryInvariantSpec(
+                firstComponent: .sinpi,
+                secondComponent: .cospi,
+                firstParity: .odd,
+                secondParity: .even,
+                pythagoreanSumIsOne: true
             )
         )
     }()

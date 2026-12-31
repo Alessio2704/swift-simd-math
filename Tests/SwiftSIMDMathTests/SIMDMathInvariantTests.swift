@@ -11,7 +11,7 @@ struct SIMDMathInvariantTests {
         arguments: SIMDUnaryOperation.allCases
     )
     func verifyUnaryInvariants(op: SIMDUnaryOperation) {
-        let inv = op.invariantSpec
+        let inv = op.spec.invariantSpec
         let samples = SIMDInvariantSampleFactory.unarySamples(
             for: op.spec, seed: 0xA100_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
@@ -54,7 +54,7 @@ struct SIMDMathInvariantTests {
         arguments: SIMDBinaryOperation.allCases
     )
     func verifyBinaryInvariants(op: SIMDBinaryOperation) {
-        let inv = op.invariantSpec
+        let inv = op.spec.invariantSpec
         let pairs = SIMDInvariantSampleFactory.binaryPairs(
             for: op.spec, seed: 0xB200_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
@@ -96,7 +96,7 @@ struct SIMDMathInvariantTests {
         arguments: SIMDTernaryOperation.allCases
     )
     func verifyTernaryInvariants(op: SIMDTernaryOperation) {
-        let inv = op.invariantSpec
+        let inv = op.spec.invariantSpec
         let triplets = SIMDInvariantSampleFactory.ternaryTriplets(
             for: op.spec, seed: 0xC300_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
@@ -156,7 +156,7 @@ struct SIMDMathInvariantTests {
                     around: anchor, denseRadius: 32, includePrimeStrides: true
                 ).filter { op.spec.domain.contains($0) })
         }
-        let inv = op.invariantSpec
+        let inv = op.spec.invariantSpec
         let sinOp = inv.firstComponent
         let cosOp = inv.secondComponent
 
@@ -653,6 +653,70 @@ extension SIMDMathInvariantTests {
                     #expect(neg[lane] == pos[lane], "\(op) even parity failed at x=\(v[lane])")
                 }
             }
+        }
+    }
+}
+
+private enum SIMDInvariantSampleFactory {
+    static func unarySamples(for spec: SIMDUnarySpec, seed: UInt64, count: Int = 2048) -> [Double] {
+        spec.domain.sampleStratifiedCorpus(
+            count: count,
+            seed: seed,
+            focusRange: spec.allCutoffs.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest
+        )
+    }
+
+    static func dualUnarySamples(for spec: SIMDDualUnarySpec, seed: UInt64, count: Int = 2048) -> [Double] {
+        spec.domain.sampleStratifiedCorpus(
+            count: count,
+            seed: seed,
+            focusRange: spec.allCutoffs.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest
+        )
+    }
+
+    static func binaryPairs(for spec: SIMDBinarySpec, seed: UInt64, count: Int = 1536) -> [BinaryInput] {
+        let xs = spec.domains.0.sampleStratifiedCorpus(
+            count: count,
+            seed: seed,
+            focusRange: spec.allCutoffs.0.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest.map(\.0)
+        )
+        let ys = spec.domains.1.sampleStratifiedCorpus(
+            count: count,
+            seed: seed &+ 0x9E37_79B9_7F4A_7C15,
+            focusRange: spec.allCutoffs.1.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest.map(\.1)
+        )
+        let n = Swift.max(xs.count, ys.count)
+        return (0..<n).map { idx in
+            BinaryInput(a: xs[idx % xs.count], b: ys[idx % ys.count])
+        }
+    }
+
+    static func ternaryTriplets(for spec: SIMDTernarySpec, seed: UInt64, count: Int = 1024) -> [TernaryInput] {
+        let v0 = spec.domains.0.sampleStratifiedCorpus(
+            count: count,
+            seed: seed,
+            focusRange: spec.allCutoffs.0.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest.map(\.0)
+        )
+        let v1 = spec.domains.1.sampleStratifiedCorpus(
+            count: count,
+            seed: seed &+ 0x9E37_79B9_7F4A_7C15,
+            focusRange: spec.allCutoffs.1.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest.map(\.1)
+        )
+        let v2 = spec.domains.2.sampleStratifiedCorpus(
+            count: count,
+            seed: seed &+ 0xBF58_476D_1CE4_E5B9,
+            focusRange: spec.allCutoffs.2.derivedFocusRange,
+            pointsOfInterest: spec.pointsOfInterest.map(\.2)
+        )
+        let n = Swift.max(v0.count, Swift.max(v1.count, v2.count))
+        return (0..<n).map { idx in
+            TernaryInput(a: v0[idx % v0.count], b: v1[idx % v1.count], c: v2[idx % v2.count])
         }
     }
 }
