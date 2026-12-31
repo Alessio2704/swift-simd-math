@@ -2,8 +2,10 @@
 
 @usableFromInline
 package enum BetaConstants {
-    /// Shape threshold switching `regularizedIncompleteBeta` to the uniform asymptotic expansion (`min(a, b) >= 100`).
+    /// Shape threshold switching `regularizedIncompleteBetaInv` and large-shape CF helpers (`min(a, b) >= 100`).
     @inlinable @inline(__always) package static var largeShapeBound: SIMDThreshold { SIMDThreshold(100.0) }
+    /// Shape threshold switching `regularizedIncompleteBeta` CDF to the uniform asymptotic expansion near the mean (`min(a, b) >= 10_000`).
+    @inlinable @inline(__always) package static var asymShapeBound: SIMDThreshold { SIMDThreshold(10_000.0) }
 }
 
 extension SpecialMathHelpers {
@@ -511,7 +513,7 @@ extension SIMDMath {
         x: SIMD2<Double>, a: SIMD2<Double>, b: SIMD2<Double>, active: SIMDMask<SIMD2<Int64>>
     ) -> SIMDMask<SIMD2<Int64>> {
         let sMin = min(a, b)
-        let cand = active .& (sMin .>= 100.0 * BetaConstants.largeShapeBound.splat)
+        let cand = active .& (sMin .>= BetaConstants.asymShapeBound.splat)
         if _fastPath(!any(cand)) { return cand }
         let p0 = betaMeanSIMD2(a, b)
         let minP = min(p0, 1.0 - p0)
@@ -586,9 +588,54 @@ extension SIMDMath {
                 where: px .<= 0.25)
         let negLogDD = SIMD2DD(hi: -logArgDD.hi, lo: -logArgDD.lo)
         let ovf = .!(scHi * negLogDD.hi .< .infinity)
-        let uDD = SpecialMathHelpers.ddMul(SIMD2DD(hi: scHi, lo: scLo), negLogDD)
-            .replacing(with: SIMD2DD(SIMD2<Double>(repeating: .infinity)), where: ovf)
-        return betaPoissonGammaSIMD2(uDD: uDD, shape: ps, useUpper: useUpper, active: active)
+        let subU = active .& (negLogDD.hi .> 0.0) .& (.!ovf) .& (scHi * negLogDD.hi .< Double.leastNormalMagnitude)
+        let remActive = active .& (.!subU)
+        var res = SIMD2<Double>.zero
+        if any(remActive) {
+            let uDD = SpecialMathHelpers.ddMul(SIMD2DD(hi: scHi, lo: scLo), negLogDD)
+                .replacing(with: SIMD2DD(SIMD2<Double>(repeating: .infinity)), where: ovf)
+            res = betaPoissonGammaSIMD2(uDD: uDD, shape: ps, useUpper: useUpper, active: remActive)
+        }
+        if _slowPath(any(subU)) {
+            let safeSc = scHi.replacing(with: 1.0, where: .!subU)
+            let safeNL = negLogDD.hi.replacing(with: 1.0, where: .!subU)
+            let lnScDD = SpecialMathHelpers.ddAdd(
+                SpecialMathHelpers.logHiLo(safeSc),
+                SIMD2DD(scLo.replacing(with: 0.0, where: .!subU) / safeSc))
+            let lnNLDD = SpecialMathHelpers.ddAdd(
+                SpecialMathHelpers.logHiLo(safeNL),
+                SIMD2DD(negLogDD.lo.replacing(with: 0.0, where: .!subU) / safeNL))
+            let lnUDD = SpecialMathHelpers.ddAdd(lnScDD, lnNLDD)
+            let smallS = ps .<= 0.25
+            let tDD: SIMD2DD
+            if all(smallS) {
+                let poly = gammaLgamma1PlusAOverA(ps)
+                tDD = SpecialMathHelpers.ddMul(SIMD2DD(ps), SpecialMathHelpers.ddSub(lnUDD, SIMD2DD(poly)))
+            } else {
+                let lg1p = SpecialMathHelpers.lgammaHiLo(
+                    ps.replacing(with: 1.0, where: smallS) + 1.0,
+                    lgammaTable: lgammaTablePointer.pointer)
+                var merged = SpecialMathHelpers.ddSub(SpecialMathHelpers.ddMul(SIMD2DD(ps), lnUDD), lg1p)
+                if any(smallS) {
+                    let sSmall = ps.replacing(with: 0.1, where: .!smallS)
+                    let poly = gammaLgamma1PlusAOverA(sSmall)
+                    let tSmall = SpecialMathHelpers.ddMul(
+                        SIMD2DD(sSmall), SpecialMathHelpers.ddSub(lnUDD, SIMD2DD(poly)))
+                    merged = merged.replacing(with: tSmall, where: smallS)
+                }
+                tDD = merged
+            }
+            let under = tDD.hi .< -760.0
+            let safeT = tDD.replacing(with: SIMD2DD(.zero), where: under)
+            let val: SIMD2<Double>
+            if useUpper {
+                val = (-expm1(safeT.hi) - exp(safeT.hi) * safeT.lo).replacing(with: 1.0, where: under)
+            } else {
+                val = SpecialMathHelpers.expHiLo(safeT).replacing(with: 0.0, where: under)
+            }
+            res = res.replacing(with: min(max(val, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0)), where: subU)
+        }
+        return res
     }
 
     @usableFromInline
@@ -1078,7 +1125,7 @@ extension SIMDMath {
     }
 
     /// Full-precision 18-term Temme / DiDonato-Morris (TOMS 708) uniform asymptotic expansion
-    /// for `min(a, b) >= 100` inside `|x - p0| <= 0.25 * min(p0, q0)`.
+    /// for `min(a, b) >= 10_000` inside `|x - p0| <= 0.25 * min(p0, q0)` near the mean.
     @usableFromInline
     @inline(never)
     static func betaAsymptoticLargeSIMD2(

@@ -63,63 +63,104 @@ extension SIMDTernaryOperation {
         )
     )
 
-    private static let betaCDFSpec = SIMDTernarySpec(
-        maxULP: 192,
-        qualityBaseline: .boostMPFR,
-        performanceBaselineFamily: .boostMath,
-        domains: (.probabilityClosed, .positive, .positive),
-        codomain: .closed(0.0...1.0),
-        coldPathContract: .finiteRegimes(
-            cold: [
-                SIMDRegime(
-                    "betaLargeAB(min(a, b) >= 100)",
-                    cutoffs: [
-                        [],
-                        [.oneSided(BetaConstants.largeShapeBound)],
-                        [.oneSided(BetaConstants.largeShapeBound)]
-                    ],
-                    sample: { rng in
-                        let a =
-                            BetaConstants.largeShapeBound.value
-                            + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
-                        let b =
-                            BetaConstants.largeShapeBound.value
-                            + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
-                        let mu = a / (a + b)
-                        let x = Swift.min(Swift.max(mu + (rng.nextUnitDouble() - 0.5) * 0.1, 1.0e-6), 1.0 - 1.0e-6)
-                        return (x, a, b)
-                    },
-                    matches: { x, a, b in
-                        x > 0 && x < 1 && Swift.min(a, b) >= BetaConstants.largeShapeBound.value
-                            && a.isFinite && b.isFinite
-                    }
-                )
+    private static let betaCDFSpec: SIMDTernarySpec = Self.makeBetaCDFSpec()
+
+    private static func isBetaAsymptoticLarge(x: Double, a: Double, b: Double) -> Bool {
+        guard x > 0.0, x < 1.0, a.isFinite, b.isFinite else { return false }
+        let sMin = Swift.min(a, b)
+        guard sMin >= BetaConstants.asymShapeBound.value else { return false }
+        let p0 = a / (a + b)
+        let minP = Swift.min(p0, 1.0 - p0)
+        let dx = Swift.abs(x - p0)
+        return dx <= 0.25 * minP && sMin * dx * dx <= 9.0 * minP * minP * (1.0 - minP)
+    }
+
+    private static func makeBetaCDFSpec() -> SIMDTernarySpec {
+        let asymptoticLarge = SIMDRegime<(Double, Double, Double)>(
+            "betaAsymptoticLarge(min(a, b) >= 10000, near mean)",
+            cutoffs: [
+                [],
+                [.oneSided(BetaConstants.asymShapeBound)],
+                [.oneSided(BetaConstants.asymShapeBound)]
             ],
-            fast: [
-                SIMDRegime(
-                    "betaGeneral(min(a, b) < 100)",
-                    sample: { rng in
-                        let a = 0.25 + rng.nextUnitDouble() * 15.0
-                        let b = 0.25 + rng.nextUnitDouble() * 15.0
-                        let x = 0.05 + rng.nextUnitDouble() * 0.9
-                        return (x, a, b)
-                    },
-                    matches: { x, a, b in
-                        x > 0 && x < 1 && a > 0 && b > 0
-                            && Swift.min(a, b) < BetaConstants.largeShapeBound.value
-                    }
-                )
-            ]
-        ),
-        ieee754Spec: TernaryIEEE754Spec(
-            domains: (.probabilityClosed, .positive, .positive)
-        ) { x, a, b in
-            if x.isNaN || a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 || a.isInfinite || b.isInfinite { return .nan }
-            if x <= 0.0 { return .positiveZero }
-            if x >= 1.0 { return .exact(1.0) }
-            return .anyFinite
-        }
-    )
+            sample: { rng in
+                let a =
+                    BetaConstants.asymShapeBound.value
+                    + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
+                let b =
+                    BetaConstants.asymShapeBound.value
+                    + rng.nextExponentDouble(minExp: 0, maxExp: 20, signed: false)
+                let sMin = Swift.min(a, b)
+                let mu = a / (a + b)
+                let minP = Swift.min(mu, 1.0 - mu)
+                let maxDx = Swift.min(0.25 * minP, (9.0 * minP * minP * (1.0 - minP) / sMin).squareRoot())
+                let x = Swift.min(Swift.max(mu + (rng.nextUnitDouble() - 0.5) * maxDx, 1.0e-12), 1.0 - 1.0e-12)
+                return (x, a, b)
+            },
+            matches: { Self.isBetaAsymptoticLarge(x: $0, a: $1, b: $2) }
+        )
+        let largeAB = SIMDRegime<(Double, Double, Double)>(
+            "betaLargeAB(min(a, b) >= 100)",
+            cutoffs: [
+                [],
+                [.oneSided(BetaConstants.largeShapeBound)],
+                [.oneSided(BetaConstants.largeShapeBound)]
+            ],
+            sample: { rng in
+                if (rng.nextUInt64() & 1) == 0 {
+                    let a = BetaConstants.largeShapeBound.value + rng.nextUnitDouble() * 100.0
+                    let b = 1000.0 + rng.nextUnitDouble() * 3000.0
+                    let mu = a / (a + b)
+                    let x = (0.5 + rng.nextUnitDouble() * 0.15) * mu
+                    return (x, a, b)
+                }
+                let a =
+                    BetaConstants.largeShapeBound.value
+                    + rng.nextExponentDouble(minExp: 0, maxExp: 12, signed: false)
+                let b =
+                    BetaConstants.largeShapeBound.value
+                    + rng.nextExponentDouble(minExp: 0, maxExp: 12, signed: false)
+                let mu = a / (a + b)
+                let x = Swift.min(Swift.max(mu + (rng.nextUnitDouble() - 0.5) * 0.1, 1.0e-6), 1.0 - 1.0e-6)
+                return (x, a, b)
+            },
+            matches: { x, a, b in
+                x > 0 && x < 1 && Swift.min(a, b) >= BetaConstants.largeShapeBound.value
+                    && a.isFinite && b.isFinite && !Self.isBetaAsymptoticLarge(x: x, a: a, b: b)
+            }
+        )
+        let general = SIMDRegime<(Double, Double, Double)>(
+            "betaGeneral(min(a, b) < 100)",
+            sample: { rng in
+                let a = 0.25 + rng.nextUnitDouble() * 15.0
+                let b = 0.25 + rng.nextUnitDouble() * 15.0
+                let x = 0.05 + rng.nextUnitDouble() * 0.9
+                return (x, a, b)
+            },
+            matches: { x, a, b in
+                x > 0 && x < 1 && a > 0 && b > 0
+                    && Swift.min(a, b) < BetaConstants.largeShapeBound.value
+            }
+        )
+        return SIMDTernarySpec(
+            maxULP: 192,
+            qualityBaseline: .boostMPFR,
+            performanceBaselineFamily: .boostMath,
+            domains: (.probabilityClosed, .positive, .positive),
+            codomain: .closed(0.0...1.0),
+            coldPathContract: .finiteRegimes(cold: [asymptoticLarge, largeAB], fast: [general]),
+            ieee754Spec: TernaryIEEE754Spec(
+                domains: (.probabilityClosed, .positive, .positive)
+            ) { x, a, b in
+                if x.isNaN || a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 || a.isInfinite || b.isInfinite {
+                    return .nan
+                }
+                if x <= 0.0 { return .positiveZero }
+                if x >= 1.0 { return .exact(1.0) }
+                return .anyFinite
+            }
+        )
+    }
 
     private static let betaInvSpec: SIMDTernarySpec = Self.makeBetaInvSpec()
 
