@@ -554,17 +554,12 @@ extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Resu
         self.classMatrixCases = inputs.map { ($0, expectation($0)) }
     }
 
+    /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
     public init(
         domain: SIMDScalarDomain,
-        maxULP: UInt64 = 0,
         oracle: (Double) -> Double
     ) {
-        let inputs = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domain.ieee754BoundaryAndPoleProbes
-        )
-        self.classMatrixCases = inputs.map { x in
-            (x, ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: maxULP))
-        }
+        self.init(domain: domain) { ExpectedIEEE754Result.fromOracle(oracle($0), maxULP: 0) }
     }
 }
 
@@ -589,27 +584,12 @@ extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE75
         self.classMatrixCases = matrix
     }
 
+    /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
     public init(
         domains: (SIMDScalarDomain, SIMDScalarDomain),
-        maxULP: UInt64 = 0,
         oracle: (Double, Double) -> Double
     ) {
-        let aValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754BoundaryAndPoleProbes
-        )
-        let bValues = SIMDDomainAnchorUtilities.dedupeDoubles(
-            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754BoundaryAndPoleProbes
-        )
-        var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(aValues.count * bValues.count)
-        for a in aValues {
-            for b in bValues {
-                matrix.append(
-                    (BinaryInput(a: a, b: b), ExpectedIEEE754Result.fromOracle(oracle(a, b), maxULP: maxULP))
-                )
-            }
-        }
-        self.classMatrixCases = matrix
+        self.init(domains: domains) { ExpectedIEEE754Result.fromOracle(oracle($0, $1), maxULP: 0) }
     }
 }
 
@@ -623,17 +603,12 @@ extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE7
         self.classMatrixCases = inputs.map { ($0, expectation($0.x, $0.lower, $0.upper)) }
     }
 
+    /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
     public init(
         domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
-        maxULP: UInt64 = 0,
         oracle: (Double, Double, Double) -> Double
     ) {
-        let base = IEEE754Class.allCases.map(\.representative)
-        let inputs = Self.ternaryProbeInputs(base: base, domains: domains)
-        self.classMatrixCases = inputs.map { input in
-            let ref = oracle(input.x, input.lower, input.upper)
-            return (input, ExpectedIEEE754Result.fromOracle(ref, maxULP: maxULP))
-        }
+        self.init(domains: domains) { ExpectedIEEE754Result.fromOracle(oracle($0, $1, $2), maxULP: 0) }
     }
 
     private static func ternaryProbeInputs(
