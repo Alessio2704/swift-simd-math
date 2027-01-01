@@ -106,7 +106,7 @@ extension SIMDUnaryOperation {
         branchlessCutoffs: [.oneSided(ExpConstants.expMinClamp), .oneSided(ExpConstants.expMaxClamp)],
         regimeContract: .branchless,
         ieee754Spec: expIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing)
     )
 
     private static let exp2Spec = SIMDUnarySpec(
@@ -116,7 +116,7 @@ extension SIMDUnaryOperation {
         branchlessCutoffs: [.oneSided(ExpConstants.exp2MinClamp), .oneSided(ExpConstants.exp2MaxClamp)],
         regimeContract: .branchless,
         ieee754Spec: expIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing)
     )
 
     private static let exp10Spec = SIMDUnarySpec(
@@ -126,7 +126,7 @@ extension SIMDUnaryOperation {
         branchlessCutoffs: [.oneSided(ExpConstants.exp10MinClamp), .oneSided(ExpConstants.exp10MaxClamp)],
         regimeContract: .branchless,
         ieee754Spec: expIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing)
     )
 
     private static let expm1Spec = SIMDUnarySpec(
@@ -143,7 +143,7 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing)
     )
 
     private static let logSpec = SIMDUnarySpec(
@@ -152,7 +152,7 @@ extension SIMDUnaryOperation {
         codomain: .unbounded,
         regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: logIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .exp))
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, inverseOf: .init(forward: .exp))
     )
 
     private static let log2Spec = SIMDUnarySpec(
@@ -161,7 +161,7 @@ extension SIMDUnaryOperation {
         codomain: .unbounded,
         regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: logIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .exp2))
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, inverseOf: .init(forward: .exp2))
     )
 
     private static let log10Spec = SIMDUnarySpec(
@@ -170,7 +170,7 @@ extension SIMDUnaryOperation {
         codomain: .unbounded,
         regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: logIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .exp10))
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, inverseOf: .init(forward: .exp10))
     )
 
     private static let log1pSpec = SIMDUnarySpec(
@@ -187,7 +187,7 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, inverseOf: UnaryInverseSpec(forward: .expm1))
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, inverseOf: .init(forward: .expm1))
     )
 }
 
@@ -205,7 +205,7 @@ extension SIMDUnaryOperation {
         codomain: .closed(-1.0...1.0),
         regimeContract: .finiteRegimes(cold: [payneHanekRegime]),
         ieee754Spec: makeTrigIEEE754(),
-        invariantSpec: UnaryInvariantSpec(parity: .odd)
+        mathProperties: UnaryMathProperties(parity: .odd)
     )
 
     private static let cosSpec = SIMDUnarySpec(
@@ -214,7 +214,7 @@ extension SIMDUnaryOperation {
         codomain: .closed(-1.0...1.0),
         regimeContract: .finiteRegimes(cold: [payneHanekRegime]),
         ieee754Spec: cosIEEE754,
-        invariantSpec: UnaryInvariantSpec(parity: .even)
+        mathProperties: UnaryMathProperties(parity: .even)
     )
 
     private static let tanSpec = SIMDUnarySpec(
@@ -223,7 +223,7 @@ extension SIMDUnaryOperation {
         codomain: .unbounded,
         regimeContract: .finiteRegimes(cold: [payneHanekRegime]),
         ieee754Spec: makeTrigIEEE754(),
-        invariantSpec: UnaryInvariantSpec(parity: .odd)
+        mathProperties: UnaryMathProperties(parity: .odd)
     )
 
     private static let sinpiSpec = SIMDUnarySpec(
@@ -233,7 +233,7 @@ extension SIMDUnaryOperation {
         branchlessCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
         regimeContract: .branchless,
         ieee754Spec: makeTrigIEEE754(),
-        invariantSpec: UnaryInvariantSpec(parity: .odd)
+        mathProperties: UnaryMathProperties(parity: .odd)
     )
 
     private static let cospiSpec = SIMDUnarySpec(
@@ -243,7 +243,7 @@ extension SIMDUnaryOperation {
         branchlessCutoffs: [.symmetric(PiTrigConstants.quarterPeriod)],
         regimeContract: .branchless,
         ieee754Spec: cosIEEE754,
-        invariantSpec: UnaryInvariantSpec(parity: .even)
+        mathProperties: UnaryMathProperties(parity: .even)
     )
 
     private static let tanpiSpec = SIMDUnarySpec(
@@ -263,7 +263,7 @@ extension SIMDUnaryOperation {
             }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(parity: .odd)
+        mathProperties: UnaryMathProperties(parity: .odd)
     )
 
     private static let asinSpec = SIMDUnarySpec(
@@ -277,10 +277,10 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonDecreasing,
             parity: .odd,
-            inverseOf: UnaryInverseSpec(forward: .sin, branchBounds: -Double.pi * 0.5...Double.pi * 0.5)
+            inverseOf: .init(forward: .sin, branch: .clamped(-Double.pi * 0.5...Double.pi * 0.5))
         )
     )
 
@@ -293,9 +293,9 @@ extension SIMDUnaryOperation {
             if x.isNaN || x.isInfinite || Swift.abs(x) > 1.0 { return .nan }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonIncreasing,
-            inverseOf: UnaryInverseSpec(forward: .cos, branchBounds: 0.0...Double.pi)
+            inverseOf: .init(forward: .cos, branch: .clamped(0.0...Double.pi))
         )
     )
 
@@ -312,13 +312,12 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonDecreasing,
             parity: .odd,
-            inverseOf: UnaryInverseSpec(
+            inverseOf: .init(
                 forward: .tan,
-                branchBounds: -Double.pi * 0.5...Double.pi * 0.5,
-                openPoleBounds: true
+                branch: .openPoles(-Double.pi * 0.5...Double.pi * 0.5)
             )
         )
     )
@@ -335,7 +334,7 @@ extension SIMDUnaryOperation {
         codomain: .nonNegative,
         regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite, oracle: SIMDExactReferenceOracles.abs),
-        invariantSpec: UnaryInvariantSpec(parity: .even)
+        mathProperties: UnaryMathProperties(parity: .even)
     )
 
     private static let cbrtSpec = SIMDUnarySpec(
@@ -350,7 +349,7 @@ extension SIMDUnaryOperation {
             if x == 0.0 { return x.sign == .minus ? .negativeZero : .positiveZero }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, parity: .odd)
     )
 
     private static let rsqrtSpec = SIMDUnarySpec(
@@ -366,7 +365,7 @@ extension SIMDUnaryOperation {
             if x == .infinity { return .positiveZero }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonIncreasing)
+        mathProperties: UnaryMathProperties(monotonicity: .nonIncreasing)
     )
 
     private static let signSpec = SIMDUnarySpec(
@@ -378,7 +377,7 @@ extension SIMDUnaryOperation {
         codomain: .discreteSet([-1.0, 0.0, 1.0]),
         regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite, oracle: SIMDExactReferenceOracles.sign),
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, parity: .odd)
     )
 
     private static let fractSpec = SIMDUnarySpec(
@@ -390,7 +389,7 @@ extension SIMDUnaryOperation {
         codomain: .halfOpenUpper(low: 0.0, high: 1.0),
         regimeContract: .branchless,
         ieee754Spec: UnaryIEEE754Spec(domain: .allFinite, oracle: SIMDExactReferenceOracles.fract),
-        invariantSpec: UnaryInvariantSpec()
+        mathProperties: UnaryMathProperties()
     )
 
     private static let sinhSpec = SIMDUnarySpec(
@@ -403,7 +402,7 @@ extension SIMDUnaryOperation {
         ],
         regimeContract: .nonFiniteOrOverflowOnly,
         ieee754Spec: sinhIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, parity: .odd)
     )
 
     private static let coshSpec = SIMDUnarySpec(
@@ -421,7 +420,7 @@ extension SIMDUnaryOperation {
             if x == 0.0 || x.isSubnormal { return .exact(1.0) }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(parity: .even)
+        mathProperties: UnaryMathProperties(parity: .even)
     )
 
     private static let tanhSpec = SIMDUnarySpec(
@@ -434,7 +433,7 @@ extension SIMDUnaryOperation {
         ],
         regimeContract: .branchless,
         ieee754Spec: tanhIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, parity: .odd)
     )
 
     private static let asinhSpec = SIMDUnarySpec(
@@ -446,10 +445,10 @@ extension SIMDUnaryOperation {
             .symmetricAbove(HyperbolicConstants.invHypFastBound, name: "asinhAsymptotic(|x| >= 2^28)")
         ]),
         ieee754Spec: sinhIEEE754,
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonDecreasing,
             parity: .odd,
-            inverseOf: UnaryInverseSpec(forward: .sinh)
+            inverseOf: .init(forward: .sinh)
         )
     )
 
@@ -466,9 +465,9 @@ extension SIMDUnaryOperation {
             if x == .infinity { return .positiveInfinity }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonDecreasing,
-            inverseOf: UnaryInverseSpec(forward: .cosh, branchBounds: 0.0...Double.greatestFiniteMagnitude)
+            inverseOf: .init(forward: .cosh, branch: .clamped(0.0...Double.greatestFiniteMagnitude))
         )
     )
 
@@ -485,10 +484,10 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonDecreasing,
             parity: .odd,
-            inverseOf: UnaryInverseSpec(forward: .tanh)
+            inverseOf: .init(forward: .tanh)
         )
     )
 
@@ -499,7 +498,7 @@ extension SIMDUnaryOperation {
         branchlessCutoffs: [.symmetric(ErfConstants.erfSaturationLimit)],
         regimeContract: .branchless,
         ieee754Spec: tanhIEEE754,
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonDecreasing, parity: .odd)
+        mathProperties: UnaryMathProperties(monotonicity: .nonDecreasing, parity: .odd)
     )
 
     private static let erfcSpec = SIMDUnarySpec(
@@ -515,7 +514,7 @@ extension SIMDUnaryOperation {
             if x == 0.0 || x.isSubnormal { return .exact(1.0) }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonIncreasing, complement: .erf)
+        mathProperties: UnaryMathProperties(monotonicity: .nonIncreasing, unitComplementOf: .erf)
     )
 
     private static let erfinvSpec = SIMDUnarySpec(
@@ -552,10 +551,10 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return .anySubnormal }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(
+        mathProperties: UnaryMathProperties(
             monotonicity: .nonDecreasing,
             parity: .odd,
-            inverseOf: UnaryInverseSpec(forward: .erf)
+            inverseOf: .init(forward: .erf)
         )
     )
 
@@ -607,7 +606,7 @@ extension SIMDUnaryOperation {
             if x == 2.0 { return .negativeInfinity }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(monotonicity: .nonIncreasing, inverseOf: UnaryInverseSpec(forward: .erfc))
+        mathProperties: UnaryMathProperties(monotonicity: .nonIncreasing, inverseOf: .init(forward: .erfc))
     )
 
     private static let tgammaSpec = SIMDUnarySpec(
@@ -666,7 +665,7 @@ extension SIMDUnaryOperation {
             if x.isSubnormal { return x < 0.0 ? .negativeInfinity : .positiveInfinity }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec()
+        mathProperties: UnaryMathProperties()
     )
 
     private static let lgammaSpec = SIMDUnarySpec(
@@ -721,6 +720,6 @@ extension SIMDUnaryOperation {
             if x < 0.0, x == x.rounded(.down) { return .positiveInfinity }
             return .anyFinite
         },
-        invariantSpec: UnaryInvariantSpec(satisfiesEulerReflection: true)
+        mathProperties: UnaryMathProperties(satisfiesEulerReflection: true)
     )
 }

@@ -35,7 +35,7 @@ extension SIMDTernaryOperation {
             #endif
             return ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)
         },
-        invariantSpec: TernaryInvariantSpec(enforcesBoundsAndIdempotence: true)
+        mathProperties: TernaryMathProperties(satisfiesClampBoundsAndIdempotence: true)
     )
 
     private static let mixSpec = SIMDTernarySpec(
@@ -49,7 +49,7 @@ extension SIMDTernaryOperation {
             domains: (.allFinite, .allFinite, .probabilityClosed),
             oracle: SIMDExactReferenceOracles.mix
         ),
-        invariantSpec: TernaryInvariantSpec {
+        mathProperties: TernaryMathProperties {
             [
                 (TernaryInput(a: -10.0, b: 20.0, c: 0.0), .exact(-10.0)),
                 (TernaryInput(a: -10.0, b: 20.0, c: 1.0), .exact(20.0)),
@@ -70,7 +70,7 @@ extension SIMDTernaryOperation {
             domains: (.allFinite, .allFinite, .allFinite),
             oracle: SIMDExactReferenceOracles.smoothstep
         ),
-        invariantSpec: TernaryInvariantSpec {
+        mathProperties: TernaryMathProperties {
             [
                 (TernaryInput(a: -1.0, b: 0.0, c: 1.0), .exact(0.0)),
                 (TernaryInput(a: 0.0, b: 0.0, c: 1.0), .exact(0.0)),
@@ -178,7 +178,7 @@ extension SIMDTernaryOperation {
                 if x >= 1.0 { return .exact(1.0) }
                 return .anyFinite
             },
-            invariantSpec: TernaryInvariantSpec(hasSymmetricComplement: true) {
+            mathProperties: TernaryMathProperties(satisfiesBetaReflection: true) {
                 [
                     (TernaryInput(a: 0.4, b: 1.0, c: 1.0), .finite(0.4, maxULP: 4))
                 ]
@@ -287,14 +287,14 @@ extension SIMDTernaryOperation {
             codomain: .closed(0.0...1.0),
             regimeContract: contract,
             ieee754Spec: ieee754,
-            invariantSpec: Self.betaInvInvariant
+            mathProperties: Self.betaInvMathProperties
         )
     }
 
-    private static let betaInvInvariant = TernaryInvariantSpec(
+    private static let betaInvMathProperties = TernaryMathProperties(
         inverseOf: .regularizedIncompleteBeta,
-        hasSymmetricComplement: true,
-        hasSymmetricMidpoint: true
+        satisfiesBetaReflection: true,
+        satisfiesSymmetricMidpoint: true
     ) {
         [
             (TernaryInput(a: 0.5, b: 1.0, c: 1.0), .finite(0.5, maxULP: 4))

@@ -61,10 +61,10 @@ struct SIMDMathArchitectureGuardTests {
         }
     }
 
-    @Test("SIMDMathInvariantTests remains strictly spec-driven with no ad-hoc suites or magic float tables")
-    func verifyInvariantTestsRemainSpecDriven() throws {
+    @Test("SIMDMathPropertyTests remains strictly spec-driven with no ad-hoc suites or magic float tables")
+    func verifyPropertyTestsRemainSpecDriven() throws {
         let root = Self.repositoryRoot()
-        let fileURL = root.appendingPathComponent("Tests/SwiftSIMDMathTests/SIMDMathInvariantTests.swift")
+        let fileURL = root.appendingPathComponent("Tests/SwiftSIMDMathTests/SIMDMathPropertyTests.swift")
         let stripped = try SIMDMathCatalogCoverageTests.stripComments(
             from: String(contentsOf: fileURL, encoding: .utf8))
         let nsText = stripped as NSString
@@ -73,7 +73,7 @@ struct SIMDMathArchitectureGuardTests {
         let suiteRegex = try NSRegularExpression(pattern: #"@Suite\s*\("#)
         #expect(
             suiteRegex.numberOfMatches(in: stripped, range: fullRange) == 1,
-            "SIMDMathInvariantTests.swift must contain exactly one @Suite (no ad-hoc suites)"
+            "SIMDMathPropertyTests.swift must contain exactly one @Suite (no ad-hoc suites)"
         )
 
         let testAttrRegex = try NSRegularExpression(pattern: #"@Test\s*\("#)
@@ -84,7 +84,7 @@ struct SIMDMathArchitectureGuardTests {
             let header = String(tail[..<parenEnd])
             #expect(
                 header.contains("arguments:"),
-                "Every @Test in SIMDMathInvariantTests.swift must be parameterized with arguments:"
+                "Every @Test in SIMDMathPropertyTests.swift must be parameterized with arguments:"
             )
         }
 
@@ -93,7 +93,7 @@ struct SIMDMathArchitectureGuardTests {
         )
         #expect(
             magicFloatArrayRegex.firstMatch(in: stripped, range: fullRange) == nil,
-            "SIMDMathInvariantTests.swift must not embed hardcoded Double array literals"
+            "SIMDMathPropertyTests.swift must not embed hardcoded Double array literals"
         )
     }
 

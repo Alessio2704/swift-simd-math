@@ -2,23 +2,23 @@ import SwiftSIMDMathTestSupport
 import Testing
 import _SIMDTesting
 
-@Suite("SIMDMath Global Mathematical & Algebraic Invariants")
-struct SIMDMathInvariantTests {
+@Suite("SIMDMath Mathematical Properties & Algebraic Identities")
+struct SIMDMathPropertyTests {
     // MARK: - Unary Codomain, Monotonicity, Parity, Inverse, Complement & Euler Reflection
 
     @Test(
         "Unary codomain, monotonicity, parity, inverse round-trips, complements, and reflection",
         arguments: SIMDUnaryOperation.allCases
     )
-    func verifyUnaryInvariants(op: SIMDUnaryOperation) {
-        let inv = op.spec.invariantSpec
-        let samples = SIMDInvariantSampleFactory.unarySamples(
+    func verifyUnaryMathProperties(op: SIMDUnaryOperation) {
+        let props = op.spec.mathProperties
+        let samples = SIMDMathPropertySampleFactory.unarySamples(
             for: op.spec, seed: 0xA100_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
         #expect(!samples.isEmpty, "\(op) unary samples must not be empty")
         Self.verifyUnaryCodomain(op, inputs: samples, codomain: op.spec.codomain)
 
-        if let mono = inv.monotonicity {
+        if let mono = props.monotonicity {
             #expect(!op.spec.pointsOfInterest.isEmpty, "\(op) monotonic op must declare pointsOfInterest")
             for anchor in op.spec.pointsOfInterest where op.spec.domain.contains(anchor) {
                 let window = SIMDIEEE754.anchorULPNeighborhood(
@@ -30,19 +30,19 @@ struct SIMDMathInvariantTests {
             Self.verifyUnaryMonotonic(op, sortedInputs: samples.filter { $0.isFinite }.sorted(), direction: mono)
         }
 
-        if let parity = inv.parity {
+        if let parity = props.parity {
             Self.verifyUnaryParity(op, inputs: samples, parity: parity)
         }
 
-        if let invSpec = inv.inverseOf {
+        if let invSpec = props.inverseOf {
             Self.verifyUnaryInverseRoundTrip(op, invSpec: invSpec, samples: samples)
         }
 
-        if let comp = inv.complement {
+        if let comp = props.unitComplementOf {
             Self.verifyUnaryComplement(op, complement: comp, samples: samples)
         }
 
-        if inv.satisfiesEulerReflection {
+        if props.satisfiesEulerReflection {
             Self.verifyEulerReflection(op, samples: samples)
         }
     }
@@ -53,9 +53,9 @@ struct SIMDMathInvariantTests {
         "Binary codomain, commutativity, complements, inverse round-trips, and algebraic identities",
         arguments: SIMDBinaryOperation.allCases
     )
-    func verifyBinaryInvariants(op: SIMDBinaryOperation) {
-        let inv = op.spec.invariantSpec
-        let pairs = SIMDInvariantSampleFactory.binaryPairs(
+    func verifyBinaryMathProperties(op: SIMDBinaryOperation) {
+        let props = op.spec.mathProperties
+        let pairs = SIMDMathPropertySampleFactory.binaryPairs(
             for: op.spec, seed: 0xB200_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
         #expect(!pairs.isEmpty, "\(op) binary pairs must not be empty")
@@ -64,10 +64,10 @@ struct SIMDMathInvariantTests {
             let va = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].a })
             let vb = SIMD4((0..<4).map { pairs[(base + $0) % pairs.count].b })
             let ab = op.evaluate(va, vb)
-            let ba = inv.isCommutative ? op.evaluate(vb, va) : .zero
+            let ba = props.isCommutative ? op.evaluate(vb, va) : .zero
             for lane in 0..<4 {
                 #expect(op.spec.codomain.contains(ab[lane]), "\(op) codomain violated: \(ab[lane])")
-                if inv.isCommutative {
+                if props.isCommutative {
                     #expect(
                         SIMDIEEE754.bitIdenticalOrBothNaN(ab[lane], ba[lane]),
                         "\(op) commutativity failed for (\(va[lane]), \(vb[lane]))")
@@ -75,15 +75,15 @@ struct SIMDMathInvariantTests {
             }
         }
 
-        if let comp = inv.complement {
+        if let comp = props.unitComplementOf {
             Self.verifyBinaryComplement(op, complement: comp, pairs: pairs)
         }
 
-        if let forward = inv.inverseOf {
+        if let forward = props.inverseOf {
             Self.verifyBinaryInverseRoundTrip(op, forward: forward, pairs: pairs)
         }
 
-        let algebraic = inv.algebraicChecks()
+        let algebraic = props.identityChecks()
         if !algebraic.isEmpty {
             Self.verifyBinaryIdentitiesAllWidths(op, checks: algebraic)
         }
@@ -95,9 +95,9 @@ struct SIMDMathInvariantTests {
         "Ternary codomain, bounds, idempotence, symmetry, inverse round-trips, and algebraic identities",
         arguments: SIMDTernaryOperation.allCases
     )
-    func verifyTernaryInvariants(op: SIMDTernaryOperation) {
-        let inv = op.spec.invariantSpec
-        let triplets = SIMDInvariantSampleFactory.ternaryTriplets(
+    func verifyTernaryMathProperties(op: SIMDTernaryOperation) {
+        let props = op.spec.mathProperties
+        let triplets = SIMDMathPropertySampleFactory.ternaryTriplets(
             for: op.spec, seed: 0xC300_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
         #expect(!triplets.isEmpty, "\(op) ternary triplets must not be empty")
@@ -108,10 +108,10 @@ struct SIMDMathInvariantTests {
             let vl = SIMD4((0..<4).map { triplets[(base + $0) % count].b })
             let vu = SIMD4((0..<4).map { triplets[(base + $0) % count].c })
             let out = op.evaluate(vx, vl, vu)
-            let idem = inv.enforcesBoundsAndIdempotence ? op.evaluate(out, vl, vu) : .zero
+            let idem = props.satisfiesClampBoundsAndIdempotence ? op.evaluate(out, vl, vu) : .zero
             for lane in 0..<4 {
                 #expect(op.spec.codomain.contains(out[lane]), "\(op) codomain violated: \(out[lane])")
-                if inv.enforcesBoundsAndIdempotence {
+                if props.satisfiesClampBoundsAndIdempotence {
                     #expect(SIMDIEEE754.bitIdenticalOrBothNaN(idem[lane], out[lane]), "\(op) idempotence failed")
                     if vl[lane] <= vu[lane], !out[lane].isNaN {
                         #expect(out[lane] >= vl[lane] && out[lane] <= vu[lane], "\(op) bounds failed")
@@ -120,19 +120,19 @@ struct SIMDMathInvariantTests {
             }
         }
 
-        if inv.hasSymmetricComplement {
+        if props.satisfiesBetaReflection {
             Self.verifyTernarySymmetricComplement(op, triplets: triplets)
         }
 
-        if inv.hasSymmetricMidpoint {
+        if props.satisfiesSymmetricMidpoint {
             Self.verifyTernarySymmetricMidpoint(op)
         }
 
-        if let forward = inv.inverseOf {
+        if let forward = props.inverseOf {
             Self.verifyTernaryInverseRoundTrip(op, forward: forward, triplets: triplets)
         }
 
-        let algebraic = inv.algebraicChecks()
+        let algebraic = props.identityChecks()
         if !algebraic.isEmpty {
             Self.verifyTernaryIdentitiesAllWidths(op, checks: algebraic)
         }
@@ -144,9 +144,9 @@ struct SIMDMathInvariantTests {
         "Dual-unary Pythagorean identity, parity, and unary sin/cos consistency",
         arguments: SIMDDualUnaryOperation.allCases
     )
-    func verifyDualUnaryInvariants(op: SIMDDualUnaryOperation) {
+    func verifyDualUnaryMathProperties(op: SIMDDualUnaryOperation) {
         #expect(!op.spec.pointsOfInterest.isEmpty, "\(op) pointsOfInterest must not be empty")
-        var inputs = SIMDInvariantSampleFactory.dualUnarySamples(
+        var inputs = SIMDMathPropertySampleFactory.dualUnarySamples(
             for: op.spec, seed: 0xD400_0000 &+ UInt64(op.rawValue.utf8.reduce(0) { $0 &+ Int($1) })
         )
         #expect(!inputs.isEmpty, "\(op) dual-unary samples must not be empty")
@@ -156,9 +156,9 @@ struct SIMDMathInvariantTests {
                     around: anchor, denseRadius: 32, includePrimeStrides: true
                 ).filter { op.spec.domain.contains($0) })
         }
-        let inv = op.spec.invariantSpec
-        let sinOp = inv.firstComponent
-        let cosOp = inv.secondComponent
+        let props = op.spec.mathProperties
+        let sinOp = props.firstComponent
+        let cosOp = props.secondComponent
 
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 4) {
@@ -173,15 +173,15 @@ struct SIMDMathInvariantTests {
                     op.spec.codomain.second.contains(second[lane]),
                     "\(op).second codomain violated: \(second[lane])"
                 )
-                if inv.pythagoreanSumIsOne {
+                if props.satisfiesPythagoreanIdentity {
                     let norm2 = first[lane] * first[lane] + second[lane] * second[lane]
                     #expect(SIMDIEEE754.ulpDistance(norm2, 1.0) <= 4, "\(op) norm2=\(norm2) at x=\(v[lane])")
                 }
-                if let firstParity = inv.firstParity {
+                if let firstParity = sinOp.spec.mathProperties.parity {
                     let expected = firstParity == .odd ? -first[lane] : first[lane]
                     #expect(negFirst[lane] == expected, "\(op) first \(firstParity) parity failed at x=\(v[lane])")
                 }
-                if let secondParity = inv.secondParity {
+                if let secondParity = cosOp.spec.mathProperties.parity {
                     let expected = secondParity == .odd ? -second[lane] : second[lane]
                     #expect(negSecond[lane] == expected, "\(op) second \(secondParity) parity failed at x=\(v[lane])")
                 }
@@ -198,29 +198,29 @@ struct SIMDMathInvariantTests {
     // MARK: - Compile-Time Exhaustive Category Coverage Gate (Zero default: Branches)
 
     @Test(
-        "Every operation in every category has exhaustive invariant coverage",
+        "Every operation in every category has exhaustive mathematical property coverage",
         arguments: SIMDOperationCategory.allCases
     )
-    func verifyCategoryInvariantCoverage(category: SIMDOperationCategory) {
+    func verifyCategoryMathPropertyCoverage(category: SIMDOperationCategory) {
         switch category {
         case .unary:
             for op in SIMDUnaryOperation.allCases {
-                #expect(!SIMDInvariantSampleFactory.unarySamples(for: op.spec, seed: 1, count: 64).isEmpty)
+                #expect(!SIMDMathPropertySampleFactory.unarySamples(for: op.spec, seed: 1, count: 64).isEmpty)
             }
 
         case .binary:
             for op in SIMDBinaryOperation.allCases {
-                #expect(!SIMDInvariantSampleFactory.binaryPairs(for: op.spec, seed: 2, count: 64).isEmpty)
+                #expect(!SIMDMathPropertySampleFactory.binaryPairs(for: op.spec, seed: 2, count: 64).isEmpty)
             }
 
         case .ternary:
             for op in SIMDTernaryOperation.allCases {
-                #expect(!SIMDInvariantSampleFactory.ternaryTriplets(for: op.spec, seed: 3, count: 64).isEmpty)
+                #expect(!SIMDMathPropertySampleFactory.ternaryTriplets(for: op.spec, seed: 3, count: 64).isEmpty)
             }
 
         case .dualUnary:
             for op in SIMDDualUnaryOperation.allCases {
-                #expect(!SIMDInvariantSampleFactory.dualUnarySamples(for: op.spec, seed: 4, count: 64).isEmpty)
+                #expect(!SIMDMathPropertySampleFactory.dualUnarySamples(for: op.spec, seed: 4, count: 64).isEmpty)
             }
         }
     }
@@ -228,7 +228,7 @@ struct SIMDMathInvariantTests {
 
 // MARK: - ULP Bracketing & Generic Inverse / Complement / Reflection Helpers
 
-extension SIMDMathInvariantTests {
+extension SIMDMathPropertyTests {
     private static func stepULP(_ x: Double, by steps: Int) -> Double {
         guard x.isFinite else { return x }
         var value = x
@@ -269,7 +269,7 @@ extension SIMDMathInvariantTests {
 
     private static func verifyUnaryInverseRoundTrip(
         _ op: SIMDUnaryOperation,
-        invSpec: UnaryInverseSpec,
+        invSpec: UnaryMathProperties.Inverse,
         samples: [Double]
     ) {
         var valid = Self.strideSelect(samples.filter { op.spec.domain.contains($0) }, maxCount: 256)
@@ -295,19 +295,22 @@ extension SIMDMathInvariantTests {
                     var hi = Self.stepULP(x, by: k)
                     var isPoleLo = false
                     var isPoleHi = false
-                    if let bounds = invSpec.branchBounds {
-                        if invSpec.openPoleBounds {
-                            if lo <= bounds.lowerBound {
-                                lo = 0.0
-                                isPoleLo = true
-                            }
-                            if hi >= bounds.upperBound {
-                                hi = 0.0
-                                isPoleHi = true
-                            }
-                        } else {
-                            lo = Swift.max(bounds.lowerBound, lo)
-                            hi = Swift.min(bounds.upperBound, hi)
+                    switch invSpec.branch {
+                    case .unrestricted:
+                        break
+
+                    case .clamped(let bounds):
+                        lo = Swift.max(bounds.lowerBound, lo)
+                        hi = Swift.min(bounds.upperBound, hi)
+
+                    case .openPoles(let bounds):
+                        if lo <= bounds.lowerBound {
+                            lo = 0.0
+                            isPoleLo = true
+                        }
+                        if hi >= bounds.upperBound {
+                            hi = 0.0
+                            isPoleHi = true
                         }
                     }
                     xLoBatch.append(lo)
@@ -555,7 +558,7 @@ extension SIMDMathInvariantTests {
 
 // MARK: - Codomain, Monotonicity, Parity & Algebraic Identity Helpers
 
-extension SIMDMathInvariantTests {
+extension SIMDMathPropertyTests {
     private static func verifyUnaryCodomain(
         _ op: SIMDUnaryOperation,
         inputs: [Double],
@@ -615,7 +618,7 @@ extension SIMDMathInvariantTests {
     private static func verifyUnaryMonotonic(
         _ op: SIMDUnaryOperation,
         sortedInputs: [Double],
-        direction: MonotonicityInvariant
+        direction: UnaryMathProperties.Monotonicity
     ) {
         guard sortedInputs.count >= 2 else { return }
         var outputs: [Double] = []
@@ -640,7 +643,11 @@ extension SIMDMathInvariantTests {
         }
     }
 
-    private static func verifyUnaryParity(_ op: SIMDUnaryOperation, inputs: [Double], parity: ParityInvariant) {
+    private static func verifyUnaryParity(
+        _ op: SIMDUnaryOperation,
+        inputs: [Double],
+        parity: UnaryMathProperties.Parity
+    ) {
         let count = inputs.count
         for base in stride(from: 0, to: count, by: 4) {
             let v = SIMD4((0..<4).map { inputs[(base + $0) % count] })
@@ -657,7 +664,7 @@ extension SIMDMathInvariantTests {
     }
 }
 
-private enum SIMDInvariantSampleFactory {
+private enum SIMDMathPropertySampleFactory {
     static func unarySamples(for spec: SIMDUnarySpec, seed: UInt64, count: Int = 2048) -> [Double] {
         spec.domain.sampleStratifiedCorpus(
             count: count,

@@ -675,116 +675,113 @@ extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult 
     }
 }
 
-// MARK: - Global Mathematical & Algebraic Invariant Spec Containers
+// MARK: - Mathematical Properties & Algebraic Identity Contracts
 
-public enum MonotonicityInvariant: Sendable {
-    case nonDecreasing
-    case nonIncreasing
-}
-
-public enum ParityInvariant: Sendable {
-    case odd
-    case even
-}
-
-public struct UnaryInverseSpec: Sendable {
-    public let forward: SIMDUnaryOperation
-    public let branchBounds: ClosedRange<Double>?
-    public let openPoleBounds: Bool
-
-    public init(
-        forward: SIMDUnaryOperation,
-        branchBounds: ClosedRange<Double>? = nil,
-        openPoleBounds: Bool = false
-    ) {
-        self.forward = forward
-        self.branchBounds = branchBounds
-        self.openPoleBounds = openPoleBounds
+public struct UnaryMathProperties: Sendable {
+    public enum Monotonicity: Sendable {
+        case nonDecreasing
+        case nonIncreasing
     }
-}
 
-public struct UnaryInvariantSpec: Sendable {
-    public let monotonicity: MonotonicityInvariant?
-    public let parity: ParityInvariant?
-    public let inverseOf: UnaryInverseSpec?
-    public let complement: SIMDUnaryOperation?
+    public enum Parity: Sendable {
+        case odd
+        case even
+    }
+
+    public enum BranchDomain: Sendable {
+        case unrestricted
+        case clamped(ClosedRange<Double>)
+        case openPoles(ClosedRange<Double>)
+    }
+
+    public struct Inverse: Sendable {
+        public let forward: SIMDUnaryOperation
+        public let branch: BranchDomain
+
+        public init(
+            forward: SIMDUnaryOperation,
+            branch: BranchDomain = .unrestricted
+        ) {
+            self.forward = forward
+            self.branch = branch
+        }
+    }
+
+    public let monotonicity: Monotonicity?
+    public let parity: Parity?
+    public let inverseOf: Inverse?
+    public let unitComplementOf: SIMDUnaryOperation?
     public let satisfiesEulerReflection: Bool
 
     public init(
-        monotonicity: MonotonicityInvariant? = nil,
-        parity: ParityInvariant? = nil,
-        inverseOf: UnaryInverseSpec? = nil,
-        complement: SIMDUnaryOperation? = nil,
+        monotonicity: Monotonicity? = nil,
+        parity: Parity? = nil,
+        inverseOf: Inverse? = nil,
+        unitComplementOf: SIMDUnaryOperation? = nil,
         satisfiesEulerReflection: Bool = false
     ) {
         self.monotonicity = monotonicity
         self.parity = parity
         self.inverseOf = inverseOf
-        self.complement = complement
+        self.unitComplementOf = unitComplementOf
         self.satisfiesEulerReflection = satisfiesEulerReflection
     }
 }
 
-public struct BinaryInvariantSpec: Sendable {
+public struct BinaryMathProperties: Sendable {
     public let isCommutative: Bool
     public let inverseOf: SIMDBinaryOperation?
-    public let complement: SIMDBinaryOperation?
-    public let algebraicChecks: @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]
+    public let unitComplementOf: SIMDBinaryOperation?
+    public let identityChecks: @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]
 
     public init(
         isCommutative: Bool = false,
         inverseOf: SIMDBinaryOperation? = nil,
-        complement: SIMDBinaryOperation? = nil,
-        algebraicChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)] = { [] }
+        unitComplementOf: SIMDBinaryOperation? = nil,
+        identityChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)] = { [] }
     ) {
         self.isCommutative = isCommutative
         self.inverseOf = inverseOf
-        self.complement = complement
-        self.algebraicChecks = algebraicChecks
+        self.unitComplementOf = unitComplementOf
+        self.identityChecks = identityChecks
     }
 }
 
-public struct TernaryInvariantSpec: Sendable {
-    public let enforcesBoundsAndIdempotence: Bool
+public struct TernaryMathProperties: Sendable {
+    public let satisfiesClampBoundsAndIdempotence: Bool
     public let inverseOf: SIMDTernaryOperation?
-    public let hasSymmetricComplement: Bool
-    public let hasSymmetricMidpoint: Bool
-    public let algebraicChecks: @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)]
+    public let satisfiesBetaReflection: Bool
+    public let satisfiesSymmetricMidpoint: Bool
+    public let identityChecks: @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)]
 
     public init(
-        enforcesBoundsAndIdempotence: Bool = false,
+        satisfiesClampBoundsAndIdempotence: Bool = false,
         inverseOf: SIMDTernaryOperation? = nil,
-        hasSymmetricComplement: Bool = false,
-        hasSymmetricMidpoint: Bool = false,
-        algebraicChecks: @escaping @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)] = { [] }
+        satisfiesBetaReflection: Bool = false,
+        satisfiesSymmetricMidpoint: Bool = false,
+        identityChecks: @escaping @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)] = { [] }
     ) {
-        self.enforcesBoundsAndIdempotence = enforcesBoundsAndIdempotence
+        self.satisfiesClampBoundsAndIdempotence = satisfiesClampBoundsAndIdempotence
         self.inverseOf = inverseOf
-        self.hasSymmetricComplement = hasSymmetricComplement
-        self.hasSymmetricMidpoint = hasSymmetricMidpoint
-        self.algebraicChecks = algebraicChecks
+        self.satisfiesBetaReflection = satisfiesBetaReflection
+        self.satisfiesSymmetricMidpoint = satisfiesSymmetricMidpoint
+        self.identityChecks = identityChecks
     }
 }
 
-public struct DualUnaryInvariantSpec: Sendable {
+public struct DualUnaryMathProperties: Sendable {
     public let firstComponent: SIMDUnaryOperation
     public let secondComponent: SIMDUnaryOperation
-    public let firstParity: ParityInvariant?
-    public let secondParity: ParityInvariant?
-    public let pythagoreanSumIsOne: Bool
+    public let satisfiesPythagoreanIdentity: Bool
 
     public init(
         firstComponent: SIMDUnaryOperation,
         secondComponent: SIMDUnaryOperation,
-        firstParity: ParityInvariant? = nil,
-        secondParity: ParityInvariant? = nil,
-        pythagoreanSumIsOne: Bool = false
+        satisfiesPythagoreanIdentity: Bool = false
     ) {
         self.firstComponent = firstComponent
         self.secondComponent = secondComponent
-        self.firstParity = firstParity
-        self.secondParity = secondParity
-        self.pythagoreanSumIsOne = pythagoreanSumIsOne
+        self.satisfiesPythagoreanIdentity = satisfiesPythagoreanIdentity
     }
 }
 
@@ -842,7 +839,7 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
     public let regimeContract: SIMDRegimeContract<Double>
     public let ieee754Spec: UnaryIEEE754Spec
-    public let invariantSpec: UnaryInvariantSpec
+    public let mathProperties: UnaryMathProperties
 
     /// Union of branchless mask/clamp cutoffs and runtime-branched regime boundary cutoffs.
     public var allCutoffs: [SIMDThresholdProbe] {
@@ -869,7 +866,7 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
         regimeContract: SIMDRegimeContract<Double>,
         ieee754Spec: UnaryIEEE754Spec,
-        invariantSpec: UnaryInvariantSpec
+        mathProperties: UnaryMathProperties
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
@@ -881,7 +878,7 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
-        self.invariantSpec = invariantSpec
+        self.mathProperties = mathProperties
     }
 
     /// Verifies `actual` against a golden vector using this operation's full accuracy contract
@@ -912,7 +909,7 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe])
     public let regimeContract: SIMDRegimeContract<(Double, Double)>
     public let ieee754Spec: BinaryIEEE754Spec
-    public let invariantSpec: BinaryInvariantSpec
+    public let mathProperties: BinaryMathProperties
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) {
         (axisAllCutoffs(axis: 0), axisAllCutoffs(axis: 1))
@@ -939,7 +936,7 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], []),
         regimeContract: SIMDRegimeContract<(Double, Double)>,
         ieee754Spec: BinaryIEEE754Spec,
-        invariantSpec: BinaryInvariantSpec
+        mathProperties: BinaryMathProperties
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
@@ -950,7 +947,7 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         self.branchlessCutoffs = branchlessCutoffs
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
-        self.invariantSpec = invariantSpec
+        self.mathProperties = mathProperties
     }
 
     /// Verifies `actual` against a golden vector using this operation's full accuracy contract.
@@ -969,7 +966,7 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
     public let branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe])
     public let regimeContract: SIMDRegimeContract<(Double, Double, Double)>
     public let ieee754Spec: TernaryIEEE754Spec
-    public let invariantSpec: TernaryInvariantSpec
+    public let mathProperties: TernaryMathProperties
 
     public var allCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) {
         (axisAllCutoffs(axis: 0), axisAllCutoffs(axis: 1), axisAllCutoffs(axis: 2))
@@ -1000,7 +997,7 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
         branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], [], []),
         regimeContract: SIMDRegimeContract<(Double, Double, Double)>,
         ieee754Spec: TernaryIEEE754Spec,
-        invariantSpec: TernaryInvariantSpec
+        mathProperties: TernaryMathProperties
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
@@ -1011,7 +1008,7 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
         self.branchlessCutoffs = branchlessCutoffs
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
-        self.invariantSpec = invariantSpec
+        self.mathProperties = mathProperties
     }
 
     /// Verifies `actual` against a golden vector using this operation's full accuracy contract.
@@ -1030,7 +1027,7 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
     public let branchlessCutoffs: [SIMDThresholdProbe]
     public let regimeContract: SIMDRegimeContract<Double>
     public let ieee754Spec: DualUnaryIEEE754Spec
-    public let invariantSpec: DualUnaryInvariantSpec
+    public let mathProperties: DualUnaryMathProperties
 
     public var allCutoffs: [SIMDThresholdProbe] {
         axisAllCutoffs(axis: 0)
@@ -1055,7 +1052,7 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
         branchlessCutoffs: [SIMDThresholdProbe] = [],
         regimeContract: SIMDRegimeContract<Double>,
         ieee754Spec: DualUnaryIEEE754Spec,
-        invariantSpec: DualUnaryInvariantSpec
+        mathProperties: DualUnaryMathProperties
     ) {
         self.maxULP = maxULP
         self.hardwareComplexity = hardwareComplexity
@@ -1066,7 +1063,7 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
         self.branchlessCutoffs = branchlessCutoffs
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
-        self.invariantSpec = invariantSpec
+        self.mathProperties = mathProperties
     }
 
     /// Verifies `actual` against a golden vector using this operation's full accuracy contract.

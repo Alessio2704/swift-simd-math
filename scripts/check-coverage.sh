@@ -62,11 +62,11 @@ if [ -n "$SCRATCH_BASE" ]; then
     COV_ARGS=(--scratch-path "$(to_native_path "$SCRATCH_BASE")")
 fi
 
-echo "Running kernel coverage gate (IEEE-754 + MPFR golden + invariant tests)..."
+echo "Running kernel coverage gate (IEEE-754 + MPFR golden + math property tests)..."
 run_swift_test_checked "SwiftSIMDMathTests (coverage)" \
     ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${COV_ARGS[@]+"${COV_ARGS[@]}"} \
     --enable-code-coverage \
-    --filter "SIMDMathIEEE754Tests|SIMDMathGoldenTests|SIMDMathInvariantTests"
+    --filter "SIMDMathIEEE754Tests|SIMDMathGoldenTests|SIMDMathPropertyTests"
 
 CODECOV_JSON="$(swift test ${BUILD_SYS_ARGS[@]+"${BUILD_SYS_ARGS[@]}"} ${COV_ARGS[@]+"${COV_ARGS[@]}"} --show-codecov-path | tr -d '\r')"
 if [ ! -f "$CODECOV_JSON" ]; then

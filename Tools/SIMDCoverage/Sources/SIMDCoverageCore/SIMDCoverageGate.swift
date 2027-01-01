@@ -318,7 +318,7 @@ extension SIMDCoverageGate {
     package static func formatSummary(_ report: SIMDCoverageReport) -> (stdout: String, stderr: String) {
         var outLines = [
             "",
-            "--- SwiftSIMDMath Kernel Coverage Summary (IEEE-754 + Golden + Invariants) ---",
+            "--- SwiftSIMDMath Kernel Coverage Summary (IEEE-754 + Golden + Properties) ---",
             Self.padRight("Kernel File", to: 32)
                 + " | " + Self.padLeft("Lines %", to: 8)
                 + " | " + Self.padLeft("Regions %", to: 9)

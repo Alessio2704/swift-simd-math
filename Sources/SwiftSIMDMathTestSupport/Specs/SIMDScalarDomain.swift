@@ -386,7 +386,7 @@ extension SIMDScalarDomain {
     }
 }
 
-// MARK: - Accuracy & Invariant Sampling
+// MARK: - Accuracy & Property Sampling
 
 /// Weighted sampling bucket inside a domain's full-domain random mixture distribution.
 private struct SIMDDomainSampleBucket: Sendable {
@@ -514,7 +514,7 @@ extension SIMDScalarDomain {
         return self.contains(candidate) ? candidate : self.safeInteriorPoint
     }
 
-    /// Builds a deterministic test corpus for `SIMDAudit` and `SIMDMathInvariantTests` in 3 layers:
+    /// Builds a deterministic test corpus for `SIMDAudit` and `SIMDMathPropertyTests` in 3 layers:
     /// 1. ±32 ULP neighborhoods (plus prime strides when `count >= 1000`) around `pointsOfInterest`.
     /// 2. Stratified `focusRange` buckets plus a full valid IEEE-754 exponent sweep.
     /// 3. Wide random fill (mixing `focusRange` and full-domain draws) up to `count`.
