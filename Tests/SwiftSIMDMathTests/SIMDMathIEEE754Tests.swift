@@ -13,24 +13,12 @@ struct SIMDMathIEEE754Tests {
         case .unary(let u):
             let matrix = u.spec.ieee754Spec.classMatrixCases
             #expect(matrix.count >= classCount, "\(u) unary classMatrixCases count mismatch")
-            Self.verifyClassMatrixSemantics(
-                name: u.rawValue,
-                cases: matrix,
-                evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
-                matches: { exp, out in exp.matches(out) },
-                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
-            )
+            Self.verifyClassMatrixSemantics(name: u.rawValue, cases: matrix) { u.evaluateLanes(at: $0, inputs: $1) }
 
         case .binary(let b):
             let matrix = b.spec.ieee754Spec.classMatrixCases
             #expect(matrix.count >= classCount * classCount, "\(b) binary classMatrixCases count mismatch")
-            Self.verifyClassMatrixSemantics(
-                name: b.rawValue,
-                cases: matrix,
-                evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
-                matches: { exp, out in exp.matches(out) },
-                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
-            )
+            Self.verifyClassMatrixSemantics(name: b.rawValue, cases: matrix) { b.evaluateLanes(at: $0, inputs: $1) }
 
         case .ternary(let t):
             let matrix = t.spec.ieee754Spec.classMatrixCases
@@ -38,27 +26,12 @@ struct SIMDMathIEEE754Tests {
                 matrix.count >= classCount * classCount * classCount,
                 "\(t) ternary classMatrixCases count mismatch"
             )
-            Self.verifyClassMatrixSemantics(
-                name: t.rawValue,
-                cases: matrix,
-                evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
-                matches: { exp, out in exp.matches(out) },
-                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
-            )
+            Self.verifyClassMatrixSemantics(name: t.rawValue, cases: matrix) { t.evaluateLanes(at: $0, inputs: $1) }
 
         case .dualUnary(let d):
             let matrix = d.spec.ieee754Spec.classMatrixCases
             #expect(matrix.count >= classCount, "\(d) dual-unary classMatrixCases count mismatch")
-            Self.verifyClassMatrixSemantics(
-                name: d.rawValue,
-                cases: matrix,
-                evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
-                matches: { exp, out in exp.first.matches(out.first) && exp.second.matches(out.second) },
-                bitIdentical: { lhs, rhs in
-                    SIMDIEEE754.bitIdenticalOrBothNaN(lhs.first, rhs.first)
-                        && SIMDIEEE754.bitIdenticalOrBothNaN(lhs.second, rhs.second)
-                }
-            )
+            Self.verifyClassMatrixSemantics(name: d.rawValue, cases: matrix) { d.evaluateLanes(at: $0, inputs: $1) }
         }
     }
 
@@ -74,19 +47,15 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: u.rawValue,
                 matrixInputs: u.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: u.spec.pointsOfInterest,
-                evaluateLanes: { u.evaluateLanes(at: $0, inputs: $1) },
-                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
-            )
+                regimeAnchors: u.spec.pointsOfInterest
+            ) { u.evaluateLanes(at: $0, inputs: $1) }
 
         case .binary(let b):
             Self.verifyCrossLaneBitIdentity(
                 name: b.rawValue,
                 matrixInputs: b.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: b.spec.pointsOfInterest.map { BinaryInput(a: $0.0, b: $0.1) },
-                evaluateLanes: { b.evaluateLanes(at: $0, inputs: $1) },
-                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
-            )
+                regimeAnchors: b.spec.pointsOfInterest.map { BinaryInput(a: $0.0, b: $0.1) }
+            ) { b.evaluateLanes(at: $0, inputs: $1) }
 
         case .ternary(let t):
             Self.verifyCrossLaneBitIdentity(
@@ -94,22 +63,15 @@ struct SIMDMathIEEE754Tests {
                 matrixInputs: t.spec.ieee754Spec.classMatrixCases.map(\.0),
                 regimeAnchors: t.spec.pointsOfInterest.map { anchor in
                     TernaryInput(a: anchor.0, b: anchor.1, c: anchor.2)
-                },
-                evaluateLanes: { t.evaluateLanes(at: $0, inputs: $1) },
-                bitIdentical: { SIMDIEEE754.bitIdenticalOrBothNaN($0, $1) }
-            )
+                }
+            ) { t.evaluateLanes(at: $0, inputs: $1) }
 
         case .dualUnary(let d):
             Self.verifyCrossLaneBitIdentity(
                 name: d.rawValue,
                 matrixInputs: d.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: d.spec.pointsOfInterest,
-                evaluateLanes: { d.evaluateLanes(at: $0, inputs: $1) },
-                bitIdentical: { lhs, rhs in
-                    SIMDIEEE754.bitIdenticalOrBothNaN(lhs.first, rhs.first)
-                        && SIMDIEEE754.bitIdenticalOrBothNaN(lhs.second, rhs.second)
-                }
-            )
+                regimeAnchors: d.spec.pointsOfInterest
+            ) { d.evaluateLanes(at: $0, inputs: $1) }
         }
     }
 
@@ -153,35 +115,32 @@ struct SIMDMathIEEE754Tests {
 // MARK: - Arity-Generic IEEE-754 Semantics & Cross-Lane Bit-Identity Helpers
 
 extension SIMDMathIEEE754Tests {
-    private static func verifyClassMatrixSemantics<Input, Output, Expected>(
+    private static func verifyClassMatrixSemantics<Input, Expected: IEEE754Expectation>(
         name: String,
         cases: [(Input, Expected)],
-        evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Output],
-        matches: (Expected, Output) -> Bool,
-        bitIdentical: (Output, Output) -> Bool
+        evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Expected.Output]
     ) {
         for (input, expected) in cases {
             let scalarOut = evaluateLanes(.scalar, [input])[0]
-            #expect(matches(expected, scalarOut), "\(name) scalar IEEE-754 mismatch")
+            #expect(expected.matches(scalarOut), "\(name) scalar IEEE-754 mismatch")
 
             for vectorWidth in SIMDVectorWidth.allCases {
                 let width = SIMDEvaluationWidth.vector(vectorWidth)
                 let out = evaluateLanes(width, Array(repeating: input, count: width.laneCount))
                 for lane in 0..<width.laneCount {
                     #expect(
-                        bitIdentical(out[lane], scalarOut),
+                        out[lane].isBitIdenticalOrBothNaN(to: scalarOut),
                         "\(name) \(width.swiftTypeName) homogeneous width drift")
                 }
             }
         }
     }
 
-    private static func verifyCrossLaneBitIdentity<Input, Output>(
+    private static func verifyCrossLaneBitIdentity<Input, Output: IEEE754BitIdentical>(
         name: String,
         matrixInputs: [Input],
         regimeAnchors: [Input],
-        evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Output],
-        bitIdentical: (Output, Output) -> Bool
+        evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Output]
     ) {
         #expect(
             !matrixInputs.isEmpty && !regimeAnchors.isEmpty,
@@ -201,7 +160,7 @@ extension SIMDMathIEEE754Tests {
                 for lane in 0..<lanes {
                     let idx = (base + lane) % matrixInputs.count
                     #expect(
-                        bitIdentical(out[lane], isolatedMatrix[idx]),
+                        out[lane].isBitIdenticalOrBothNaN(to: isolatedMatrix[idx]),
                         "\(name) \(width.swiftTypeName) mixed-matrix lane \(lane) drifted from scalar")
                 }
             }
@@ -222,13 +181,13 @@ extension SIMDMathIEEE754Tests {
                     for lane in 0..<lanes {
                         if lane == matrixLane {
                             #expect(
-                                bitIdentical(out[lane], isolatedMatrix[matrixIdx]),
+                                out[lane].isBitIdenticalOrBothNaN(to: isolatedMatrix[matrixIdx]),
                                 "\(name) \(width.swiftTypeName) matrix lane \(lane) drifted from scalar")
                         } else {
                             let siblingRank = lane < matrixLane ? lane : lane - 1
                             let anchorIdx = (anchorBase + siblingRank) % regimeAnchors.count
                             #expect(
-                                bitIdentical(out[lane], isolatedAnchors[anchorIdx]),
+                                out[lane].isBitIdenticalOrBothNaN(to: isolatedAnchors[anchorIdx]),
                                 "\(name) \(width.swiftTypeName) regime lane \(lane) bled from sibling matrix lane")
                         }
                     }

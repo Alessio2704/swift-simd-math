@@ -184,3 +184,18 @@ struct SIMDIEEE754Tests {
         }
     }
 }
+
+extension SIMDIEEE754Tests {
+    @Test("DualOutput and DualExpectedIEEE754Result enforce component-wise bit-identity and matching")
+    func verifyDualOutputAndExpectation() {
+        let pair = DualOutput(first: .nan, second: -0.0)
+        #expect(pair.isBitIdenticalOrBothNaN(to: DualOutput(first: SIMDIEEE754.canonicalSignalingNaN, second: -0.0)))
+        #expect(!pair.isBitIdenticalOrBothNaN(to: DualOutput(first: .nan, second: 0.0)))
+        #expect(!pair.isBitIdenticalOrBothNaN(to: DualOutput(first: 1.0, second: -0.0)))
+
+        let expected = DualExpectedIEEE754Result(first: .exact(1.0), second: .negativeZero)
+        #expect(expected.matches(DualOutput(first: 1.0, second: -0.0)))
+        #expect(!expected.matches(DualOutput(first: (1.0).nextUp, second: -0.0)))
+        #expect(!expected.matches(DualOutput(first: 1.0, second: 0.0)))
+    }
+}

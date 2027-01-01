@@ -106,16 +106,6 @@ public struct TernaryInput: Sendable {
     }
 }
 
-public struct DualOutput: Sendable {
-    public let first: Double
-    public let second: Double
-
-    public init(first: Double, second: Double) {
-        self.first = first
-        self.second = second
-    }
-}
-
 // MARK: - Single-Source-of-Truth Compile-Time Exhaustive SIMD Unary Operation Catalog
 
 /// Exhaustive catalog of every unary operation exported by `SIMDMath`.

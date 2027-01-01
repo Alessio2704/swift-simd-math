@@ -534,27 +534,17 @@ public enum SIMDRegimeContract<Input: Sendable>: Sendable {
     }
 }
 
-// MARK: - Dual Output Expected Result & Generic IEEE-754 Spec Container
-
-public struct DualExpectedResult: Sendable {
-    public let first: ExpectedIEEE754Result
-    public let second: ExpectedIEEE754Result
-
-    public init(first: ExpectedIEEE754Result, second: ExpectedIEEE754Result) {
-        self.first = first
-        self.second = second
-    }
-}
+// MARK: - Generic IEEE-754 Spec Container
 
 /// Generic IEEE-754 special-value class matrix container parameterized by input and expected-result types.
-public struct SIMDIEEE754Spec<Input: Sendable, Expected: Sendable>: Sendable {
+public struct SIMDIEEE754Spec<Input: Sendable, Expected: IEEE754Expectation>: Sendable {
     public let classMatrixCases: [(Input, Expected)]
 }
 
 public typealias UnaryIEEE754Spec = SIMDIEEE754Spec<Double, ExpectedIEEE754Result>
 public typealias BinaryIEEE754Spec = SIMDIEEE754Spec<BinaryInput, ExpectedIEEE754Result>
 public typealias TernaryIEEE754Spec = SIMDIEEE754Spec<TernaryInput, ExpectedIEEE754Result>
-public typealias DualUnaryIEEE754Spec = SIMDIEEE754Spec<Double, DualExpectedResult>
+public typealias DualUnaryIEEE754Spec = SIMDIEEE754Spec<Double, DualExpectedIEEE754Result>
 
 extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Result {
     public init(
@@ -662,7 +652,7 @@ extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE7
     }
 }
 
-extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult {
+extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedIEEE754Result {
     public init(combining first: UnaryIEEE754Spec, second: UnaryIEEE754Spec) {
         precondition(
             first.classMatrixCases.count == second.classMatrixCases.count,
@@ -670,7 +660,7 @@ extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedResult 
         )
         self.classMatrixCases = zip(first.classMatrixCases, second.classMatrixCases).map { lhs, rhs in
             precondition(lhs.0.bitPattern == rhs.0.bitPattern, "Combined unary specs must share probe order")
-            return (lhs.0, DualExpectedResult(first: lhs.1, second: rhs.1))
+            return (lhs.0, DualExpectedIEEE754Result(first: lhs.1, second: rhs.1))
         }
     }
 }

@@ -322,7 +322,7 @@ package enum SingleAuditOutput: SIMDAuditOutputKind {
 
 package enum DualAuditOutput: SIMDAuditOutputKind {
     package typealias Scalar = (first: Double, second: Double)
-    package typealias Expected = DualExpectedResult
+    package typealias Expected = DualExpectedIEEE754Result
     package typealias V2 = (first: SIMD2<Double>, second: SIMD2<Double>)
     package typealias V4 = (first: SIMD4<Double>, second: SIMD4<Double>)
     package typealias V8 = (first: SIMD8<Double>, second: SIMD8<Double>)
@@ -370,8 +370,8 @@ package enum DualAuditOutput: SIMDAuditOutputKind {
     }
 
     @inline(__always)
-    package static func matchesExpected(_ expected: DualExpectedResult, actual: Scalar) -> Bool {
-        expected.first.matches(actual.first) && expected.second.matches(actual.second)
+    package static func matchesExpected(_ expected: DualExpectedIEEE754Result, actual: Scalar) -> Bool {
+        expected.matches(DualOutput(first: actual.first, second: actual.second))
     }
 
     @inline(__always)

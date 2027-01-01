@@ -82,8 +82,40 @@ public enum IEEE754Class: String, CaseIterable, Sendable {
     }
 }
 
+/// Output value supporting IEEE-754 bit-exact equality where any two `NaN` payloads compare equal.
+public protocol IEEE754BitIdentical: Sendable {
+    func isBitIdenticalOrBothNaN(to other: Self) -> Bool
+}
+
+extension Double: IEEE754BitIdentical {
+    public func isBitIdenticalOrBothNaN(to other: Double) -> Bool {
+        SIMDIEEE754.bitIdenticalOrBothNaN(self, other)
+    }
+}
+
+/// Pair of IEEE-754 Binary64 outputs returned by dual-output operations (such as `sincos` and `sincospi`).
+public struct DualOutput: IEEE754BitIdentical {
+    public let first: Double
+    public let second: Double
+
+    public init(first: Double, second: Double) {
+        self.first = first
+        self.second = second
+    }
+
+    public func isBitIdenticalOrBothNaN(to other: Self) -> Bool {
+        first.isBitIdenticalOrBothNaN(to: other.first) && second.isBitIdenticalOrBothNaN(to: other.second)
+    }
+}
+
+/// Semantic IEEE-754 expectation that validates an evaluation output value.
+public protocol IEEE754Expectation: Sendable {
+    associatedtype Output: IEEE754BitIdentical
+    func matches(_ actual: Output) -> Bool
+}
+
 /// Semantic IEEE-754 result category avoiding brittle raw bit comparisons on NaN payloads or infinities.
-public enum ExpectedIEEE754Result: Sendable {
+public enum ExpectedIEEE754Result: IEEE754Expectation {
     case exact(Double)
     case finite(Double, maxULP: UInt64)
     case positiveZero
@@ -155,6 +187,21 @@ public enum ExpectedIEEE754Result: Sendable {
         case .anySubnormal:
             return actual.isSubnormal
         }
+    }
+}
+
+/// Paired semantic IEEE-754 expectation matching a `DualOutput`.
+public struct DualExpectedIEEE754Result: IEEE754Expectation {
+    public let first: ExpectedIEEE754Result
+    public let second: ExpectedIEEE754Result
+
+    public init(first: ExpectedIEEE754Result, second: ExpectedIEEE754Result) {
+        self.first = first
+        self.second = second
+    }
+
+    public func matches(_ actual: DualOutput) -> Bool {
+        first.matches(actual.first) && second.matches(actual.second)
     }
 }
 
