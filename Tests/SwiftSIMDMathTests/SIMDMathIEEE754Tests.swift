@@ -47,21 +47,21 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: u.rawValue,
                 matrixInputs: u.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: u.spec.pointsOfInterest
+                pointsOfInterest: u.spec.pointsOfInterest
             ) { u.evaluateLanes(at: $0, inputs: $1) }
 
         case .binary(let b):
             Self.verifyCrossLaneBitIdentity(
                 name: b.rawValue,
                 matrixInputs: b.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: b.spec.pointsOfInterest.map { BinaryInput(a: $0.0, b: $0.1) }
+                pointsOfInterest: b.spec.pointsOfInterest.map { BinaryInput(a: $0.0, b: $0.1) }
             ) { b.evaluateLanes(at: $0, inputs: $1) }
 
         case .ternary(let t):
             Self.verifyCrossLaneBitIdentity(
                 name: t.rawValue,
                 matrixInputs: t.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: t.spec.pointsOfInterest.map { anchor in
+                pointsOfInterest: t.spec.pointsOfInterest.map { anchor in
                     TernaryInput(a: anchor.0, b: anchor.1, c: anchor.2)
                 }
             ) { t.evaluateLanes(at: $0, inputs: $1) }
@@ -70,7 +70,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyCrossLaneBitIdentity(
                 name: d.rawValue,
                 matrixInputs: d.spec.ieee754Spec.classMatrixCases.map(\.0),
-                regimeAnchors: d.spec.pointsOfInterest
+                pointsOfInterest: d.spec.pointsOfInterest
             ) { d.evaluateLanes(at: $0, inputs: $1) }
         }
     }
@@ -139,15 +139,15 @@ extension SIMDMathIEEE754Tests {
     private static func verifyCrossLaneBitIdentity<Input, Output: IEEE754BitIdentical>(
         name: String,
         matrixInputs: [Input],
-        regimeAnchors: [Input],
+        pointsOfInterest: [Input],
         evaluateLanes: (SIMDEvaluationWidth, [Input]) -> [Output]
     ) {
         #expect(
-            !matrixInputs.isEmpty && !regimeAnchors.isEmpty,
+            !matrixInputs.isEmpty && !pointsOfInterest.isEmpty,
             "\(name) cross-lane isolation inputs must be non-empty")
 
         let isolatedMatrix = matrixInputs.map { evaluateLanes(.scalar, [$0])[0] }
-        let isolatedAnchors = regimeAnchors.map { evaluateLanes(.scalar, [$0])[0] }
+        let isolatedPointsOfInterest = pointsOfInterest.map { evaluateLanes(.scalar, [$0])[0] }
 
         for vectorWidth in SIMDVectorWidth.allCases {
             let width = SIMDEvaluationWidth.vector(vectorWidth)
@@ -165,17 +165,17 @@ extension SIMDMathIEEE754Tests {
                 }
             }
 
-            // Phase B: matrix x regimeAnchor cross product across rotating lane slots
+            // Phase B: matrix x pointsOfInterest cross product across rotating lane slots
             let siblingSlots = lanes - 1
             var step = 0
             for matrixIdx in 0..<matrixInputs.count {
-                for anchorBase in stride(from: 0, to: regimeAnchors.count, by: siblingSlots) {
+                for poiBase in stride(from: 0, to: pointsOfInterest.count, by: siblingSlots) {
                     let matrixLane = step % lanes
                     step += 1
                     let batch: [Input] = (0..<lanes).map { lane in
                         if lane == matrixLane { return matrixInputs[matrixIdx] }
                         let siblingRank = lane < matrixLane ? lane : lane - 1
-                        return regimeAnchors[(anchorBase + siblingRank) % regimeAnchors.count]
+                        return pointsOfInterest[(poiBase + siblingRank) % pointsOfInterest.count]
                     }
                     let out = evaluateLanes(width, batch)
                     for lane in 0..<lanes {
@@ -185,9 +185,9 @@ extension SIMDMathIEEE754Tests {
                                 "\(name) \(width.swiftTypeName) matrix lane \(lane) drifted from scalar")
                         } else {
                             let siblingRank = lane < matrixLane ? lane : lane - 1
-                            let anchorIdx = (anchorBase + siblingRank) % regimeAnchors.count
+                            let poiIdx = (poiBase + siblingRank) % pointsOfInterest.count
                             #expect(
-                                out[lane].isBitIdenticalOrBothNaN(to: isolatedAnchors[anchorIdx]),
+                                out[lane].isBitIdenticalOrBothNaN(to: isolatedPointsOfInterest[poiIdx]),
                                 "\(name) \(width.swiftTypeName) regime lane \(lane) bled from sibling matrix lane")
                         }
                     }
