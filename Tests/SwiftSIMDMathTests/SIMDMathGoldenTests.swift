@@ -63,65 +63,45 @@ struct SIMDMathGoldenTests {
         arguments: SIMDOperation.allCases
     )
     func verifyGoldenCorpusSyncWithContracts(op: SIMDOperation) {
-        let regenHint =
-            "Re-run `swift run -c release --package-path Tools/SIMDAudit SIMDAudit --exhaustive --emit-golden Tests/SwiftSIMDMathTests`"
         switch op {
         case .unary(let u):
-            let vectors = u.goldenVectors
-            #expect(
-                vectors.allSatisfy { $0.maxULP == u.spec.maxULP },
-                "\(u) golden maxULP drifted from contractMaxULP (\(u.spec.maxULP)). \(regenHint)"
-            )
-            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits)
-            let expectedAnchors = u.spec.pointsOfInterest.map(\.bitPattern)
-            #expect(
-                emittedAnchors == expectedAnchors,
-                "\(u) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
+            Self.verifyGoldenSync(
+                name: u.rawValue,
+                vectors: u.goldenVectors,
+                expectedMaxULP: u.spec.maxULP,
+                pointsOfInterest: u.spec.pointsOfInterest,
+                vectorKey: \.inputBits,
+                pointKey: \.bitPattern
             )
 
         case .binary(let b):
-            let vectors = b.goldenVectors
-            #expect(
-                vectors.allSatisfy { $0.maxULP == b.spec.maxULP },
-                "\(b) golden maxULP drifted from contractMaxULP (\(b.spec.maxULP)). \(regenHint)"
-            )
-            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
-                [v.firstInputBits, v.secondInputBits]
-            }
-            let expectedAnchors = b.spec.pointsOfInterest.map { [$0.0.bitPattern, $0.1.bitPattern] }
-            #expect(
-                emittedAnchors == expectedAnchors,
-                "\(b) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
+            Self.verifyGoldenSync(
+                name: b.rawValue,
+                vectors: b.goldenVectors,
+                expectedMaxULP: b.spec.maxULP,
+                pointsOfInterest: b.spec.pointsOfInterest,
+                vectorKey: { [$0.firstInputBits, $0.secondInputBits] },
+                pointKey: { [$0.0.bitPattern, $0.1.bitPattern] }
             )
 
         case .ternary(let t):
-            let vectors = t.goldenVectors
-            #expect(
-                vectors.allSatisfy { $0.maxULP == t.spec.maxULP },
-                "\(t) golden maxULP drifted from contractMaxULP (\(t.spec.maxULP)). \(regenHint)"
-            )
-            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map { v in
-                [v.firstInputBits, v.secondInputBits, v.thirdInputBits]
-            }
-            let expectedAnchors = t.spec.pointsOfInterest.map { trip in
-                [trip.0.bitPattern, trip.1.bitPattern, trip.2.bitPattern]
-            }
-            #expect(
-                emittedAnchors == expectedAnchors,
-                "\(t) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
+            Self.verifyGoldenSync(
+                name: t.rawValue,
+                vectors: t.goldenVectors,
+                expectedMaxULP: t.spec.maxULP,
+                pointsOfInterest: t.spec.pointsOfInterest,
+                vectorKey: { [$0.firstInputBits, $0.secondInputBits, $0.thirdInputBits] },
+                pointKey: { [$0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern] }
             )
 
         case .dualUnary(let d):
-            let vectors = d.goldenVectors
-            #expect(
-                vectors.allSatisfy { $0.maxULP == d.spec.maxULP },
-                "\(d) golden maxULP drifted from contractMaxULP (\(d.spec.maxULP)). \(regenHint)"
-            )
-            let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map(\.inputBits)
-            let expectedAnchors = d.spec.pointsOfInterest.map(\.bitPattern)
-            #expect(
-                emittedAnchors == expectedAnchors,
-                "\(d) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
+            Self.verifyGoldenSync(
+                name: d.rawValue,
+                vectors: d.goldenVectors,
+                expectedMaxULP: d.spec.maxULP,
+                pointsOfInterest: d.spec.pointsOfInterest,
+                vectorKey: \.inputBits,
+                pointKey: \.bitPattern
             )
         }
     }
@@ -147,6 +127,28 @@ struct SIMDMathGoldenTests {
 // MARK: - Arity-Generic Golden Corpus Verification Helper
 
 extension SIMDMathGoldenTests {
+    private static func verifyGoldenSync<Vector: SIMDGoldenVector, Point, Key: Equatable>(
+        name: String,
+        vectors: [Vector],
+        expectedMaxULP: UInt64,
+        pointsOfInterest: [Point],
+        vectorKey: (Vector) -> Key,
+        pointKey: (Point) -> Key
+    ) {
+        let regenHint =
+            "Re-run `swift run -c release --package-path Tools/SIMDAudit SIMDAudit --exhaustive --emit-golden Tests/SwiftSIMDMathTests`"
+        #expect(
+            vectors.allSatisfy { $0.maxULP == expectedMaxULP },
+            "\(name) golden maxULP drifted from contractMaxULP (\(expectedMaxULP)). \(regenHint)"
+        )
+        let emittedAnchors = vectors.filter { $0.label.hasPrefix("anchor-") }.map(vectorKey)
+        let expectedAnchors = pointsOfInterest.map(pointKey)
+        #expect(
+            emittedAnchors == expectedAnchors,
+            "\(name) golden anchors drifted in value, count, or order from pointsOfInterest. \(regenHint)"
+        )
+    }
+
     private static func verifyGoldenVectors<Input, Output, Vector>(
         name: String,
         vectors: [Vector],

@@ -1,7 +1,13 @@
 // MARK: - Certified Exact Bit-Pattern Golden Vector Types
 
+/// Shared contract satisfied by every arity's certified golden vector type.
+public protocol SIMDGoldenVector: Sendable {
+    var maxULP: UInt64 { get }
+    var label: String { get }
+}
+
 /// A single unary mathematical test vector certified against the configured accuracy oracle (exact IEEE-754 Binary64 bit patterns).
-public struct UnaryGoldenVector: Sendable {
+public struct UnaryGoldenVector: SIMDGoldenVector {
     public let inputBits: UInt64
     public let expectedBits: UInt64
     public let maxULP: UInt64
@@ -18,7 +24,7 @@ public struct UnaryGoldenVector: Sendable {
 }
 
 /// A single binary mathematical test vector certified against the configured accuracy oracle (exact IEEE-754 Binary64 bit patterns).
-public struct BinaryGoldenVector: Sendable {
+public struct BinaryGoldenVector: SIMDGoldenVector {
     public let firstInputBits: UInt64
     public let secondInputBits: UInt64
     public let expectedBits: UInt64
@@ -44,7 +50,7 @@ public struct BinaryGoldenVector: Sendable {
 }
 
 /// A single ternary mathematical test vector certified against exact IEEE-754 Binary64 bit patterns.
-public struct TernaryGoldenVector: Sendable {
+public struct TernaryGoldenVector: SIMDGoldenVector {
     public let firstInputBits: UInt64
     public let secondInputBits: UInt64
     public let thirdInputBits: UInt64
@@ -74,7 +80,7 @@ public struct TernaryGoldenVector: Sendable {
 }
 
 /// A single dual-output unary test vector certified against the configured accuracy oracle.
-public struct DualUnaryGoldenVector: Sendable {
+public struct DualUnaryGoldenVector: SIMDGoldenVector {
     public let inputBits: UInt64
     public let expectedFirstBits: UInt64
     public let expectedSecondBits: UInt64
