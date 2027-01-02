@@ -266,11 +266,12 @@ struct SIMDMathCatalogCoverageTests {
             switch category {
             case .unary:
                 for op in SIMDUnaryOperation.allCases {
+                    let domain = op.spec.mathProperties.domain
                     Self.verifyColdContract(
                         name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
-                    ) { op.spec.domain.sampleFullDomain(rng: &$0) }
+                    ) { domain.sampleFullDomain(rng: &$0) }
                     let anchorBits = Set(op.spec.pointsOfInterest.map(\.bitPattern))
-                    for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
+                    for probe in op.spec.allCutoffs.flatMap(\.probes) where domain.contains(probe) {
                         #expect(
                             anchorBits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid cutoff probe \(probe)"
@@ -280,20 +281,21 @@ struct SIMDMathCatalogCoverageTests {
 
             case .binary:
                 for op in SIMDBinaryOperation.allCases {
+                    let domain = op.spec.mathProperties.domain
                     Self.verifyColdContract(
                         name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
                     ) { rng in
-                        (op.spec.domains.0.sampleFullDomain(rng: &rng), op.spec.domains.1.sampleFullDomain(rng: &rng))
+                        (domain.a.sampleFullDomain(rng: &rng), domain.b.sampleFullDomain(rng: &rng))
                     }
                     let aBits = Set(op.spec.pointsOfInterest.map(\.0.bitPattern))
                     let bBits = Set(op.spec.pointsOfInterest.map(\.1.bitPattern))
-                    for probe in op.spec.allCutoffs.0.flatMap(\.probes) where op.spec.domains.0.contains(probe) {
+                    for probe in op.spec.allCutoffs.0.flatMap(\.probes) where domain.a.contains(probe) {
                         #expect(
                             aBits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid axis-0 cutoff probe \(probe)"
                         )
                     }
-                    for probe in op.spec.allCutoffs.1.flatMap(\.probes) where op.spec.domains.1.contains(probe) {
+                    for probe in op.spec.allCutoffs.1.flatMap(\.probes) where domain.b.contains(probe) {
                         #expect(
                             bBits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid axis-1 cutoff probe \(probe)"
@@ -303,30 +305,31 @@ struct SIMDMathCatalogCoverageTests {
 
             case .ternary:
                 for op in SIMDTernaryOperation.allCases {
+                    let domain = op.spec.mathProperties.domain
                     Self.verifyColdContract(
                         name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
                     ) { rng in
-                        let v0 = op.spec.domains.0.sampleFullDomain(rng: &rng)
-                        let v1 = op.spec.domains.1.sampleFullDomain(rng: &rng)
-                        let v2 = op.spec.domains.2.sampleFullDomain(rng: &rng)
+                        let v0 = domain.a.sampleFullDomain(rng: &rng)
+                        let v1 = domain.b.sampleFullDomain(rng: &rng)
+                        let v2 = domain.c.sampleFullDomain(rng: &rng)
                         return (v0, v1, v2)
                     }
                     let v0Bits = Set(op.spec.pointsOfInterest.map(\.0.bitPattern))
                     let v1Bits = Set(op.spec.pointsOfInterest.map(\.1.bitPattern))
                     let v2Bits = Set(op.spec.pointsOfInterest.map(\.2.bitPattern))
-                    for probe in op.spec.allCutoffs.0.flatMap(\.probes) where op.spec.domains.0.contains(probe) {
+                    for probe in op.spec.allCutoffs.0.flatMap(\.probes) where domain.a.contains(probe) {
                         #expect(
                             v0Bits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid axis-0 cutoff probe \(probe)"
                         )
                     }
-                    for probe in op.spec.allCutoffs.1.flatMap(\.probes) where op.spec.domains.1.contains(probe) {
+                    for probe in op.spec.allCutoffs.1.flatMap(\.probes) where domain.b.contains(probe) {
                         #expect(
                             v1Bits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid axis-1 cutoff probe \(probe)"
                         )
                     }
-                    for probe in op.spec.allCutoffs.2.flatMap(\.probes) where op.spec.domains.2.contains(probe) {
+                    for probe in op.spec.allCutoffs.2.flatMap(\.probes) where domain.c.contains(probe) {
                         #expect(
                             v2Bits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid axis-2 cutoff probe \(probe)"
@@ -336,11 +339,12 @@ struct SIMDMathCatalogCoverageTests {
 
             case .dualUnary:
                 for op in SIMDDualUnaryOperation.allCases {
+                    let domain = op.spec.mathProperties.domain
                     Self.verifyColdContract(
                         name: op.rawValue, contract: op.spec.regimeContract, discovery: discovery
-                    ) { op.spec.domain.sampleFullDomain(rng: &$0) }
+                    ) { domain.sampleFullDomain(rng: &$0) }
                     let anchorBits = Set(op.spec.pointsOfInterest.map(\.bitPattern))
-                    for probe in op.spec.allCutoffs.flatMap(\.probes) where op.spec.domain.contains(probe) {
+                    for probe in op.spec.allCutoffs.flatMap(\.probes) where domain.contains(probe) {
                         #expect(
                             anchorBits.contains(probe.bitPattern),
                             "\(op.rawValue) pointsOfInterest missing valid cutoff probe \(probe)"

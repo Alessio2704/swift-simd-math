@@ -431,7 +431,7 @@ public enum SIMDAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.auditProfile,
-                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases,
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases(for: op.spec.mathProperties.domain),
                     samplesPerOp: samplesPerOp,
                     evaluators: SIMDUnaryAuditEvaluators(
                         eval1: { op.evaluate($0) },
@@ -450,7 +450,8 @@ public enum SIMDAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.auditProfile,
-                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.a, $0.0.b), $0.1) },
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases(for: op.spec.mathProperties.domain)
+                        .map { (($0.0.a, $0.0.b), $0.1) },
                     samplesPerOp: samplesPerOp,
                     evaluators: SIMDBinaryAuditEvaluators(
                         eval1: { op.evaluate($0.0, $0.1) },
@@ -469,7 +470,8 @@ public enum SIMDAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.auditProfile,
-                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases.map { (($0.0.a, $0.0.b, $0.0.c), $0.1) },
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases(for: op.spec.mathProperties.domain)
+                        .map { (($0.0.a, $0.0.b, $0.0.c), $0.1) },
                     samplesPerOp: samplesPerOp,
                     evaluators: SIMDTernaryAuditEvaluators(
                         eval1: { op.evaluate($0.0, $0.1, $0.2) },
@@ -488,7 +490,7 @@ public enum SIMDAuditExecutor: Sendable {
                     operationName: op.rawValue,
                     qualityBaseline: op.spec.qualityBaseline,
                     profile: op.auditProfile,
-                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases,
+                    ieee754Cases: op.spec.ieee754Spec.classMatrixCases(for: op.spec.mathProperties.domain),
                     samplesPerOp: samplesPerOp,
                     evaluators: SIMDDualUnaryAuditEvaluators(
                         eval1: { op.evaluate($0) },

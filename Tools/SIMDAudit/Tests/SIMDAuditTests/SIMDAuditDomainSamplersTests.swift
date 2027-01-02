@@ -33,7 +33,7 @@ struct SIMDAuditDomainSamplersTests {
             let second = op.auditProfile.sampleGenerator(budget)
             #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(op.rawValue) not reproducible")
             #expect(
-                first.allSatisfy { op.spec.domain.contains($0) },
+                first.allSatisfy { op.spec.mathProperties.domain.contains($0) },
                 "\(op.rawValue) emitted out-of-domain sample"
             )
         }
@@ -42,13 +42,14 @@ struct SIMDAuditDomainSamplersTests {
             let second = op.auditProfile.sampleGenerator(budget)
             #expect(first.map(\.bitPattern) == second.map(\.bitPattern), "\(op.rawValue) not reproducible")
             #expect(
-                first.allSatisfy { op.spec.domain.contains($0) },
+                first.allSatisfy { op.spec.mathProperties.domain.contains($0) },
                 "\(op.rawValue) emitted out-of-domain sample"
             )
         }
         for op in SIMDBinaryOperation.allCases {
             let first = op.auditProfile.sampleGenerator(budget)
             let second = op.auditProfile.sampleGenerator(budget)
+            let domain = op.spec.mathProperties.domain
             #expect(
                 first.map { ($0.0.bitPattern, $0.1.bitPattern) }.elementsEqual(
                     second.map { ($0.0.bitPattern, $0.1.bitPattern) }, by: ==
@@ -56,13 +57,14 @@ struct SIMDAuditDomainSamplersTests {
                 "\(op.rawValue) not reproducible"
             )
             #expect(
-                first.allSatisfy { op.spec.domains.0.contains($0.0) && op.spec.domains.1.contains($0.1) },
+                first.allSatisfy { domain.contains(BinaryInput(a: $0.0, b: $0.1)) },
                 "\(op.rawValue) emitted out-of-domain sample"
             )
         }
         for op in SIMDTernaryOperation.allCases {
             let first = op.auditProfile.sampleGenerator(budget)
             let second = op.auditProfile.sampleGenerator(budget)
+            let domain = op.spec.mathProperties.domain
             #expect(
                 first.map { ($0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern) }.elementsEqual(
                     second.map { ($0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern) }, by: ==
@@ -71,9 +73,7 @@ struct SIMDAuditDomainSamplersTests {
             )
             #expect(
                 first.allSatisfy { sample in
-                    op.spec.domains.0.contains(sample.0)
-                        && op.spec.domains.1.contains(sample.1)
-                        && op.spec.domains.2.contains(sample.2)
+                    domain.contains(TernaryInput(a: sample.0, b: sample.1, c: sample.2))
                 },
                 "\(op.rawValue) emitted out-of-domain sample"
             )

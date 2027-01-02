@@ -10,7 +10,7 @@ package enum SIMDAuditDomainSamplers: Sendable {}
 
 extension SIMDAuditDomainSamplers {
     package static func unarySamples(for spec: SIMDUnarySpec, count: Int, seed: UInt64) -> [Double] {
-        var samples = spec.domain.sampleStratifiedCorpus(
+        var samples = spec.mathProperties.domain.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.derivedFocusRange,
@@ -28,7 +28,7 @@ extension SIMDAuditDomainSamplers {
     }
 
     package static func dualUnarySamples(for spec: SIMDDualUnarySpec, count: Int, seed: UInt64) -> [Double] {
-        var samples = spec.domain.sampleStratifiedCorpus(
+        var samples = spec.mathProperties.domain.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.derivedFocusRange,
@@ -54,13 +54,14 @@ extension SIMDAuditDomainSamplers {
         if isPow {
             return Self.powStressSamples(spec: spec, count: count, seed: seed)
         }
-        let xs = spec.domains.0.sampleStratifiedCorpus(
+        let domain = spec.mathProperties.domain
+        let xs = domain.a.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.0.derivedFocusRange,
             pointsOfInterest: spec.pointsOfInterest.map(\.0)
         )
-        let ys = spec.domains.1.sampleStratifiedCorpus(
+        let ys = domain.b.sampleStratifiedCorpus(
             count: count,
             seed: seed &+ 0x9E37_79B9_7F4A_7C15,
             focusRange: spec.allCutoffs.1.derivedFocusRange,
@@ -86,19 +87,20 @@ extension SIMDAuditDomainSamplers {
     package static func ternarySamples(for spec: SIMDTernarySpec, count: Int, seed: UInt64) -> [(
         Double, Double, Double
     )] {
-        let v0 = spec.domains.0.sampleStratifiedCorpus(
+        let domain = spec.mathProperties.domain
+        let v0 = domain.a.sampleStratifiedCorpus(
             count: count,
             seed: seed,
             focusRange: spec.allCutoffs.0.derivedFocusRange,
             pointsOfInterest: spec.pointsOfInterest.map(\.0)
         )
-        let v1 = spec.domains.1.sampleStratifiedCorpus(
+        let v1 = domain.b.sampleStratifiedCorpus(
             count: count,
             seed: seed &+ 0x9E37_79B9_7F4A_7C15,
             focusRange: spec.allCutoffs.1.derivedFocusRange,
             pointsOfInterest: spec.pointsOfInterest.map(\.1)
         )
-        let v2 = spec.domains.2.sampleStratifiedCorpus(
+        let v2 = domain.c.sampleStratifiedCorpus(
             count: count,
             seed: seed &+ 0xBF58_476D_1CE4_E5B9,
             focusRange: spec.allCutoffs.2.derivedFocusRange,

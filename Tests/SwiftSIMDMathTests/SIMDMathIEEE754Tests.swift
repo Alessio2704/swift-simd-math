@@ -11,17 +11,17 @@ struct SIMDMathIEEE754Tests {
         let classCount = IEEE754Class.allCases.count
         switch op {
         case .unary(let u):
-            let matrix = u.spec.ieee754Spec.classMatrixCases
+            let matrix = u.spec.ieee754Spec.classMatrixCases(for: u.spec.mathProperties.domain)
             #expect(matrix.count >= classCount, "\(u) unary classMatrixCases count mismatch")
             Self.verifyClassMatrixSemantics(name: u.rawValue, cases: matrix) { u.evaluateLanes(at: $0, inputs: $1) }
 
         case .binary(let b):
-            let matrix = b.spec.ieee754Spec.classMatrixCases
+            let matrix = b.spec.ieee754Spec.classMatrixCases(for: b.spec.mathProperties.domain)
             #expect(matrix.count >= classCount * classCount, "\(b) binary classMatrixCases count mismatch")
             Self.verifyClassMatrixSemantics(name: b.rawValue, cases: matrix) { b.evaluateLanes(at: $0, inputs: $1) }
 
         case .ternary(let t):
-            let matrix = t.spec.ieee754Spec.classMatrixCases
+            let matrix = t.spec.ieee754Spec.classMatrixCases(for: t.spec.mathProperties.domain)
             #expect(
                 matrix.count >= classCount * classCount * classCount,
                 "\(t) ternary classMatrixCases count mismatch"
@@ -29,7 +29,7 @@ struct SIMDMathIEEE754Tests {
             Self.verifyClassMatrixSemantics(name: t.rawValue, cases: matrix) { t.evaluateLanes(at: $0, inputs: $1) }
 
         case .dualUnary(let d):
-            let matrix = d.spec.ieee754Spec.classMatrixCases
+            let matrix = d.spec.ieee754Spec.classMatrixCases(for: d.spec.mathProperties.domain)
             #expect(matrix.count >= classCount, "\(d) dual-unary classMatrixCases count mismatch")
             Self.verifyClassMatrixSemantics(name: d.rawValue, cases: matrix) { d.evaluateLanes(at: $0, inputs: $1) }
         }
@@ -46,21 +46,21 @@ struct SIMDMathIEEE754Tests {
         case .unary(let u):
             Self.verifyCrossLaneBitIdentity(
                 name: u.rawValue,
-                matrixInputs: u.spec.ieee754Spec.classMatrixCases.map(\.0),
+                matrixInputs: u.spec.mathProperties.domain.ieee754ProbeInputs,
                 pointsOfInterest: u.spec.pointsOfInterest
             ) { u.evaluateLanes(at: $0, inputs: $1) }
 
         case .binary(let b):
             Self.verifyCrossLaneBitIdentity(
                 name: b.rawValue,
-                matrixInputs: b.spec.ieee754Spec.classMatrixCases.map(\.0),
+                matrixInputs: b.spec.mathProperties.domain.ieee754ProbeInputs,
                 pointsOfInterest: b.spec.pointsOfInterest.map { BinaryInput(a: $0.0, b: $0.1) }
             ) { b.evaluateLanes(at: $0, inputs: $1) }
 
         case .ternary(let t):
             Self.verifyCrossLaneBitIdentity(
                 name: t.rawValue,
-                matrixInputs: t.spec.ieee754Spec.classMatrixCases.map(\.0),
+                matrixInputs: t.spec.mathProperties.domain.ieee754ProbeInputs,
                 pointsOfInterest: t.spec.pointsOfInterest.map { anchor in
                     TernaryInput(a: anchor.0, b: anchor.1, c: anchor.2)
                 }
@@ -69,7 +69,7 @@ struct SIMDMathIEEE754Tests {
         case .dualUnary(let d):
             Self.verifyCrossLaneBitIdentity(
                 name: d.rawValue,
-                matrixInputs: d.spec.ieee754Spec.classMatrixCases.map(\.0),
+                matrixInputs: d.spec.mathProperties.domain.ieee754ProbeInputs,
                 pointsOfInterest: d.spec.pointsOfInterest
             ) { d.evaluateLanes(at: $0, inputs: $1) }
         }
@@ -91,22 +91,28 @@ struct SIMDMathIEEE754Tests {
         switch category {
         case .unary:
             return SIMDUnaryOperation.allCases
-                .filter { $0.spec.ieee754Spec.classMatrixCases.count >= classCount }
+                .filter { $0.spec.ieee754Spec.classMatrixCases(for: $0.spec.mathProperties.domain).count >= classCount }
                 .map(\.rawValue)
 
         case .binary:
             return SIMDBinaryOperation.allCases
-                .filter { $0.spec.ieee754Spec.classMatrixCases.count >= classCount * classCount }
+                .filter { op in
+                    op.spec.ieee754Spec.classMatrixCases(for: op.spec.mathProperties.domain).count
+                        >= classCount * classCount
+                }
                 .map(\.rawValue)
 
         case .ternary:
             return SIMDTernaryOperation.allCases
-                .filter { $0.spec.ieee754Spec.classMatrixCases.count >= classCount * classCount * classCount }
+                .filter { op in
+                    op.spec.ieee754Spec.classMatrixCases(for: op.spec.mathProperties.domain).count
+                        >= classCount * classCount * classCount
+                }
                 .map(\.rawValue)
 
         case .dualUnary:
             return SIMDDualUnaryOperation.allCases
-                .filter { $0.spec.ieee754Spec.classMatrixCases.count >= classCount }
+                .filter { $0.spec.ieee754Spec.classMatrixCases(for: $0.spec.mathProperties.domain).count >= classCount }
                 .map(\.rawValue)
         }
     }
@@ -154,13 +160,11 @@ extension SIMDMathIEEE754Tests {
             let lanes = width.laneCount
 
             // Phase A: special x special (100% of matrix cells packed into mixed batches)
-            for base in stride(from: 0, to: matrixInputs.count, by: lanes) {
-                let batch = (0..<lanes).map { matrixInputs[(base + $0) % matrixInputs.count] }
+            width.forEachWrappedBatch(of: matrixInputs) { batch, indices in
                 let out = evaluateLanes(width, batch)
                 for lane in 0..<lanes {
-                    let idx = (base + lane) % matrixInputs.count
                     #expect(
-                        out[lane].isBitIdenticalOrBothNaN(to: isolatedMatrix[idx]),
+                        out[lane].isBitIdenticalOrBothNaN(to: isolatedMatrix[indices[lane]]),
                         "\(name) \(width.swiftTypeName) mixed-matrix lane \(lane) drifted from scalar")
                 }
             }

@@ -167,16 +167,14 @@ extension SIMDMathGoldenTests {
         }
 
         let inputs = vectors.map(input)
-        let count = inputs.count
         for vectorWidth in SIMDVectorWidth.allCases {
             let width = SIMDEvaluationWidth.vector(vectorWidth)
-            let lanes = width.laneCount
-            for base in stride(from: 0, to: count, by: lanes) {
-                let batch = (0..<lanes).map { inputs[(base + $0) % count] }
+            width.forEachWrappedBatch(of: inputs) { batch, indices in
                 let out = evaluateLanes(width, batch)
-                for lane in 0..<lanes {
-                    let idx = (base + lane) % count
-                    #expect(matches(vectors[idx], out[lane]), "\(name) \(width.swiftTypeName) packed golden mismatch")
+                for lane in 0..<width.laneCount {
+                    #expect(
+                        matches(vectors[indices[lane]], out[lane]),
+                        "\(name) \(width.swiftTypeName) packed golden mismatch")
                 }
             }
         }

@@ -140,28 +140,6 @@ extension SIMDOperationSpecMetadata {
     }
 }
 
-/// Mathematical codomain contract of an operation (accepts `NaN` for out-of-domain inputs).
-public enum SIMDCodomain: Sendable {
-    case unbounded
-    case nonNegative
-    case atLeast(Double)
-    case closed(ClosedRange<Double>)
-    case halfOpenUpper(low: Double, high: Double)
-    case discreteSet([Double])
-
-    public func contains(_ y: Double) -> Bool {
-        if y.isNaN { return true }
-        return switch self {
-        case .unbounded: true
-        case .nonNegative: y >= 0.0
-        case .atLeast(let low): y >= low
-        case .closed(let range): y >= range.lowerBound && y <= range.upperBound
-        case let .halfOpenUpper(low, high): y >= low && y < high
-        case .discreteSet(let values): values.contains(y)
-        }
-    }
-}
-
 /// Optional absolute-error tolerance for negative arguments near a zero of the target function
 /// (for example `lgamma(x)` near negative roots where relative ULP blows up).
 public struct SIMDNearZeroNegativeAbsTolerance: Sendable, Equatable {
@@ -536,9 +514,21 @@ public enum SIMDRegimeContract<Input: Sendable>: Sendable {
 
 // MARK: - Generic IEEE-754 Spec Container
 
-/// Generic IEEE-754 special-value class matrix container parameterized by input and expected-result types.
+/// Generic IEEE-754 special-value expectation rule parameterized by input and expected-result types.
+/// Probe inputs are derived lazily from the operation's single-source-of-truth `mathProperties.domain`.
 public struct SIMDIEEE754Spec<Input: Sendable, Expected: IEEE754Expectation>: Sendable {
-    public let classMatrixCases: [(Input, Expected)]
+    public let expectation: @Sendable (Input) -> Expected
+
+    public init(_ expectation: @escaping @Sendable (Input) -> Expected) {
+        self.expectation = expectation
+    }
+
+    /// Materializes the IEEE-754 class matrix for `domain` using its `ieee754ProbeInputs`.
+    public func classMatrixCases<Domain: SIMDDomainContract>(
+        for domain: Domain
+    ) -> [(Input, Expected)] where Domain.Input == Input {
+        domain.ieee754ProbeInputs.map { ($0, expectation($0)) }
+    }
 }
 
 public typealias UnaryIEEE754Spec = SIMDIEEE754Spec<Double, ExpectedIEEE754Result>
@@ -547,238 +537,46 @@ public typealias TernaryIEEE754Spec = SIMDIEEE754Spec<TernaryInput, ExpectedIEEE
 public typealias DualUnaryIEEE754Spec = SIMDIEEE754Spec<Double, DualExpectedIEEE754Result>
 
 extension SIMDIEEE754Spec where Input == Double, Expected == ExpectedIEEE754Result {
-    public init(
-        domain: SIMDScalarDomain,
-        expectation: (Double) -> ExpectedIEEE754Result
-    ) {
-        let inputs = SIMDDomainAnchorUtilities.dedupe(
-            IEEE754Class.allCases.map(\.representative) + domain.ieee754BoundaryAndPoleProbes,
-            by: \.bitPattern
-        )
-        self.classMatrixCases = inputs.map { ($0, expectation($0)) }
-    }
-
-    /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
-    public init(
-        domain: SIMDScalarDomain,
-        oracle: (Double) -> Double
-    ) {
-        self.init(domain: domain) { ExpectedIEEE754Result.fromOracle(oracle($0), maxULP: 0) }
+    /// Derives an exact (`0`-ULP) IEEE-754 rule from a closed-form reference oracle.
+    public init(oracle: @escaping @Sendable (Double) -> Double) {
+        self.init { x in ExpectedIEEE754Result.fromOracle(oracle(x), maxULP: 0) }
     }
 }
 
 extension SIMDIEEE754Spec where Input == BinaryInput, Expected == ExpectedIEEE754Result {
-    public init(
-        domains: (SIMDScalarDomain, SIMDScalarDomain),
-        expectation: (Double, Double) -> ExpectedIEEE754Result
-    ) {
-        let aValues = SIMDDomainAnchorUtilities.dedupe(
-            IEEE754Class.allCases.map(\.representative) + domains.0.ieee754BoundaryAndPoleProbes,
-            by: \.bitPattern
-        )
-        let bValues = SIMDDomainAnchorUtilities.dedupe(
-            IEEE754Class.allCases.map(\.representative) + domains.1.ieee754BoundaryAndPoleProbes,
-            by: \.bitPattern
-        )
-        var matrix: [(BinaryInput, ExpectedIEEE754Result)] = []
-        matrix.reserveCapacity(aValues.count * bValues.count)
-        for a in aValues {
-            for b in bValues {
-                matrix.append((BinaryInput(a: a, b: b), expectation(a, b)))
-            }
-        }
-        self.classMatrixCases = matrix
+    public init(_ expectation: @escaping @Sendable (Double, Double) -> ExpectedIEEE754Result) {
+        self.init { input in expectation(input.a, input.b) }
     }
 
-    /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
-    public init(
-        domains: (SIMDScalarDomain, SIMDScalarDomain),
-        oracle: (Double, Double) -> Double
-    ) {
-        self.init(domains: domains) { ExpectedIEEE754Result.fromOracle(oracle($0, $1), maxULP: 0) }
+    /// Derives an exact (`0`-ULP) IEEE-754 rule from a closed-form reference oracle.
+    public init(oracle: @escaping @Sendable (Double, Double) -> Double) {
+        self.init { a, b in ExpectedIEEE754Result.fromOracle(oracle(a, b), maxULP: 0) }
     }
 }
 
 extension SIMDIEEE754Spec where Input == TernaryInput, Expected == ExpectedIEEE754Result {
-    public init(
-        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
-        expectation: (Double, Double, Double) -> ExpectedIEEE754Result
-    ) {
-        let base = IEEE754Class.allCases.map(\.representative)
-        let inputs = Self.ternaryProbeInputs(base: base, domains: domains)
-        self.classMatrixCases = inputs.map { ($0, expectation($0.a, $0.b, $0.c)) }
+    public init(_ expectation: @escaping @Sendable (Double, Double, Double) -> ExpectedIEEE754Result) {
+        self.init { input in expectation(input.a, input.b, input.c) }
     }
 
-    /// Derives an exact (`0`-ULP) IEEE-754 matrix from a closed-form reference oracle.
-    public init(
-        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
-        oracle: (Double, Double, Double) -> Double
-    ) {
-        self.init(domains: domains) { ExpectedIEEE754Result.fromOracle(oracle($0, $1, $2), maxULP: 0) }
-    }
-
-    private static func ternaryProbeInputs(
-        base: [Double],
-        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain)
-    ) -> [TernaryInput] {
-        var seen = Set<String>()
-        var out: [TernaryInput] = []
-        func append(_ x: Double, _ lo: Double, _ hi: Double) {
-            if seen.insert("\(x.bitPattern):\(lo.bitPattern):\(hi.bitPattern)").inserted {
-                out.append(TernaryInput(a: x, b: lo, c: hi))
-            }
-        }
-        for x in base {
-            for lo in base {
-                for hi in base { append(x, lo, hi) }
-            }
-        }
-        for x in domains.0.ieee754BoundaryAndPoleProbes {
-            for lo in base {
-                for hi in base { append(x, lo, hi) }
-            }
-        }
-        for lo in domains.1.ieee754BoundaryAndPoleProbes {
-            for x in base {
-                for hi in base { append(x, lo, hi) }
-            }
-        }
-        for hi in domains.2.ieee754BoundaryAndPoleProbes {
-            for x in base {
-                for lo in base { append(x, lo, hi) }
-            }
-        }
-        return out
+    /// Derives an exact (`0`-ULP) IEEE-754 rule from a closed-form reference oracle.
+    public init(oracle: @escaping @Sendable (Double, Double, Double) -> Double) {
+        self.init { a, b, c in ExpectedIEEE754Result.fromOracle(oracle(a, b, c), maxULP: 0) }
     }
 }
 
 extension SIMDIEEE754Spec where Input == Double, Expected == DualExpectedIEEE754Result {
     public init(combining first: UnaryIEEE754Spec, second: UnaryIEEE754Spec) {
-        precondition(
-            first.classMatrixCases.count == second.classMatrixCases.count,
-            "Combining UnaryIEEE754Spec requires matching classMatrixCases counts"
-        )
-        self.classMatrixCases = zip(first.classMatrixCases, second.classMatrixCases).map { lhs, rhs in
-            precondition(lhs.0.bitPattern == rhs.0.bitPattern, "Combined unary specs must share probe order")
-            return (lhs.0, DualExpectedIEEE754Result(first: lhs.1, second: rhs.1))
+        self.init { x in
+            DualExpectedIEEE754Result(first: first.expectation(x), second: second.expectation(x))
         }
-    }
-}
-
-// MARK: - Mathematical Properties & Algebraic Identity Contracts
-
-public struct UnaryMathProperties: Sendable {
-    public enum Monotonicity: Sendable {
-        case nonDecreasing
-        case nonIncreasing
-    }
-
-    public enum Parity: Sendable {
-        case odd
-        case even
-    }
-
-    public enum BranchDomain: Sendable {
-        case unrestricted
-        case clamped(ClosedRange<Double>)
-        case openPoles(ClosedRange<Double>)
-    }
-
-    public struct Inverse: Sendable {
-        public let forward: SIMDUnaryOperation
-        public let branch: BranchDomain
-
-        public init(
-            forward: SIMDUnaryOperation,
-            branch: BranchDomain = .unrestricted
-        ) {
-            self.forward = forward
-            self.branch = branch
-        }
-    }
-
-    public let monotonicity: Monotonicity?
-    public let parity: Parity?
-    public let inverseOf: Inverse?
-    public let unitComplementOf: SIMDUnaryOperation?
-    public let satisfiesEulerReflection: Bool
-
-    public init(
-        monotonicity: Monotonicity? = nil,
-        parity: Parity? = nil,
-        inverseOf: Inverse? = nil,
-        unitComplementOf: SIMDUnaryOperation? = nil,
-        satisfiesEulerReflection: Bool = false
-    ) {
-        self.monotonicity = monotonicity
-        self.parity = parity
-        self.inverseOf = inverseOf
-        self.unitComplementOf = unitComplementOf
-        self.satisfiesEulerReflection = satisfiesEulerReflection
-    }
-}
-
-public struct BinaryMathProperties: Sendable {
-    public let isCommutative: Bool
-    public let inverseOf: SIMDBinaryOperation?
-    public let unitComplementOf: SIMDBinaryOperation?
-    public let identityChecks: @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)]
-
-    public init(
-        isCommutative: Bool = false,
-        inverseOf: SIMDBinaryOperation? = nil,
-        unitComplementOf: SIMDBinaryOperation? = nil,
-        identityChecks: @escaping @Sendable () -> [(BinaryInput, ExpectedIEEE754Result)] = { [] }
-    ) {
-        self.isCommutative = isCommutative
-        self.inverseOf = inverseOf
-        self.unitComplementOf = unitComplementOf
-        self.identityChecks = identityChecks
-    }
-}
-
-public struct TernaryMathProperties: Sendable {
-    public let satisfiesClampBoundsAndIdempotence: Bool
-    public let inverseOf: SIMDTernaryOperation?
-    public let satisfiesBetaReflection: Bool
-    public let satisfiesSymmetricMidpoint: Bool
-    public let identityChecks: @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)]
-
-    public init(
-        satisfiesClampBoundsAndIdempotence: Bool = false,
-        inverseOf: SIMDTernaryOperation? = nil,
-        satisfiesBetaReflection: Bool = false,
-        satisfiesSymmetricMidpoint: Bool = false,
-        identityChecks: @escaping @Sendable () -> [(TernaryInput, ExpectedIEEE754Result)] = { [] }
-    ) {
-        self.satisfiesClampBoundsAndIdempotence = satisfiesClampBoundsAndIdempotence
-        self.inverseOf = inverseOf
-        self.satisfiesBetaReflection = satisfiesBetaReflection
-        self.satisfiesSymmetricMidpoint = satisfiesSymmetricMidpoint
-        self.identityChecks = identityChecks
-    }
-}
-
-public struct DualUnaryMathProperties: Sendable {
-    public let firstComponent: SIMDUnaryOperation
-    public let secondComponent: SIMDUnaryOperation
-    public let satisfiesPythagoreanIdentity: Bool
-
-    public init(
-        firstComponent: SIMDUnaryOperation,
-        secondComponent: SIMDUnaryOperation,
-        satisfiesPythagoreanIdentity: Bool = false
-    ) {
-        self.firstComponent = firstComponent
-        self.secondComponent = secondComponent
-        self.satisfiesPythagoreanIdentity = satisfiesPythagoreanIdentity
     }
 }
 
 // MARK: - Unified Per-Operation Spec Containers
 
 /// Shared axis-generic contract unifying per-axis cutoff derivation and `pointsOfInterest`
-/// synthesis identically across unary, binary, ternary, and dual-unary operation specs.
+/// synthesis identically across all operation arities.
 private protocol SIMDOperationAxisSpec {
     associatedtype Input: Sendable
     var axisDomains: [SIMDScalarDomain] { get }
@@ -822,8 +620,6 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
-    public let domain: SIMDScalarDomain
-    public let codomain: SIMDCodomain
     /// Non-branching SIMD mask/clamp seams (`replacing(with:where:)`); disjoint from `regimeContract.regimeCutoffs()`.
     public let branchlessCutoffs: [SIMDThresholdProbe]
     public let nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance?
@@ -840,7 +636,7 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         derivedPointsOfInterest
     }
 
-    fileprivate var axisDomains: [SIMDScalarDomain] { [domain] }
+    fileprivate var axisDomains: [SIMDScalarDomain] { mathProperties.domain.axes }
     fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { [branchlessCutoffs] }
     fileprivate func makeInput(fromAxes values: [Double]) -> Double { values[0] }
     fileprivate func bitPatternKey(for input: Double) -> [UInt64] { [input.bitPattern] }
@@ -850,8 +646,6 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
-        domain: SIMDScalarDomain,
-        codomain: SIMDCodomain,
         branchlessCutoffs: [SIMDThresholdProbe] = [],
         nearZeroNegativeAbsTolerance: SIMDNearZeroNegativeAbsTolerance? = nil,
         regimeContract: SIMDRegimeContract<Double>,
@@ -862,8 +656,6 @@ public struct SIMDUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         self.hardwareComplexity = hardwareComplexity
         self.qualityBaseline = qualityBaseline
         self.performanceBaselineFamily = performanceBaselineFamily
-        self.domain = domain
-        self.codomain = codomain
         self.branchlessCutoffs = branchlessCutoffs
         self.nearZeroNegativeAbsTolerance = nearZeroNegativeAbsTolerance
         self.regimeContract = regimeContract
@@ -894,8 +686,6 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
-    public let domains: (SIMDScalarDomain, SIMDScalarDomain)
-    public let codomain: SIMDCodomain
     public let branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe])
     public let regimeContract: SIMDRegimeContract<(Double, Double)>
     public let ieee754Spec: BinaryIEEE754Spec
@@ -909,7 +699,7 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         derivedPointsOfInterest
     }
 
-    fileprivate var axisDomains: [SIMDScalarDomain] { [domains.0, domains.1] }
+    fileprivate var axisDomains: [SIMDScalarDomain] { mathProperties.domain.axes }
     fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { [branchlessCutoffs.0, branchlessCutoffs.1] }
     fileprivate func makeInput(fromAxes values: [Double]) -> (Double, Double) { (values[0], values[1]) }
     fileprivate func bitPatternKey(for input: (Double, Double)) -> [UInt64] {
@@ -921,8 +711,6 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
-        domains: (SIMDScalarDomain, SIMDScalarDomain),
-        codomain: SIMDCodomain,
         branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], []),
         regimeContract: SIMDRegimeContract<(Double, Double)>,
         ieee754Spec: BinaryIEEE754Spec,
@@ -932,8 +720,6 @@ public struct SIMDBinarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec {
         self.hardwareComplexity = hardwareComplexity
         self.qualityBaseline = qualityBaseline
         self.performanceBaselineFamily = performanceBaselineFamily
-        self.domains = domains
-        self.codomain = codomain
         self.branchlessCutoffs = branchlessCutoffs
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
@@ -951,8 +737,6 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
-    public let domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain)
-    public let codomain: SIMDCodomain
     public let branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe])
     public let regimeContract: SIMDRegimeContract<(Double, Double, Double)>
     public let ieee754Spec: TernaryIEEE754Spec
@@ -966,7 +750,7 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
         derivedPointsOfInterest
     }
 
-    fileprivate var axisDomains: [SIMDScalarDomain] { [domains.0, domains.1, domains.2] }
+    fileprivate var axisDomains: [SIMDScalarDomain] { mathProperties.domain.axes }
     fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] {
         [branchlessCutoffs.0, branchlessCutoffs.1, branchlessCutoffs.2]
     }
@@ -982,8 +766,6 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .hardwareIntrinsic,
-        domains: (SIMDScalarDomain, SIMDScalarDomain, SIMDScalarDomain),
-        codomain: SIMDCodomain,
         branchlessCutoffs: ([SIMDThresholdProbe], [SIMDThresholdProbe], [SIMDThresholdProbe]) = ([], [], []),
         regimeContract: SIMDRegimeContract<(Double, Double, Double)>,
         ieee754Spec: TernaryIEEE754Spec,
@@ -993,8 +775,6 @@ public struct SIMDTernarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpec 
         self.hardwareComplexity = hardwareComplexity
         self.qualityBaseline = qualityBaseline
         self.performanceBaselineFamily = performanceBaselineFamily
-        self.domains = domains
-        self.codomain = codomain
         self.branchlessCutoffs = branchlessCutoffs
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec
@@ -1012,8 +792,6 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
     public let hardwareComplexity: SIMDHardwareComplexity
     public let qualityBaseline: SIMDQualityBaseline
     public let performanceBaselineFamily: SIMDPerformanceBaselineFamily
-    public let domain: SIMDScalarDomain
-    public let codomain: (first: SIMDCodomain, second: SIMDCodomain)
     public let branchlessCutoffs: [SIMDThresholdProbe]
     public let regimeContract: SIMDRegimeContract<Double>
     public let ieee754Spec: DualUnaryIEEE754Spec
@@ -1027,7 +805,7 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
         derivedPointsOfInterest
     }
 
-    fileprivate var axisDomains: [SIMDScalarDomain] { [domain] }
+    fileprivate var axisDomains: [SIMDScalarDomain] { mathProperties.domain.axes }
     fileprivate var axisBranchlessCutoffs: [[SIMDThresholdProbe]] { [branchlessCutoffs] }
     fileprivate func makeInput(fromAxes values: [Double]) -> Double { values[0] }
     fileprivate func bitPatternKey(for input: Double) -> [UInt64] { [input.bitPattern] }
@@ -1037,8 +815,6 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
         hardwareComplexity: SIMDHardwareComplexity = .algorithmic,
         qualityBaseline: SIMDQualityBaseline = .mpfr,
         performanceBaselineFamily: SIMDPerformanceBaselineFamily = .vectorMath,
-        domain: SIMDScalarDomain,
-        codomain: (first: SIMDCodomain, second: SIMDCodomain),
         branchlessCutoffs: [SIMDThresholdProbe] = [],
         regimeContract: SIMDRegimeContract<Double>,
         ieee754Spec: DualUnaryIEEE754Spec,
@@ -1048,8 +824,6 @@ public struct SIMDDualUnarySpec: SIMDOperationSpecMetadata, SIMDOperationAxisSpe
         self.hardwareComplexity = hardwareComplexity
         self.qualityBaseline = qualityBaseline
         self.performanceBaselineFamily = performanceBaselineFamily
-        self.domain = domain
-        self.codomain = codomain
         self.branchlessCutoffs = branchlessCutoffs
         self.regimeContract = regimeContract
         self.ieee754Spec = ieee754Spec

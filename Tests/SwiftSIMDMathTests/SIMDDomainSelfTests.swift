@@ -410,4 +410,54 @@ struct SIMDScalarDomainCorpusSelfTests {
             }
         }
     }
+
+    @Test("SIMDDomainContract and DualCodomain enforce axes and component-wise containment")
+    func verifyCompositeDomainAndCodomainContracts() {
+        for scalar in SIMDScalarDomain.allCases {
+            #expect(scalar.axes == [scalar])
+        }
+
+        let bin = BinaryDomain(.probabilityOpen, .positive)
+        #expect(bin.axes == [.probabilityOpen, .positive])
+        #expect(bin.contains(BinaryInput(a: 0.5, b: 2.0)))
+        #expect(!bin.contains(BinaryInput(a: 0.0, b: 2.0)))
+        #expect(!bin.contains(BinaryInput(a: 0.5, b: -1.0)))
+
+        let trip = TernaryDomain(.probabilityClosed, .positive, .atLeastOne)
+        #expect(trip.axes == [.probabilityClosed, .positive, .atLeastOne])
+        #expect(trip.contains(TernaryInput(a: 0.0, b: 1.0, c: 1.0)))
+        #expect(!trip.contains(TernaryInput(a: 1.5, b: 1.0, c: 1.0)))
+        #expect(!trip.contains(TernaryInput(a: 0.5, b: 0.0, c: 1.0)))
+        #expect(!trip.contains(TernaryInput(a: 0.5, b: 1.0, c: 0.5)))
+
+        let dual = DualCodomain(first: .closed(-1.0...1.0), second: .nonNegative)
+        #expect(dual.contains(DualOutput(first: -1.0, second: 0.0)))
+        #expect(dual.contains(DualOutput(first: .nan, second: .nan)))
+        #expect(!dual.contains(DualOutput(first: 1.5, second: 0.0)))
+        #expect(!dual.contains(DualOutput(first: 0.0, second: -0.5)))
+
+        let baseCount = IEEE754Class.allCases.count
+        for scalar in SIMDScalarDomain.allCases {
+            let probes = scalar.ieee754ProbeInputs
+            #expect(Set(probes.map(\.bitPattern)).count == probes.count)
+            #expect(probes.count >= baseCount)
+            for rep in IEEE754Class.allCases.map(\.representative) {
+                #expect(probes.contains { $0.bitPattern == rep.bitPattern })
+            }
+            for extra in scalar.ieee754BoundaryAndPoleProbes {
+                #expect(probes.contains { $0.bitPattern == extra.bitPattern })
+            }
+        }
+        let binProbes = bin.ieee754ProbeInputs
+        #expect(binProbes.count == bin.a.ieee754ProbeInputs.count * bin.b.ieee754ProbeInputs.count)
+        #expect(
+            Set(binProbes.map { "\($0.a.bitPattern):\($0.b.bitPattern)" }).count == binProbes.count
+        )
+        let tripProbes = trip.ieee754ProbeInputs
+        #expect(tripProbes.count >= baseCount * baseCount * baseCount)
+        #expect(
+            Set(tripProbes.map { "\($0.a.bitPattern):\($0.b.bitPattern):\($0.c.bitPattern)" }).count
+                == tripProbes.count
+        )
+    }
 }

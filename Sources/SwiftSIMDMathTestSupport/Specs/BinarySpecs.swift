@@ -27,8 +27,6 @@ extension SIMDBinaryOperation {
 extension SIMDBinaryOperation {
     private static let powSpec = SIMDBinarySpec(
         maxULP: 2,
-        domains: (.powerOperand, .powerOperand),
-        codomain: .unbounded,
         regimeContract: .finiteRegimes(cold: [
             SIMDRegime(
                 "powColdBase(x <= 0 or subnormal)",
@@ -57,35 +55,28 @@ extension SIMDBinaryOperation {
                 }
             )
         ]),
-        ieee754Spec: BinaryIEEE754Spec(
-            domains: (.powerOperand, .powerOperand),
-            expectation: Self.powExpectation
-        ),
+        ieee754Spec: BinaryIEEE754Spec(Self.powExpectation),
         mathProperties: Self.powMathProperties
     )
 
     private static let atan2Spec = SIMDBinarySpec(
         maxULP: 2,
-        domains: (.allFinite, .allFinite),
-        codomain: .closed((-Double.pi)...Double.pi),
         branchlessCutoffs: (
             [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)],
             [.symmetric(InverseTrigConstants.atan2ScaleUpBound), .symmetric(InverseTrigConstants.atan2ScaleDownBound)]
         ),
         regimeContract: .nonFiniteOrOverflowOnly,
-        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.atan2Expectation),
+        ieee754Spec: BinaryIEEE754Spec(Self.atan2Expectation),
         mathProperties: Self.atan2MathProperties
     )
 
     private static let hypotSpec = SIMDBinarySpec(
         maxULP: 1,
-        domains: (.allFinite, .allFinite),
-        codomain: .nonNegative,
         regimeContract: .finiteRegimes(cold: [
             .maxAbsBelow(RootHypotConstants.hypotMinSafe, name: "hypotColdSmall(max < 2^-450)"),
             .maxAbsAtLeast(RootHypotConstants.hypotMaxSafe, name: "hypotColdLarge(max >= 2^500)")
         ]),
-        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), expectation: Self.hypotExpectation),
+        ieee754Spec: BinaryIEEE754Spec(Self.hypotExpectation),
         mathProperties: Self.hypotMathProperties
     )
 
@@ -94,11 +85,13 @@ extension SIMDBinaryOperation {
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
         performanceBaselineFamily: .hardwareIntrinsic,
-        domains: (.allFinite, .allFinite),
-        codomain: .unbounded,
         regimeContract: .branchless,
         ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMinimum),
-        mathProperties: BinaryMathProperties(isCommutative: true)
+        mathProperties: BinaryMathProperties(
+            domain: BinaryDomain(.allFinite, .allFinite),
+            codomain: .unbounded,
+            laws: [.commutativity()]
+        )
     )
 
     private static let maxSpec = SIMDBinarySpec(
@@ -106,11 +99,13 @@ extension SIMDBinaryOperation {
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
         performanceBaselineFamily: .hardwareIntrinsic,
-        domains: (.allFinite, .allFinite),
-        codomain: .unbounded,
         regimeContract: .branchless,
         ieee754Spec: Self.minMaxIEEE754Spec(oracle: SIMDExactReferenceOracles.ieeeMaximum),
-        mathProperties: BinaryMathProperties(isCommutative: true)
+        mathProperties: BinaryMathProperties(
+            domain: BinaryDomain(.allFinite, .allFinite),
+            codomain: .unbounded,
+            laws: [.commutativity()]
+        )
     )
 
     private static let stepSpec = SIMDBinarySpec(
@@ -118,10 +113,8 @@ extension SIMDBinaryOperation {
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
         performanceBaselineFamily: .hardwareIntrinsic,
-        domains: (.allFinite, .allFinite),
-        codomain: .discreteSet([0.0, 1.0]),
         regimeContract: .branchless,
-        ieee754Spec: BinaryIEEE754Spec(domains: (.allFinite, .allFinite), oracle: SIMDExactReferenceOracles.step),
+        ieee754Spec: BinaryIEEE754Spec(oracle: SIMDExactReferenceOracles.step),
         mathProperties: Self.stepMathProperties
     )
 
@@ -129,8 +122,6 @@ extension SIMDBinaryOperation {
         maxULP: 4,
         qualityBaseline: .boostMPFR,
         performanceBaselineFamily: .boostMath,
-        domains: (.positive, .positive),
-        codomain: .unbounded,
         regimeContract: .finiteRegimes(
             cold: [
                 SIMDRegime(
@@ -213,7 +204,7 @@ extension SIMDBinaryOperation {
                 )
             ]
         ),
-        ieee754Spec: BinaryIEEE754Spec(domains: (.positive, .positive)) { a, b in
+        ieee754Spec: BinaryIEEE754Spec { a, b in
             if a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 { return .nan }
             if a.isInfinite || b.isInfinite { return .negativeInfinity }
             return .anyFinite
@@ -231,8 +222,6 @@ extension SIMDBinaryOperation {
             maxULP: 128,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
-            domains: (.nonNegative, .positive),
-            codomain: .closed(0.0...1.0),
             regimeContract: .finiteRegimes(
                 cold: [
                     SIMDRegime(
@@ -267,14 +256,17 @@ extension SIMDBinaryOperation {
                     )
                 ]
             ),
-            ieee754Spec: BinaryIEEE754Spec(domains: (.nonNegative, .positive)) { x, a in
+            ieee754Spec: BinaryIEEE754Spec { x, a in
                 if x.isNaN || a.isNaN || a <= 0.0 || a.isInfinite { return .nan }
                 if x <= 0.0 { return isUpper ? .exact(1.0) : .positiveZero }
                 if x.isInfinite { return isUpper ? .positiveZero : .exact(1.0) }
                 return .anyFinite
             },
-            mathProperties: isUpper
-                ? BinaryMathProperties(unitComplementOf: .regularizedLowerGamma) : BinaryMathProperties()
+            mathProperties: BinaryMathProperties(
+                domain: BinaryDomain(.nonNegative, .positive),
+                codomain: .closed(0.0...1.0),
+                laws: isUpper ? [.unitComplement(of: .regularizedLowerGamma)] : []
+            )
         )
     }
 
@@ -318,7 +310,7 @@ extension SIMDBinaryOperation {
             cold: [smallShape],
             fast: [expRegime, generalRegime]
         )
-        let ieee754 = BinaryIEEE754Spec(domains: (.probabilityOpen, .positive)) { u, a in
+        let ieee754 = BinaryIEEE754Spec { u, a in
             if u.isNaN || a.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || a.isInfinite { return .nan }
             if u == 0.0 { return isUpper ? .positiveInfinity : .positiveZero }
             if u == 1.0 { return isUpper ? .positiveZero : .positiveInfinity }
@@ -328,11 +320,18 @@ extension SIMDBinaryOperation {
             maxULP: 128,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
-            domains: (.probabilityOpen, .positive),
-            codomain: .nonNegative,
             regimeContract: contract,
             ieee754Spec: ieee754,
-            mathProperties: BinaryMathProperties(inverseOf: isUpper ? .regularizedUpperGamma : .regularizedLowerGamma)
+            mathProperties: BinaryMathProperties(
+                domain: BinaryDomain(.probabilityOpen, .positive),
+                codomain: .nonNegative,
+                laws: [
+                    .inverse(
+                        of: isUpper ? .regularizedUpperGamma : .regularizedLowerGamma,
+                        branch: .lowerBounded(0.0)
+                    )
+                ]
+            )
         )
     }
 }
@@ -340,66 +339,101 @@ extension SIMDBinaryOperation {
 // MARK: - Binary Mathematical Property & Identity Checks
 
 extension SIMDBinaryOperation {
-    private static let powMathProperties = BinaryMathProperties {
-        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
-        for exp in stride(from: -1074, through: 1023, by: 7) {
-            let exact = scalbn(1.0, exp)
-            checks.append((BinaryInput(a: 2.0, b: Double(exp)), .exact(exact)))
-        }
-        checks.append((BinaryInput(a: 2.0, b: -1074.0), .exact(Double.leastNonzeroMagnitude)))
-        checks.append((BinaryInput(a: 2.0, b: 1023.0), .exact(scalbn(1.0, 1023))))
-        for x in [0.125, 0.7, 1.0, 1.5, 3.141592653589793, 42.5, 1e100] {
-            checks.append((BinaryInput(a: x, b: 1.0), .finite(x, maxULP: 1)))
-            checks.append((BinaryInput(a: x, b: 2.0), .finite(x * x, maxULP: 1)))
-            checks.append((BinaryInput(a: x, b: 0.5), .finite(x.squareRoot(), maxULP: 1)))
-        }
-        return checks
-    }
-
-    private static let atan2MathProperties = BinaryMathProperties {
-        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
-        for v in [Double.leastNonzeroMagnitude, 1.0e-100, 0.5, 1.0, 42.0, 1.0e100, Double.greatestFiniteMagnitude] {
-            checks.append((BinaryInput(a: v, b: v), .finite(Double.pi * 0.25, maxULP: 1)))
-            checks.append((BinaryInput(a: -v, b: v), .finite(-Double.pi * 0.25, maxULP: 1)))
-            checks.append((BinaryInput(a: v, b: -v), .finite(3.0 * Double.pi * 0.25, maxULP: 1)))
-            checks.append((BinaryInput(a: -v, b: -v), .finite(-3.0 * Double.pi * 0.25, maxULP: 1)))
-        }
-        return checks
-    }
-
-    private static let hypotMathProperties = BinaryMathProperties(isCommutative: true) {
-        var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
-        for scale in [0x1.0p-1000, 0x1.0p-500, 1.0, 0x1.0p500, 0x1.0p1000] {
-            checks.append((BinaryInput(a: 3.0 * scale, b: 4.0 * scale), .finite(5.0 * scale, maxULP: 1)))
-            checks.append((BinaryInput(a: 5.0 * scale, b: 12.0 * scale), .finite(13.0 * scale, maxULP: 1)))
-        }
-        return checks
-    }
-
-    private static let stepMathProperties = BinaryMathProperties {
-        [-100.0, -1.0, 0.0, 1.0, 1.0e100].flatMap { edge in
-            [
-                (BinaryInput(a: edge.nextDown, b: edge), .exact(0.0)),
-                (BinaryInput(a: edge, b: edge), .exact(1.0)),
-                (BinaryInput(a: edge.nextUp, b: edge), .exact(1.0))
-            ]
-        }
-    }
-
-    private static let lbetaMathProperties = BinaryMathProperties(isCommutative: true) {
-        [
-            (BinaryInput(a: 1.0, b: 1.0), .positiveZero),
-            (BinaryInput(a: 2.0, b: 3.0), .finite(Foundation.log(1.0 / 12.0), maxULP: 4)),
-            (BinaryInput(a: 0.5, b: 0.5), .finite(Foundation.log(.pi), maxULP: 4))
+    private static let powMathProperties = BinaryMathProperties(
+        domain: BinaryDomain(.powerOperand, .powerOperand),
+        codomain: .unbounded,
+        laws: [
+            .pointwiseIdentities {
+                var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+                for exp in stride(from: -1074, through: 1023, by: 7) {
+                    let exact = scalbn(1.0, exp)
+                    checks.append((BinaryInput(a: 2.0, b: Double(exp)), .exact(exact)))
+                }
+                checks.append((BinaryInput(a: 2.0, b: -1074.0), .exact(Double.leastNonzeroMagnitude)))
+                checks.append((BinaryInput(a: 2.0, b: 1023.0), .exact(scalbn(1.0, 1023))))
+                for x in [0.125, 0.7, 1.0, 1.5, 3.141592653589793, 42.5, 1e100] {
+                    checks.append((BinaryInput(a: x, b: 1.0), .finite(x, maxULP: 1)))
+                    checks.append((BinaryInput(a: x, b: 2.0), .finite(x * x, maxULP: 1)))
+                    checks.append((BinaryInput(a: x, b: 0.5), .finite(x.squareRoot(), maxULP: 1)))
+                }
+                return checks
+            }
         ]
-    }
+    )
+
+    private static let atan2MathProperties = BinaryMathProperties(
+        domain: BinaryDomain(.allFinite, .allFinite),
+        codomain: .closed((-Double.pi)...Double.pi),
+        laws: [
+            .pointwiseIdentities {
+                var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+                for v in [
+                    Double.leastNonzeroMagnitude, 1.0e-100, 0.5, 1.0, 42.0, 1.0e100,
+                    Double.greatestFiniteMagnitude
+                ] {
+                    checks.append((BinaryInput(a: v, b: v), .finite(Double.pi * 0.25, maxULP: 1)))
+                    checks.append((BinaryInput(a: -v, b: v), .finite(-Double.pi * 0.25, maxULP: 1)))
+                    checks.append((BinaryInput(a: v, b: -v), .finite(3.0 * Double.pi * 0.25, maxULP: 1)))
+                    checks.append((BinaryInput(a: -v, b: -v), .finite(-3.0 * Double.pi * 0.25, maxULP: 1)))
+                }
+                return checks
+            }
+        ]
+    )
+
+    private static let hypotMathProperties = BinaryMathProperties(
+        domain: BinaryDomain(.allFinite, .allFinite),
+        codomain: .nonNegative,
+        laws: [
+            .commutativity(),
+            .pointwiseIdentities {
+                var checks: [(BinaryInput, ExpectedIEEE754Result)] = []
+                for scale in [0x1.0p-1000, 0x1.0p-500, 1.0, 0x1.0p500, 0x1.0p1000] {
+                    checks.append((BinaryInput(a: 3.0 * scale, b: 4.0 * scale), .finite(5.0 * scale, maxULP: 1)))
+                    checks.append((BinaryInput(a: 5.0 * scale, b: 12.0 * scale), .finite(13.0 * scale, maxULP: 1)))
+                }
+                return checks
+            }
+        ]
+    )
+
+    private static let stepMathProperties = BinaryMathProperties(
+        domain: BinaryDomain(.allFinite, .allFinite),
+        codomain: .discreteSet([0.0, 1.0]),
+        laws: [
+            .pointwiseIdentities {
+                [-100.0, -1.0, 0.0, 1.0, 1.0e100].flatMap { edge in
+                    [
+                        (BinaryInput(a: edge.nextDown, b: edge), .exact(0.0)),
+                        (BinaryInput(a: edge, b: edge), .exact(1.0)),
+                        (BinaryInput(a: edge.nextUp, b: edge), .exact(1.0))
+                    ]
+                }
+            }
+        ]
+    )
+
+    private static let lbetaMathProperties = BinaryMathProperties(
+        domain: BinaryDomain(.positive, .positive),
+        codomain: .unbounded,
+        laws: [
+            .commutativity(),
+            .pointwiseIdentities {
+                [
+                    (BinaryInput(a: 1.0, b: 1.0), .positiveZero),
+                    (BinaryInput(a: 2.0, b: 3.0), .finite(Foundation.log(1.0 / 12.0), maxULP: 4)),
+                    (BinaryInput(a: 0.5, b: 0.5), .finite(Foundation.log(.pi), maxULP: 4))
+                ]
+            }
+        ]
+    )
 }
 
 // MARK: - Binary IEEE-754 Special-Value Expectations
 
 extension SIMDBinaryOperation {
-    private static func minMaxIEEE754Spec(oracle: (Double, Double) -> Double) -> BinaryIEEE754Spec {
-        BinaryIEEE754Spec(domains: (.allFinite, .allFinite)) { a, b in
+    private static func minMaxIEEE754Spec(oracle: @escaping @Sendable (Double, Double) -> Double) -> BinaryIEEE754Spec {
+        BinaryIEEE754Spec { a, b in
             let ref = oracle(a, b)
             #if !arch(arm64)
                 // LLVM's x86_64 lowering of `llvm.minimum`/`llvm.maximum` can pass through unquieted `sNaN`.

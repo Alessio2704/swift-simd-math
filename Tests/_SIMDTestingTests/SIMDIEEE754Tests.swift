@@ -198,4 +198,31 @@ extension SIMDIEEE754Tests {
         #expect(!expected.matches(DualOutput(first: (1.0).nextUp, second: -0.0)))
         #expect(!expected.matches(DualOutput(first: 1.0, second: 0.0)))
     }
+
+    @Test("stepULP moves finite values accurately, crosses zero/subnormals, saturates, and preserves non-finites")
+    func verifyStepULP() {
+        #expect(SIMDIEEE754.stepULP(1.0, by: 0).bitPattern == (1.0).bitPattern)
+        #expect(SIMDIEEE754.stepULP(-0.0, by: 0).bitPattern == (-0.0).bitPattern)
+
+        for center in [1.0, -1.0, Double.leastNormalMagnitude] {
+            let up = SIMDIEEE754.stepULP(center, by: 5)
+            let down = SIMDIEEE754.stepULP(center, by: -5)
+            #expect(SIMDIEEE754.ulpDistance(center, up) == 5 && up > center)
+            #expect(SIMDIEEE754.ulpDistance(center, down) == 5 && down < center)
+        }
+
+        let crossUp = SIMDIEEE754.stepULP(-Double.leastNonzeroMagnitude, by: 2)
+        #expect(crossUp == Double.leastNonzeroMagnitude)
+        let crossDown = SIMDIEEE754.stepULP(Double.leastNonzeroMagnitude, by: -2)
+        #expect(crossDown == -Double.leastNonzeroMagnitude)
+
+        #expect(SIMDIEEE754.stepULP(Double.greatestFiniteMagnitude, by: 3) == .infinity)
+        #expect(SIMDIEEE754.stepULP(-Double.greatestFiniteMagnitude, by: -3) == -.infinity)
+        #expect(SIMDIEEE754.stepULP(-Double.greatestFiniteMagnitude, by: Int.min) == -.infinity)
+
+        for nonFinite in [Double.infinity, -.infinity, .nan, SIMDIEEE754.canonicalSignalingNaN] {
+            #expect(SIMDIEEE754.stepULP(nonFinite, by: 4).bitPattern == nonFinite.bitPattern)
+            #expect(SIMDIEEE754.stepULP(nonFinite, by: -4).bitPattern == nonFinite.bitPattern)
+        }
+    }
 }

@@ -208,6 +208,25 @@ public struct DualExpectedIEEE754Result: IEEE754Expectation {
 // MARK: - IEEE-754 Binary64 ULP Neighborhood Probes
 
 extension SIMDIEEE754 {
+    /// Steps a finite `Double` by `steps` IEEE-754 binary64 ULPs (positive toward `+∞`, negative toward `-∞`).
+    /// Non-finite inputs are returned unchanged; stepping past `±greatestFiniteMagnitude` saturates at `±∞`.
+    public static func stepULP(_ x: Double, by steps: Int) -> Double {
+        guard x.isFinite else { return x }
+        var value = x
+        if steps > 0 {
+            for _ in 0..<steps {
+                if !value.isFinite { return value }
+                value = value.nextUp
+            }
+        } else if steps < 0 {
+            for _ in 0..<steps.magnitude {
+                if !value.isFinite { return value }
+                value = value.nextDown
+            }
+        }
+        return value
+    }
+
     /// Returns consecutive finite `Double` values within `±radius` ULPs of `center`.
     public static func denseULPWindow(around center: Double, radius: Int) -> [Double] {
         guard center.isFinite else { return [center] }

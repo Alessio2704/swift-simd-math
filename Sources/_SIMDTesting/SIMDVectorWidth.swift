@@ -45,3 +45,37 @@ public enum SIMDEvaluationWidth: CaseIterable, Hashable, Sendable {
         }
     }
 }
+
+// MARK: - Wrap-Padded Lane Batching Helpers
+
+extension SIMDEvaluationWidth {
+    /// Iterates `inputs` in fixed-width batches of `laneCount`, wrapping tail lanes modulo `inputs.count`.
+    /// Returns immediately without invoking `body` when `inputs` is empty.
+    public func forEachWrappedBatch<T>(
+        of inputs: [T],
+        body: (_ batch: [T], _ indices: [Int]) -> Void
+    ) {
+        let count = inputs.count
+        guard count > 0 else { return }
+        let lanes = laneCount
+        for base in stride(from: 0, to: count, by: lanes) {
+            let indices = (0..<lanes).map { lane in (base + lane) % count }
+            let batch = indices.map { idx in inputs[idx] }
+            body(batch, indices)
+        }
+    }
+
+    /// Runs `forEachWrappedBatch(of:body:)` across every `SIMDEvaluationWidth.allCases`.
+    /// Returns immediately without invoking `body` when `inputs` is empty.
+    public static func forEachWrappedBatchAllWidths<T>(
+        of inputs: [T],
+        body: (_ width: Self, _ batch: [T], _ indices: [Int]) -> Void
+    ) {
+        guard !inputs.isEmpty else { return }
+        for width in Self.allCases {
+            width.forEachWrappedBatch(of: inputs) { batch, indices in
+                body(width, batch, indices)
+            }
+        }
+    }
+}

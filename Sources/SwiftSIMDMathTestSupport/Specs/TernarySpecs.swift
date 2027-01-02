@@ -22,10 +22,8 @@ extension SIMDTernaryOperation {
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
-        domains: (.allFinite, .allFinite, .allFinite),
-        codomain: .unbounded,
         regimeContract: .branchless,
-        ieee754Spec: TernaryIEEE754Spec(domains: (.allFinite, .allFinite, .allFinite)) { x, lo, hi in
+        ieee754Spec: TernaryIEEE754Spec { x, lo, hi in
             let ref = SIMDExactReferenceOracles.clamp(x, min: lo, max: hi)
             #if !arch(arm64)
                 // LLVM's x86_64 lowering of `llvm.minimum`/`llvm.maximum` can pass through unquieted `sNaN`.
@@ -35,51 +33,57 @@ extension SIMDTernaryOperation {
             #endif
             return ExpectedIEEE754Result.fromOracle(ref, maxULP: 0)
         },
-        mathProperties: TernaryMathProperties(satisfiesClampBoundsAndIdempotence: true)
+        mathProperties: TernaryMathProperties(
+            domain: TernaryDomain(.allFinite, .allFinite, .allFinite),
+            codomain: .unbounded,
+            laws: [.clampBoundsAndIdempotence()]
+        )
     )
 
     private static let mixSpec = SIMDTernarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
-        domains: (.allFinite, .allFinite, .probabilityClosed),
-        codomain: .unbounded,
         regimeContract: .branchless,
-        ieee754Spec: TernaryIEEE754Spec(
-            domains: (.allFinite, .allFinite, .probabilityClosed),
-            oracle: SIMDExactReferenceOracles.mix
-        ),
-        mathProperties: TernaryMathProperties {
-            [
-                (TernaryInput(a: -10.0, b: 20.0, c: 0.0), .exact(-10.0)),
-                (TernaryInput(a: -10.0, b: 20.0, c: 1.0), .exact(20.0)),
-                (TernaryInput(a: 1.0, b: 5.0, c: 0.5), .exact(3.0)),
-                (TernaryInput(a: 7.5, b: 7.5, c: 0.375), .exact(7.5))
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.mix),
+        mathProperties: TernaryMathProperties(
+            domain: TernaryDomain(.allFinite, .allFinite, .probabilityClosed),
+            codomain: .unbounded,
+            laws: [
+                .pointwiseIdentities {
+                    [
+                        (TernaryInput(a: -10.0, b: 20.0, c: 0.0), .exact(-10.0)),
+                        (TernaryInput(a: -10.0, b: 20.0, c: 1.0), .exact(20.0)),
+                        (TernaryInput(a: 1.0, b: 5.0, c: 0.5), .exact(3.0)),
+                        (TernaryInput(a: 7.5, b: 7.5, c: 0.375), .exact(7.5))
+                    ]
+                }
             ]
-        }
+        )
     )
 
     private static let smoothstepSpec = SIMDTernarySpec(
         maxULP: 0,
         hardwareComplexity: .hardwareTrivial,
         qualityBaseline: .exactIEEE754,
-        domains: (.allFinite, .allFinite, .allFinite),
-        codomain: .closed(0.0...1.0),
         regimeContract: .branchless,
-        ieee754Spec: TernaryIEEE754Spec(
-            domains: (.allFinite, .allFinite, .allFinite),
-            oracle: SIMDExactReferenceOracles.smoothstep
-        ),
-        mathProperties: TernaryMathProperties {
-            [
-                (TernaryInput(a: -1.0, b: 0.0, c: 1.0), .exact(0.0)),
-                (TernaryInput(a: 0.0, b: 0.0, c: 1.0), .exact(0.0)),
-                (TernaryInput(a: 0.5, b: 0.0, c: 1.0), .exact(0.5)),
-                (TernaryInput(a: 1.0, b: 0.0, c: 1.0), .exact(1.0)),
-                (TernaryInput(a: 2.0, b: 0.0, c: 1.0), .exact(1.0)),
-                (TernaryInput(a: 5.0, b: 2.0, c: 8.0), .exact(0.5))
+        ieee754Spec: TernaryIEEE754Spec(oracle: SIMDExactReferenceOracles.smoothstep),
+        mathProperties: TernaryMathProperties(
+            domain: TernaryDomain(.allFinite, .allFinite, .allFinite),
+            codomain: .closed(0.0...1.0),
+            laws: [
+                .pointwiseIdentities {
+                    [
+                        (TernaryInput(a: -1.0, b: 0.0, c: 1.0), .exact(0.0)),
+                        (TernaryInput(a: 0.0, b: 0.0, c: 1.0), .exact(0.0)),
+                        (TernaryInput(a: 0.5, b: 0.0, c: 1.0), .exact(0.5)),
+                        (TernaryInput(a: 1.0, b: 0.0, c: 1.0), .exact(1.0)),
+                        (TernaryInput(a: 2.0, b: 0.0, c: 1.0), .exact(1.0)),
+                        (TernaryInput(a: 5.0, b: 2.0, c: 8.0), .exact(0.5))
+                    ]
+                }
             ]
-        }
+        )
     )
 
     private static let betaCDFSpec: SIMDTernarySpec = Self.makeBetaCDFSpec()
@@ -165,12 +169,8 @@ extension SIMDTernaryOperation {
             maxULP: 192,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
-            domains: (.probabilityClosed, .positive, .positive),
-            codomain: .closed(0.0...1.0),
             regimeContract: .finiteRegimes(cold: [asymptoticLarge, largeAB], fast: [general]),
-            ieee754Spec: TernaryIEEE754Spec(
-                domains: (.probabilityClosed, .positive, .positive)
-            ) { x, a, b in
+            ieee754Spec: TernaryIEEE754Spec { x, a, b in
                 if x.isNaN || a.isNaN || b.isNaN || a <= 0.0 || b <= 0.0 || a.isInfinite || b.isInfinite {
                     return .nan
                 }
@@ -178,11 +178,18 @@ extension SIMDTernaryOperation {
                 if x >= 1.0 { return .exact(1.0) }
                 return .anyFinite
             },
-            mathProperties: TernaryMathProperties(satisfiesBetaReflection: true) {
-                [
-                    (TernaryInput(a: 0.4, b: 1.0, c: 1.0), .finite(0.4, maxULP: 4))
+            mathProperties: TernaryMathProperties(
+                domain: TernaryDomain(.probabilityClosed, .positive, .positive),
+                codomain: .closed(0.0...1.0),
+                laws: [
+                    .pointwiseIdentities {
+                        [
+                            (TernaryInput(a: 0.4, b: 1.0, c: 1.0), .finite(0.4, maxULP: 4))
+                        ]
+                    },
+                    .betaReflection()
                 ]
-            }
+            )
         )
     }
 
@@ -269,7 +276,7 @@ extension SIMDTernaryOperation {
             cold: [tinyShape, largeAB],
             fast: [a1, b1, general]
         )
-        let ieee754 = TernaryIEEE754Spec(domains: (.probabilityOpen, .positive, .positive)) { u, a, b in
+        let ieee754 = TernaryIEEE754Spec { u, a, b in
             if u.isNaN || a.isNaN || b.isNaN || u < 0.0 || u > 1.0 || a <= 0.0 || b <= 0.0 || a.isInfinite
                 || b.isInfinite
             {
@@ -283,8 +290,6 @@ extension SIMDTernaryOperation {
             maxULP: 128,
             qualityBaseline: .boostMPFR,
             performanceBaselineFamily: .boostMath,
-            domains: (.probabilityOpen, .positive, .positive),
-            codomain: .closed(0.0...1.0),
             regimeContract: contract,
             ieee754Spec: ieee754,
             mathProperties: Self.betaInvMathProperties
@@ -292,12 +297,17 @@ extension SIMDTernaryOperation {
     }
 
     private static let betaInvMathProperties = TernaryMathProperties(
-        inverseOf: .regularizedIncompleteBeta,
-        satisfiesBetaReflection: true,
-        satisfiesSymmetricMidpoint: true
-    ) {
-        [
-            (TernaryInput(a: 0.5, b: 1.0, c: 1.0), .finite(0.5, maxULP: 4))
+        domain: TernaryDomain(.probabilityOpen, .positive, .positive),
+        codomain: .closed(0.0...1.0),
+        laws: [
+            .inverse(of: .regularizedIncompleteBeta, branch: .clamped(0.0...1.0)),
+            .pointwiseIdentities {
+                [
+                    (TernaryInput(a: 0.5, b: 1.0, c: 1.0), .finite(0.5, maxULP: 4))
+                ]
+            },
+            .betaReflection(),
+            .betaSymmetricMidpoint()
         ]
-    }
+    )
 }

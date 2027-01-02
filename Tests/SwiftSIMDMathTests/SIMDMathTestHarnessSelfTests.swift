@@ -454,7 +454,7 @@ struct SIMDRegimeContractSelfTests {
                 Self.verifyRegimeSampling(
                     opName: op.rawValue,
                     regime: regime,
-                    inDomain: { op.spec.domain.contains($0) },
+                    inDomain: { op.spec.mathProperties.domain.contains($0) },
                     bitKey: { $0.bitPattern },
                     rng: &rng
                 )
@@ -465,33 +465,31 @@ struct SIMDRegimeContractSelfTests {
                 Self.verifyRegimeSampling(
                     opName: op.rawValue,
                     regime: regime,
-                    inDomain: { op.spec.domain.contains($0) },
+                    inDomain: { op.spec.mathProperties.domain.contains($0) },
                     bitKey: { $0.bitPattern },
                     rng: &rng
                 )
             }
         }
         for op in SIMDBinaryOperation.allCases {
+            let domain = op.spec.mathProperties.domain
             for regime in op.spec.regimeContract.allFiniteRegimes {
                 Self.verifyRegimeSampling(
                     opName: op.rawValue,
                     regime: regime,
-                    inDomain: { op.spec.domains.0.contains($0.0) && op.spec.domains.1.contains($0.1) },
+                    inDomain: { domain.contains(BinaryInput(a: $0.0, b: $0.1)) },
                     bitKey: { [$0.0.bitPattern, $0.1.bitPattern] },
                     rng: &rng
                 )
             }
         }
         for op in SIMDTernaryOperation.allCases {
+            let domain = op.spec.mathProperties.domain
             for regime in op.spec.regimeContract.allFiniteRegimes {
                 Self.verifyRegimeSampling(
                     opName: op.rawValue,
                     regime: regime,
-                    inDomain: { trip in
-                        op.spec.domains.0.contains(trip.0)
-                            && op.spec.domains.1.contains(trip.1)
-                            && op.spec.domains.2.contains(trip.2)
-                    },
+                    inDomain: { trip in domain.contains(TernaryInput(a: trip.0, b: trip.1, c: trip.2)) },
                     bitKey: { [$0.0.bitPattern, $0.1.bitPattern, $0.2.bitPattern] },
                     rng: &rng
                 )

@@ -16,17 +16,21 @@ extension SIMDDualUnaryOperation {
         let sinSpec = SIMDUnaryOperation.sin.spec
         return SIMDDualUnarySpec(
             maxULP: sinSpec.maxULP,
-            domain: sinSpec.domain,
-            codomain: (first: sinSpec.codomain, second: SIMDUnaryOperation.cos.spec.codomain),
             regimeContract: sinSpec.regimeContract,
             ieee754Spec: DualUnaryIEEE754Spec(
                 combining: sinSpec.ieee754Spec,
                 second: SIMDUnaryOperation.cos.spec.ieee754Spec
             ),
             mathProperties: DualUnaryMathProperties(
-                firstComponent: .sin,
-                secondComponent: .cos,
-                satisfiesPythagoreanIdentity: true
+                domain: sinSpec.mathProperties.domain,
+                codomain: DualCodomain(
+                    first: sinSpec.mathProperties.codomain,
+                    second: SIMDUnaryOperation.cos.spec.mathProperties.codomain
+                ),
+                laws: [
+                    .dualComponentConsistency(first: .sin, second: .cos),
+                    .pythagoreanIdentity()
+                ]
             )
         )
     }()
@@ -35,8 +39,6 @@ extension SIMDDualUnaryOperation {
         let sinpiSpec = SIMDUnaryOperation.sinpi.spec
         return SIMDDualUnarySpec(
             maxULP: sinpiSpec.maxULP,
-            domain: sinpiSpec.domain,
-            codomain: (first: sinpiSpec.codomain, second: SIMDUnaryOperation.cospi.spec.codomain),
             branchlessCutoffs: sinpiSpec.branchlessCutoffs,
             regimeContract: sinpiSpec.regimeContract,
             ieee754Spec: DualUnaryIEEE754Spec(
@@ -44,9 +46,15 @@ extension SIMDDualUnaryOperation {
                 second: SIMDUnaryOperation.cospi.spec.ieee754Spec
             ),
             mathProperties: DualUnaryMathProperties(
-                firstComponent: .sinpi,
-                secondComponent: .cospi,
-                satisfiesPythagoreanIdentity: true
+                domain: sinpiSpec.mathProperties.domain,
+                codomain: DualCodomain(
+                    first: sinpiSpec.mathProperties.codomain,
+                    second: SIMDUnaryOperation.cospi.spec.mathProperties.codomain
+                ),
+                laws: [
+                    .dualComponentConsistency(first: .sinpi, second: .cospi),
+                    .pythagoreanIdentity()
+                ]
             )
         )
     }()

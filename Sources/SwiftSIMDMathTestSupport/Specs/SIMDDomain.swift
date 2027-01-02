@@ -1,5 +1,141 @@
 public import _SIMDTesting
 
+// MARK: - Domain Contracts & Arity-Typed Value Types
+
+/// Unified contract for scalar, binary, and ternary parameter domains.
+public protocol SIMDDomainContract: Sendable {
+    associatedtype Input: Sendable
+    func contains(_ input: Input) -> Bool
+    /// Deduplicated IEEE-754 class representatives combined with domain boundary/pole probes.
+    var ieee754ProbeInputs: [Input] { get }
+}
+
+/// Pair of scalar parameter domains matching `BinaryInput`.
+public struct BinaryDomain: SIMDDomainContract, Equatable {
+    public let a: SIMDScalarDomain
+    public let b: SIMDScalarDomain
+
+    public init(_ a: SIMDScalarDomain, _ b: SIMDScalarDomain) {
+        self.a = a
+        self.b = b
+    }
+
+    public var axes: [SIMDScalarDomain] { [a, b] }
+
+    public func contains(_ input: BinaryInput) -> Bool {
+        a.contains(input.a) && b.contains(input.b)
+    }
+
+    public var ieee754ProbeInputs: [BinaryInput] {
+        let aValues = a.ieee754ProbeInputs
+        let bValues = b.ieee754ProbeInputs
+        var out: [BinaryInput] = []
+        out.reserveCapacity(aValues.count * bValues.count)
+        for x in aValues {
+            for y in bValues {
+                out.append(BinaryInput(a: x, b: y))
+            }
+        }
+        return out
+    }
+}
+
+/// Triple of scalar parameter domains matching `TernaryInput`.
+public struct TernaryDomain: SIMDDomainContract, Equatable {
+    public let a: SIMDScalarDomain
+    public let b: SIMDScalarDomain
+    public let c: SIMDScalarDomain
+
+    public init(_ a: SIMDScalarDomain, _ b: SIMDScalarDomain, _ c: SIMDScalarDomain) {
+        self.a = a
+        self.b = b
+        self.c = c
+    }
+
+    public var axes: [SIMDScalarDomain] { [a, b, c] }
+
+    public func contains(_ input: TernaryInput) -> Bool {
+        a.contains(input.a) && b.contains(input.b) && c.contains(input.c)
+    }
+
+    public var ieee754ProbeInputs: [TernaryInput] {
+        let base = IEEE754Class.allCases.map(\.representative)
+        var seen = Set<String>()
+        var out: [TernaryInput] = []
+        func append(_ x: Double, _ lo: Double, _ hi: Double) {
+            if seen.insert("\(x.bitPattern):\(lo.bitPattern):\(hi.bitPattern)").inserted {
+                out.append(TernaryInput(a: x, b: lo, c: hi))
+            }
+        }
+        for x in base {
+            for lo in base {
+                for hi in base { append(x, lo, hi) }
+            }
+        }
+        for x in a.ieee754BoundaryAndPoleProbes {
+            for lo in base {
+                for hi in base { append(x, lo, hi) }
+            }
+        }
+        for lo in b.ieee754BoundaryAndPoleProbes {
+            for x in base {
+                for hi in base { append(x, lo, hi) }
+            }
+        }
+        for hi in c.ieee754BoundaryAndPoleProbes {
+            for x in base {
+                for lo in base { append(x, lo, hi) }
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - Codomain Contracts & Arity-Typed Value Types
+
+/// Unified contract for scalar and dual-output mathematical codomains.
+public protocol SIMDCodomainContract: Sendable {
+    associatedtype Output: Sendable
+    func contains(_ output: Output) -> Bool
+}
+
+/// Paired codomain contract matching `DualOutput`.
+public struct DualCodomain: SIMDCodomainContract {
+    public let first: SIMDCodomain
+    public let second: SIMDCodomain
+
+    public init(first: SIMDCodomain, second: SIMDCodomain) {
+        self.first = first
+        self.second = second
+    }
+
+    public func contains(_ output: DualOutput) -> Bool {
+        first.contains(output.first) && second.contains(output.second)
+    }
+}
+
+/// Mathematical codomain contract of an operation (accepts `NaN` for out-of-domain inputs).
+public enum SIMDCodomain: SIMDCodomainContract {
+    case unbounded
+    case nonNegative
+    case atLeast(Double)
+    case closed(ClosedRange<Double>)
+    case halfOpenUpper(low: Double, high: Double)
+    case discreteSet([Double])
+
+    public func contains(_ y: Double) -> Bool {
+        if y.isNaN { return true }
+        return switch self {
+        case .unbounded: true
+        case .nonNegative: y >= 0.0
+        case .atLeast(let low): y >= low
+        case .closed(let range): y >= range.lowerBound && y <= range.upperBound
+        case let .halfOpenUpper(low, high): y >= low && y < high
+        case .discreteSet(let values): values.contains(y)
+        }
+    }
+}
+
 // MARK: - Typed Scalar Parameter Domains
 
 /// Mathematical domain of a scalar `Double` parameter across all operation arities.
@@ -7,7 +143,20 @@ public import _SIMDTesting
 /// Drives automatic IEEE-754 boundary/pole probes (`ieee754BoundaryAndPoleProbes`),
 /// strictly in-domain points of interest (`inDomainPointsOfInterest`), multi-decade audit sampling,
 /// and `SIMDBench` coherent/divergent tables.
-public enum SIMDScalarDomain: String, Sendable, CaseIterable {
+public enum SIMDScalarDomain: String, Sendable, CaseIterable, SIMDDomainContract {
+    public var axes: [Self] { [self] }
+
+    public var ieee754ProbeInputs: [Double] {
+        var seen = Set<UInt64>()
+        var out: [Double] = []
+        let combined = IEEE754Class.allCases.map(\.representative) + ieee754BoundaryAndPoleProbes
+        out.reserveCapacity(combined.count)
+        for value in combined where seen.insert(value.bitPattern).inserted {
+            out.append(value)
+        }
+        return out
+    }
+
     /// All finite `Double` values `(-∞, +∞)`.
     case allFinite
     /// All finite `Double` values, plus extra IEEE-754 probes at integer/half-integer parity and extreme
