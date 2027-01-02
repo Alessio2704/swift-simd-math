@@ -3,7 +3,6 @@ public import _SIMDTesting
 // MARK: - Shared Mathematical Property Constants
 
 enum SIMDMathPropertyConfig {
-    static let stridedSampleCap = 256
     static let inverseBracketFloor: UInt64 = 4
     static let roundTripPad = 4
     static let complementPad: UInt64 = 4
@@ -104,12 +103,6 @@ public struct SIMDMathLawContext<Input: Sendable, Output: Sendable>: Sendable {
         if !(loBound <= u && u <= hiBound) {
             reportFailure("\(label): \(u) outside [\(loBound), \(hiBound)]")
         }
-    }
-
-    static func strideSelect<T>(_ items: [T], maxCount: Int) -> [T] {
-        guard items.count > maxCount, maxCount > 0 else { return items }
-        let strideStep = Swift.max(1, items.count / maxCount)
-        return stride(from: 0, to: items.count, by: strideStep).prefix(maxCount).map { items[$0] }
     }
 }
 
@@ -282,10 +275,7 @@ extension SIMDMathLaw where Output == Double {
             case .openPoles: .inverseOpenPoles
             }
         return Self(kind: kind, detail: forwardName) { context, reportFailure in
-            let valid = SIMDMathLawContext<Input, Double>.strideSelect(
-                context.samples.filter { containsInput(context.domains, $0) },
-                maxCount: SIMDMathPropertyConfig.stridedSampleCap
-            )
+            let valid = context.samples.filter { containsInput(context.domains, $0) }
             guard !valid.isEmpty else { return }
             let bracketSteps = Int(Swift.max(context.maxULP, SIMDMathPropertyConfig.inverseBracketFloor))
             context.forEachBatchAllWidths(inputs: valid) { width, batch, invOutputs in
@@ -330,10 +320,7 @@ extension SIMDMathLaw where Output == Double {
         evaluatePartner: @escaping @Sendable (SIMDEvaluationWidth, [Input]) -> [Double]
     ) -> Self {
         Self(kind: .unitComplement, detail: partnerName) { context, reportFailure in
-            let valid = SIMDMathLawContext<Input, Double>.strideSelect(
-                context.samples.filter { filter(context.domains, $0) },
-                maxCount: SIMDMathPropertyConfig.stridedSampleCap
-            )
+            let valid = context.samples.filter { filter(context.domains, $0) }
             guard !valid.isEmpty else { return }
             let tol = (context.maxULP + partnerMaxULP) * toleranceScale + SIMDMathPropertyConfig.complementPad
             context.forEachBatchAllWidths(inputs: valid) { width, batch, outputs in
@@ -596,20 +583,17 @@ extension SIMDMathLaw where Input == TernaryInput, Output == Double {
     /// Beta symmetry/reflection identity: `I_x(a, b) + I_{1 - x}(b, a) == 1`.
     public static func betaReflection() -> Self {
         Self(kind: .betaReflection) { context, reportFailure in
-            let valid = SIMDMathLawContext<TernaryInput, Double>.strideSelect(
-                context.samples.compactMap { trip -> (TernaryInput, TernaryInput)? in
-                    guard trip.a > 0.0, trip.a < 1.0, trip.b > 0.0, trip.c > 0.0, trip.b.isFinite, trip.c.isFinite
-                    else { return nil }
-                    let y = 1.0 - trip.a
-                    let xExact = 1.0 - y
-                    guard y > 0.0, y < 1.0, xExact > 0.0, xExact < 1.0 else { return nil }
-                    return (
-                        TernaryInput(a: xExact, b: trip.b, c: trip.c),
-                        TernaryInput(a: y, b: trip.c, c: trip.b)
-                    )
-                },
-                maxCount: SIMDMathPropertyConfig.stridedSampleCap
-            )
+            let valid = context.samples.compactMap { trip -> (TernaryInput, TernaryInput)? in
+                guard trip.a > 0.0, trip.a < 1.0, trip.b > 0.0, trip.c > 0.0, trip.b.isFinite, trip.c.isFinite
+                else { return nil }
+                let y = 1.0 - trip.a
+                let xExact = 1.0 - y
+                guard y > 0.0, y < 1.0, xExact > 0.0, xExact < 1.0 else { return nil }
+                return (
+                    TernaryInput(a: xExact, b: trip.b, c: trip.c),
+                    TernaryInput(a: y, b: trip.c, c: trip.b)
+                )
+            }
             guard !valid.isEmpty else { return }
             let tol = context.maxULP * 4 + SIMDMathPropertyConfig.betaReflectionTolerancePad
             SIMDEvaluationWidth.forEachWrappedBatchAllWidths(of: valid) { width, batch, _ in
@@ -632,15 +616,9 @@ extension SIMDMathLaw where Input == TernaryInput, Output == Double {
     /// Beta inverse symmetric midpoint identity: `I_{0.5}^{-1}(a, a) == 0.5`.
     public static func betaSymmetricMidpoint() -> Self {
         Self(kind: .betaSymmetricMidpoint) { context, reportFailure in
-            guard context.domains.count >= 2 else { return }
-            let shapeInputs = context.domains[1].sampleStratifiedCorpus(
-                count: SIMDMathPropertyConfig.stridedSampleCap,
-                seed: 0xC300_5555,
-                focusRange: nil,
-                pointsOfInterest: context.pointsOfInterest.map(\.b)
-            ).filter { $0 > 0.0 && $0.isFinite }.map { shape in
-                TernaryInput(a: 0.5, b: shape, c: shape)
-            }
+            let shapeInputs = context.samples
+                .filter { $0.b > 0.0 && $0.b.isFinite }
+                .map { TernaryInput(a: 0.5, b: $0.b, c: $0.b) }
             guard !shapeInputs.isEmpty else { return }
             context.forEachBatchAllWidths(inputs: shapeInputs) { width, batch, out in
                 for lane in 0..<width.laneCount where out[lane] != 0.5 {
