@@ -23,7 +23,7 @@ public struct SIMDMathLawContext<Input: Sendable, Output: Sendable>: Sendable {
     public let samples: [Input]
     public let pointsOfInterest: [Input]
     public let evaluateLanes: @Sendable (SIMDEvaluationWidth, [Input]) -> [Output]
-    package let containsOutput: @Sendable (Output) -> Bool
+    package var containsOutput: @Sendable (Output) -> Bool
 
     public init(
         opName: String,
@@ -41,18 +41,6 @@ public struct SIMDMathLawContext<Input: Sendable, Output: Sendable>: Sendable {
         self.pointsOfInterest = pointsOfInterest
         self.containsOutput = containsOutput
         self.evaluateLanes = evaluateLanes
-    }
-
-    func withOutputContainment(_ check: @escaping @Sendable (Output) -> Bool) -> Self {
-        Self(
-            opName: opName,
-            maxULP: maxULP,
-            domains: domains,
-            samples: samples,
-            pointsOfInterest: pointsOfInterest,
-            containsOutput: check,
-            evaluateLanes: evaluateLanes
-        )
     }
 
     func forEachBatchAllWidths(
@@ -223,7 +211,8 @@ public struct SIMDMathProperties<
                 )
             }
         }
-        let lawContext = context.withOutputContainment { output in containsOutput(output) }
+        var lawContext = context
+        lawContext.containsOutput = { output in containsOutput(output) }
         for law in laws {
             law.verify(lawContext, reportFailure: reportFailure)
         }
