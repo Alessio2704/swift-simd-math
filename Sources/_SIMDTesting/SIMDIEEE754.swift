@@ -49,6 +49,71 @@ public enum SIMDIEEE754: Sendable {
     public static func bitIdenticalOrBothNaN(_ lhs: Double, _ rhs: Double) -> Bool {
         (lhs.isNaN && rhs.isNaN) || lhs.bitPattern == rhs.bitPattern
     }
+
+    /// Steps a finite `Double` by `steps` IEEE-754 binary64 ULPs (positive toward `+∞`, negative toward `-∞`).
+    /// Non-finite inputs are returned unchanged; stepping past `±greatestFiniteMagnitude` saturates at `±∞`.
+    public static func stepULP(_ x: Double, by steps: Int) -> Double {
+        guard x.isFinite else { return x }
+        var value = x
+        if steps > 0 {
+            for _ in 0..<steps {
+                if !value.isFinite { return value }
+                value = value.nextUp
+            }
+        } else if steps < 0 {
+            for _ in 0..<steps.magnitude {
+                if !value.isFinite { return value }
+                value = value.nextDown
+            }
+        }
+        return value
+    }
+
+    /// Returns consecutive finite `Double` values within `±radius` ULPs of `center`.
+    public static func denseULPWindow(around center: Double, radius: Int) -> [Double] {
+        guard center.isFinite else { return [center] }
+        var values: [Double] = [center]
+        values.reserveCapacity(radius * 2 + 1)
+        var up = center
+        var down = center
+        for _ in 0..<radius {
+            up = up.nextUp
+            down = down.nextDown
+            if up.isFinite { values.append(up) }
+            if down.isFinite { values.append(down) }
+        }
+        return values
+    }
+
+    /// Returns a dense `±denseRadius`-ULP window around `center`, optionally extended with prime-stride probes.
+    public static func anchorULPNeighborhood(
+        around center: Double,
+        denseRadius: Int,
+        includePrimeStrides: Bool
+    ) -> [Double] {
+        var values = Self.denseULPWindow(around: center, radius: denseRadius)
+        guard includePrimeStrides, center.isFinite else { return values }
+
+        let maxOrdered = Int64(Double.greatestFiniteMagnitude.bitPattern)
+        let centerOrdered: Int64 =
+            center < 0.0
+            ? -Int64(center.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
+            : Int64(center.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
+
+        func doubleFromOrdered(_ ord: Int64) -> Double {
+            let clamped = Swift.min(Swift.max(ord, -maxOrdered), maxOrdered)
+            if clamped < 0 {
+                return Double(bitPattern: UInt64(-clamped) | 0x8000_0000_0000_0000)
+            }
+            return Double(bitPattern: UInt64(clamped))
+        }
+
+        for step in stride(from: Int64(93), through: Int64(24_576), by: 61) {
+            values.append(doubleFromOrdered(centerOrdered + step))
+            values.append(doubleFromOrdered(centerOrdered - step))
+        }
+        return values
+    }
 }
 
 // MARK: - IEEE-754 Special-Value State-Space Partition & Expectations
@@ -202,74 +267,5 @@ public struct DualExpectedIEEE754Result: IEEE754Expectation {
 
     public func matches(_ actual: DualOutput) -> Bool {
         first.matches(actual.first) && second.matches(actual.second)
-    }
-}
-
-// MARK: - IEEE-754 Binary64 ULP Neighborhood Probes
-
-extension SIMDIEEE754 {
-    /// Steps a finite `Double` by `steps` IEEE-754 binary64 ULPs (positive toward `+∞`, negative toward `-∞`).
-    /// Non-finite inputs are returned unchanged; stepping past `±greatestFiniteMagnitude` saturates at `±∞`.
-    public static func stepULP(_ x: Double, by steps: Int) -> Double {
-        guard x.isFinite else { return x }
-        var value = x
-        if steps > 0 {
-            for _ in 0..<steps {
-                if !value.isFinite { return value }
-                value = value.nextUp
-            }
-        } else if steps < 0 {
-            for _ in 0..<steps.magnitude {
-                if !value.isFinite { return value }
-                value = value.nextDown
-            }
-        }
-        return value
-    }
-
-    /// Returns consecutive finite `Double` values within `±radius` ULPs of `center`.
-    public static func denseULPWindow(around center: Double, radius: Int) -> [Double] {
-        guard center.isFinite else { return [center] }
-        var values: [Double] = [center]
-        values.reserveCapacity(radius * 2 + 1)
-        var up = center
-        var down = center
-        for _ in 0..<radius {
-            up = up.nextUp
-            down = down.nextDown
-            if up.isFinite { values.append(up) }
-            if down.isFinite { values.append(down) }
-        }
-        return values
-    }
-
-    /// Returns a dense `±denseRadius`-ULP window around `center`, optionally extended with prime-stride probes.
-    public static func anchorULPNeighborhood(
-        around center: Double,
-        denseRadius: Int,
-        includePrimeStrides: Bool
-    ) -> [Double] {
-        var values = Self.denseULPWindow(around: center, radius: denseRadius)
-        guard includePrimeStrides, center.isFinite else { return values }
-
-        let maxOrdered = Int64(Double.greatestFiniteMagnitude.bitPattern)
-        let centerOrdered: Int64 =
-            center < 0.0
-            ? -Int64(center.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
-            : Int64(center.bitPattern & 0x7FFF_FFFF_FFFF_FFFF)
-
-        func doubleFromOrdered(_ ord: Int64) -> Double {
-            let clamped = Swift.min(Swift.max(ord, -maxOrdered), maxOrdered)
-            if clamped < 0 {
-                return Double(bitPattern: UInt64(-clamped) | 0x8000_0000_0000_0000)
-            }
-            return Double(bitPattern: UInt64(clamped))
-        }
-
-        for step in stride(from: Int64(93), through: Int64(24_576), by: 61) {
-            values.append(doubleFromOrdered(centerOrdered + step))
-            values.append(doubleFromOrdered(centerOrdered - step))
-        }
-        return values
     }
 }
